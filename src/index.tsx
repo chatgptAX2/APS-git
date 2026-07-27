@@ -37,16 +37,18 @@ const machines: any[] = [
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
     note: '620×4폭 불가 / 620×3 + 640×1 가능',
-    // 평량별 길이 기준 (단위: m) — 호기별 최소/최대/밀롤 적치용 길이
+    // 평량별 점보롤 최대 권취M (출처: 평량별 권취M 기준표 2호기)
+    // maxLen = 점보롤 최대 권취미터 → 배폭 시 생산길이 = maxLen ÷ N
+    // milrolLen = 밀롤 적치 기준 (null이면 maxLen 사용)
     lengthLimits: [
-      { basisWeight: 200, minLen: 7500,  maxLen: 11500, milrolLen: null  },
-      { basisWeight: 220, minLen: 6800,  maxLen: 10250, milrolLen: 10250 },
-      { basisWeight: 230, minLen: 6500,  maxLen: 10250, milrolLen: null  },
-      { basisWeight: 240, minLen: 6200,  maxLen: 9250,  milrolLen: 9250  },
-      { basisWeight: 250, minLen: 5800,  maxLen: 8750,  milrolLen: null  },
-      { basisWeight: 260, minLen: 5600,  maxLen: 8750,  milrolLen: null  },
-      { basisWeight: 280, minLen: 5100,  maxLen: 8000,  milrolLen: null  },
-      { basisWeight: 300, minLen: 4700,  maxLen: 7500,  milrolLen: 7500  },
+      { basisWeight: 200, minLen: 14000, maxLen: 23000, milrolLen: null  },
+      { basisWeight: 220, minLen: 13000, maxLen: 20500, milrolLen: null  },
+      { basisWeight: 230, minLen: 13000, maxLen: 20500, milrolLen: null  },
+      { basisWeight: 240, minLen: 12000, maxLen: 18500, milrolLen: null  },
+      { basisWeight: 250, minLen: 11000, maxLen: 17500, milrolLen: null  },
+      { basisWeight: 280, minLen: 10000, maxLen: 16000, milrolLen: null  },
+      { basisWeight: 300, minLen:  9500, maxLen: 15000, milrolLen: null  },
+      { basisWeight: 350, minLen:  8000, maxLen: 13000, milrolLen: null  },
     ],
   },
   {
@@ -56,20 +58,20 @@ const machines: any[] = [
     bwExceptionList: '300,500,550', bwExceptionMaxWidth: 3410,
     description: '크라프트 / 중량지 / 특수지',
     note: '300/500/550g/m² 평량은 최대지폭 3,410mm 적용',
-    // 평량별 길이 기준 (단위: m) — 호기별 최소/최대/밀롤 적치용 길이
+    // 평량별 점보롤 최대 권취M (출처: 평량별 권취M 기준표 3호기)
+    // 380g은 400g 기준 적용
+    // maxLen = 점보롤 최대 권취미터 → 배폭 시 생산길이 = maxLen ÷ N
     lengthLimits: [
-      { basisWeight: 260, minLen: 5100,  maxLen: 10000, milrolLen: null  },
-      { basisWeight: 280, minLen: 5100,  maxLen: 10000, milrolLen: null  },
-      { basisWeight: 300, minLen: 5100,  maxLen: 9600,  milrolLen: 8200  },
-      { basisWeight: 310, minLen: 5000,  maxLen: 9000,  milrolLen: null  },
-      { basisWeight: 340, minLen: 4800,  maxLen: 8100,  milrolLen: null  },
-      { basisWeight: 350, minLen: 4500,  maxLen: 8000,  milrolLen: 6900  },
-      { basisWeight: 390, minLen: 3800,  maxLen: 7200,  milrolLen: null  },
-      { basisWeight: 400, minLen: 3800,  maxLen: 7100,  milrolLen: 6000  },
-      { basisWeight: 450, minLen: 3400,  maxLen: 6000,  milrolLen: 5400  },
-      { basisWeight: 465, minLen: 3500,  maxLen: 5500,  milrolLen: 4700  },
-      { basisWeight: 500, minLen: 3000,  maxLen: 5400,  milrolLen: null  },
-      { basisWeight: 550, minLen: 2700,  maxLen: 5000,  milrolLen: null  },
+      { basisWeight: 280, minLen: 13000, maxLen: 20000, milrolLen: null  }, // 라면지
+      { basisWeight: 300, minLen: 12000, maxLen: 19200, milrolLen: null  },
+      { basisWeight: 310, minLen: 11500, maxLen: 18000, milrolLen: null  },
+      { basisWeight: 350, minLen: 10000, maxLen: 16000, milrolLen: null  },
+      { basisWeight: 380, minLen:  9000, maxLen: 14200, milrolLen: null  }, // 380g → 400g 기준
+      { basisWeight: 390, minLen:  9000, maxLen: 14400, milrolLen: null  },
+      { basisWeight: 400, minLen:  9000, maxLen: 14200, milrolLen: null  },
+      { basisWeight: 450, minLen:  7500, maxLen: 12000, milrolLen: null  },
+      { basisWeight: 500, minLen:  6800, maxLen: 10800, milrolLen: null  },
+      { basisWeight: 550, minLen:  6300, maxLen: 10000, milrolLen: null  },
     ],
   },
 ]
