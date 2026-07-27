@@ -7955,24 +7955,30 @@ function addLengthLimitRow(bw, minLen, maxLen, milrolLen) {
   if (!tbody) return
   var tr = document.createElement('tr')
   tr.style.borderBottom = '1px solid var(--border)'
+
+  var s = _llInputStyle
   tr.innerHTML =
     '<td style="padding:5px 6px;text-align:center;">' +
-      '<input type="number" class="ll-bw" placeholder="예: 250" min="1" max="2000" style="'+_llInputStyle('center')+'" value="'+(bw!=null?bw:'')+'">' +
+      '<input type="number" class="ll-bw" placeholder="예: 250" min="1" max="2000" style="'+s('center')+'" value="'+(bw!=null?bw:'')+'">' +
     '</td>' +
     '<td style="padding:5px 6px;">' +
-      '<input type="number" class="ll-min" placeholder="예: 11000" min="0" style="'+_llInputStyle('right')+'" value="'+(minLen!=null?minLen:'')+'">' +
+      '<input type="number" class="ll-min" placeholder="예: 11000" min="0" style="'+s('right')+'" value="'+(minLen!=null?minLen:'')+'">' +
     '</td>' +
     '<td style="padding:5px 6px;">' +
-      '<input type="number" class="ll-max" placeholder="예: 17500" min="0" style="'+_llInputStyle('right')+'" value="'+(maxLen!=null?maxLen:'')+'">' +
+      '<input type="number" class="ll-max" placeholder="예: 17500" min="0" style="'+s('right')+'" value="'+(maxLen!=null?maxLen:'')+'">' +
     '</td>' +
     '<td style="padding:5px 6px;">' +
-      '<input type="number" class="ll-milrol" placeholder="—" min="0" style="'+_llInputStyle('right')+'" value="'+(milrolLen!=null?milrolLen:'')+'">' +
+      '<input type="number" class="ll-milrol" placeholder="" min="0" style="'+s('right')+'" value="'+(milrolLen!=null?milrolLen:'')+'">' +
     '</td>' +
-    '<td style="padding:5px 6px;text-align:center;">' +
-      '<button type="button" onclick="this.closest(\'tr\').remove()" style="padding:3px 8px;background:#fef2f2;color:#ef4444;border:1px solid #fecaca;border-radius:5px;font-size:11px;cursor:pointer;" title="이 행 삭제">' +
-        '<i class="fas fa-times"></i>' +
-      '</button>' +
-    '</td>'
+    '<td style="padding:5px 6px;text-align:center;" class="ll-del-cell"></td>'
+  // 삭제 버튼은 innerHTML 아닌 DOM API로 — onclick 따옴표 중첩 파싱 오류 방지
+  var delBtn = document.createElement('button')
+  delBtn.type = 'button'
+  delBtn.title = '이 행 삭제'
+  delBtn.style.cssText = 'padding:3px 8px;background:#fef2f2;color:#ef4444;border:1px solid #fecaca;border-radius:5px;font-size:11px;cursor:pointer;'
+  delBtn.innerHTML = '<i class="fas fa-times"></i>'
+  delBtn.addEventListener('click', function() { tr.remove() })
+  tr.querySelector('.ll-del-cell').appendChild(delBtn)
   tbody.appendChild(tr)
 }
 
