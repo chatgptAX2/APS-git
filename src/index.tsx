@@ -2399,6 +2399,7 @@ app.post('/klean-aps-api/machines', async (c) => {
     bwExceptionMaxWidth: body.bwExceptionMaxWidth ? Number(body.bwExceptionMaxWidth) : null,
     description: body.description || '',
     note: body.note || '',
+    lengthLimits: Array.isArray(body.lengthLimits) ? body.lengthLimits : [],
   }
   machines.push(newMachine)
   return c.json({ success:true, data:newMachine })
@@ -2428,6 +2429,7 @@ app.put('/klean-aps-api/machines/:id', async (c) => {
     bwExceptionMaxWidth:body.bwExceptionMaxWidth !== undefined ? (body.bwExceptionMaxWidth ? Number(body.bwExceptionMaxWidth) : null) : machines[idx].bwExceptionMaxWidth,
     description:        body.description        !== undefined ? String(body.description)           : machines[idx].description,
     note:               body.note               !== undefined ? String(body.note)                  : machines[idx].note,
+    lengthLimits:       body.lengthLimits       !== undefined ? (Array.isArray(body.lengthLimits) ? body.lengthLimits : []) : (machines[idx].lengthLimits || []),
   }
   machines[idx] = updated
   return c.json({ success:true, data:updated })
@@ -5215,6 +5217,38 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
         </div>
       </div>
 
+      <!-- 평량별 생산 길이 기준 -->
+      <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px;">
+        <i class="fas fa-ruler-combined" style="color:#a78bfa;margin-right:5px;"></i>평량별 생산 길이 기준 (m)
+      </div>
+      <div style="margin-bottom:18px;">
+        <div style="overflow-x:auto;border:1px solid var(--border);border-radius:8px;">
+          <table style="width:100%;border-collapse:collapse;font-size:12px;" id="mf-ll-table">
+            <thead>
+              <tr style="background:var(--bg-base);border-bottom:2px solid var(--border);">
+                <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">평량<br><span style="font-size:10px;font-weight:400;">(g/m²)</span></th>
+                <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">최소길이<br><span style="font-size:10px;font-weight:400;">(m)</span></th>
+                <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">최대길이<br><span style="font-size:10px;font-weight:400;">(m)</span></th>
+                <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">밀롤적치용<br><span style="font-size:10px;font-weight:400;">(m, 선택)</span></th>
+                <th style="padding:7px 6px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">삭제</th>
+              </tr>
+            </thead>
+            <tbody id="mf-ll-tbody">
+              <!-- 행은 JS로 동적 추가 -->
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:8px;">
+          <div style="font-size:10px;color:var(--text-faint);">
+            <i class="fas fa-info-circle" style="color:#60a5fa;margin-right:3px;"></i>
+            값은 m 단위 입력 (예: 최대길이 23000 → 23,000m). 밀롤적치용은 없으면 빈칸.
+          </div>
+          <button type="button" onclick="addLengthLimitRow()" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;background:#1e1b4b;color:#c4b5fd;border:1px solid #4c1d95;border-radius:7px;font-size:11px;cursor:pointer;font-weight:600;">
+            <i class="fas fa-plus"></i> 행 추가
+          </button>
+        </div>
+      </div>
+
       <!-- 메모 -->
       <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px;">메모</div>
       <div style="margin-bottom:4px;">
@@ -7910,6 +7944,70 @@ function renderMachineTable(data) {
   wrap.innerHTML = rows
 }
 
+// ── 평량별 길이 기준 편집 헬퍼 ──
+
+function _llInputStyle(align) {
+  return 'width:100%;padding:4px 6px;background:var(--bg-base);border:1px solid var(--border);border-radius:5px;color:var(--text-main);font-size:12px;text-align:'+(align||'right')+';'
+}
+
+function addLengthLimitRow(bw, minLen, maxLen, milrolLen) {
+  var tbody = document.getElementById('mf-ll-tbody')
+  if (!tbody) return
+  var tr = document.createElement('tr')
+  tr.style.borderBottom = '1px solid var(--border)'
+  tr.innerHTML =
+    '<td style="padding:5px 6px;text-align:center;">' +
+      '<input type="number" class="ll-bw" placeholder="예: 250" min="1" max="2000" style="'+_llInputStyle('center')+'" value="'+(bw!=null?bw:'')+'">' +
+    '</td>' +
+    '<td style="padding:5px 6px;">' +
+      '<input type="number" class="ll-min" placeholder="예: 11000" min="0" style="'+_llInputStyle('right')+'" value="'+(minLen!=null?minLen:'')+'">' +
+    '</td>' +
+    '<td style="padding:5px 6px;">' +
+      '<input type="number" class="ll-max" placeholder="예: 17500" min="0" style="'+_llInputStyle('right')+'" value="'+(maxLen!=null?maxLen:'')+'">' +
+    '</td>' +
+    '<td style="padding:5px 6px;">' +
+      '<input type="number" class="ll-milrol" placeholder="—" min="0" style="'+_llInputStyle('right')+'" value="'+(milrolLen!=null?milrolLen:'')+'">' +
+    '</td>' +
+    '<td style="padding:5px 6px;text-align:center;">' +
+      '<button type="button" onclick="this.closest(\'tr\').remove()" style="padding:3px 8px;background:#fef2f2;color:#ef4444;border:1px solid #fecaca;border-radius:5px;font-size:11px;cursor:pointer;" title="이 행 삭제">' +
+        '<i class="fas fa-times"></i>' +
+      '</button>' +
+    '</td>'
+  tbody.appendChild(tr)
+}
+
+function renderLengthLimitsTable(llArr) {
+  var tbody = document.getElementById('mf-ll-tbody')
+  if (!tbody) return
+  tbody.innerHTML = ''
+  if (llArr && llArr.length > 0) {
+    llArr.forEach(function(ll) {
+      addLengthLimitRow(ll.basisWeight, ll.minLen, ll.maxLen, ll.milrolLen != null ? ll.milrolLen : null)
+    })
+  }
+}
+
+function collectLengthLimits() {
+  var rows = document.querySelectorAll('#mf-ll-tbody tr')
+  var result = []
+  rows.forEach(function(tr) {
+    var bwEl     = tr.querySelector('.ll-bw')
+    var minEl    = tr.querySelector('.ll-min')
+    var maxEl    = tr.querySelector('.ll-max')
+    var milEl    = tr.querySelector('.ll-milrol')
+    var bw       = bwEl     ? Number(bwEl.value)     : 0
+    var minLen   = minEl    ? Number(minEl.value)    : 0
+    var maxLen   = maxEl    ? Number(maxEl.value)    : 0
+    var milrolLen= milEl && milEl.value.trim() !== '' ? Number(milEl.value) : null
+    if (bw > 0 && maxLen > 0) {
+      result.push({ basisWeight: bw, minLen: minLen, maxLen: maxLen, milrolLen: milrolLen })
+    }
+  })
+  // 평량 오름차순 정렬
+  result.sort(function(a,b){ return a.basisWeight - b.basisWeight })
+  return result
+}
+
 // ── 추가/수정 모달 ──
 let _machineEditId = null
 
@@ -7931,6 +8029,7 @@ async function openMachineModal(id) {
     title.textContent  = '기계 추가'
     saveBtn.textContent = '저장'
     clear()
+    renderLengthLimitsTable([])  // 빈 테이블
   } else {
     // 수정 모드 — 기존 데이터 채우기
     title.textContent  = '기계 수정'
@@ -7954,6 +8053,8 @@ async function openMachineModal(id) {
       document.getElementById('mf-bwExceptionList').value   = m.bwExceptionList    || ''
       document.getElementById('mf-bwExceptionMaxWidth').value = m.bwExceptionMaxWidth != null ? String(m.bwExceptionMaxWidth) : ''
       document.getElementById('mf-note').value              = m.note               || ''
+      // ▼ 평량별 길이 기준 테이블 로드
+      renderLengthLimitsTable(m.lengthLimits || [])
     } catch(e) {
       return toast('기계 정보 로드 실패: ' + e.message, 'err')
     }
@@ -7989,6 +8090,8 @@ async function saveMachine() {
     bwExceptionList:     g('bwExceptionList'),
     bwExceptionMaxWidth: g('bwExceptionMaxWidth') ? Number(g('bwExceptionMaxWidth')): null,
     note:                document.getElementById('mf-note').value.trim(),
+    // ▼ 평량별 길이 기준 수집
+    lengthLimits:        collectLengthLimits(),
   }
 
   const saveBtn = document.getElementById('machine-save-btn')
