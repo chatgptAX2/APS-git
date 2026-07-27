@@ -41,14 +41,14 @@ const machines: any[] = [
     // maxLen = 점보롤 최대 권취미터 → 배폭 시 생산길이 = maxLen ÷ N
     // milrolLen = 밀롤 적치 기준 (null이면 maxLen 사용)
     lengthLimits: [
-      { basisWeight: 200, minLen: 14000, maxLen: 23000, milrolLen: null  },
-      { basisWeight: 220, minLen: 13000, maxLen: 20500, milrolLen: null  },
-      { basisWeight: 230, minLen: 13000, maxLen: 20500, milrolLen: null  },
-      { basisWeight: 240, minLen: 12000, maxLen: 18500, milrolLen: null  },
-      { basisWeight: 250, minLen: 11000, maxLen: 17500, milrolLen: null  },
-      { basisWeight: 280, minLen: 10000, maxLen: 16000, milrolLen: null  },
-      { basisWeight: 300, minLen:  9500, maxLen: 15000, milrolLen: null  },
-      { basisWeight: 350, minLen:  8000, maxLen: 13000, milrolLen: null  },
+      { basisWeight: 200, maxLen: 23000, milrolLen: null },
+      { basisWeight: 220, maxLen: 20500, milrolLen: null },
+      { basisWeight: 230, maxLen: 20500, milrolLen: null },
+      { basisWeight: 240, maxLen: 18500, milrolLen: null },
+      { basisWeight: 250, maxLen: 17500, milrolLen: null },
+      { basisWeight: 280, maxLen: 16000, milrolLen: null },
+      { basisWeight: 300, maxLen: 15000, milrolLen: null },
+      { basisWeight: 350, maxLen: 13000, milrolLen: null },
     ],
   },
   {
@@ -62,16 +62,16 @@ const machines: any[] = [
     // 380g은 400g 기준 적용
     // maxLen = 점보롤 최대 권취미터 → 배폭 시 생산길이 = maxLen ÷ N
     lengthLimits: [
-      { basisWeight: 280, minLen: 13000, maxLen: 20000, milrolLen: null  }, // 라면지
-      { basisWeight: 300, minLen: 12000, maxLen: 19200, milrolLen: null  },
-      { basisWeight: 310, minLen: 11500, maxLen: 18000, milrolLen: null  },
-      { basisWeight: 350, minLen: 10000, maxLen: 16000, milrolLen: null  },
-      { basisWeight: 380, minLen:  9000, maxLen: 14200, milrolLen: null  }, // 380g → 400g 기준
-      { basisWeight: 390, minLen:  9000, maxLen: 14400, milrolLen: null  },
-      { basisWeight: 400, minLen:  9000, maxLen: 14200, milrolLen: null  },
-      { basisWeight: 450, minLen:  7500, maxLen: 12000, milrolLen: null  },
-      { basisWeight: 500, minLen:  6800, maxLen: 10800, milrolLen: null  },
-      { basisWeight: 550, minLen:  6300, maxLen: 10000, milrolLen: null  },
+      { basisWeight: 280, maxLen: 20000, milrolLen: null }, // 라면지
+      { basisWeight: 300, maxLen: 19200, milrolLen: null },
+      { basisWeight: 310, maxLen: 18000, milrolLen: null },
+      { basisWeight: 350, maxLen: 16000, milrolLen: null },
+      { basisWeight: 380, maxLen: 14200, milrolLen: null }, // 380g → 400g 기준
+      { basisWeight: 390, maxLen: 14400, milrolLen: null },
+      { basisWeight: 400, maxLen: 14200, milrolLen: null },
+      { basisWeight: 450, maxLen: 12000, milrolLen: null },
+      { basisWeight: 500, maxLen: 10800, milrolLen: null },
+      { basisWeight: 550, maxLen: 10000, milrolLen: null },
     ],
   },
 ]
@@ -5227,7 +5227,6 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
             <thead>
               <tr style="background:var(--bg-base);border-bottom:2px solid var(--border);">
                 <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">평량<br><span style="font-size:10px;font-weight:400;">(g/m²)</span></th>
-                <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">최소길이<br><span style="font-size:10px;font-weight:400;">(m)</span></th>
                 <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">최대길이<br><span style="font-size:10px;font-weight:400;">(m)</span></th>
                 <th style="padding:7px 10px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">밀롤적치용<br><span style="font-size:10px;font-weight:400;">(m, 선택)</span></th>
                 <th style="padding:7px 6px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">삭제</th>
@@ -7855,7 +7854,6 @@ function renderMachineTable(data) {
           : '<span style="color:var(--text-faint);">—</span>'
         return '<tr>' +
           '<td style="font-weight:700;color:var(--text-main);text-align:center;">'+ll.basisWeight+'</td>' +
-          '<td style="color:#60a5fa;text-align:right;">'+ll.minLen.toLocaleString()+'</td>' +
           '<td style="color:#34d399;text-align:right;">'+ll.maxLen.toLocaleString()+'</td>' +
           '<td style="text-align:center;">'+milrolCell+'</td>' +
         '</tr>'
@@ -7871,7 +7869,6 @@ function renderMachineTable(data) {
               '<thead>' +
                 '<tr style="border-bottom:2px solid var(--border);">' +
                   '<th style="padding:5px 8px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">평량(g/m²)</th>' +
-                  '<th style="padding:5px 8px;text-align:right;color:var(--text-faint);font-weight:600;white-space:nowrap;">최소길이</th>' +
                   '<th style="padding:5px 8px;text-align:right;color:var(--text-faint);font-weight:600;white-space:nowrap;">최대길이</th>' +
                   '<th style="padding:5px 8px;text-align:center;color:var(--text-faint);font-weight:600;white-space:nowrap;">밀롤 적치용</th>' +
                 '</tr>' +
@@ -7950,7 +7947,7 @@ function _llInputStyle(align) {
   return 'width:100%;padding:4px 6px;background:var(--bg-base);border:1px solid var(--border);border-radius:5px;color:var(--text-main);font-size:12px;text-align:'+(align||'right')+';'
 }
 
-function addLengthLimitRow(bw, minLen, maxLen, milrolLen) {
+function addLengthLimitRow(bw, maxLen, milrolLen) {
   var tbody = document.getElementById('mf-ll-tbody')
   if (!tbody) return
   var tr = document.createElement('tr')
@@ -7960,9 +7957,6 @@ function addLengthLimitRow(bw, minLen, maxLen, milrolLen) {
   tr.innerHTML =
     '<td style="padding:5px 6px;text-align:center;">' +
       '<input type="number" class="ll-bw" placeholder="예: 250" min="1" max="2000" style="'+s('center')+'" value="'+(bw!=null?bw:'')+'">' +
-    '</td>' +
-    '<td style="padding:5px 6px;">' +
-      '<input type="number" class="ll-min" placeholder="예: 11000" min="0" style="'+s('right')+'" value="'+(minLen!=null?minLen:'')+'">' +
     '</td>' +
     '<td style="padding:5px 6px;">' +
       '<input type="number" class="ll-max" placeholder="예: 17500" min="0" style="'+s('right')+'" value="'+(maxLen!=null?maxLen:'')+'">' +
@@ -7988,7 +7982,7 @@ function renderLengthLimitsTable(llArr) {
   tbody.innerHTML = ''
   if (llArr && llArr.length > 0) {
     llArr.forEach(function(ll) {
-      addLengthLimitRow(ll.basisWeight, ll.minLen, ll.maxLen, ll.milrolLen != null ? ll.milrolLen : null)
+      addLengthLimitRow(ll.basisWeight, ll.maxLen, ll.milrolLen != null ? ll.milrolLen : null)
     })
   }
 }
@@ -7998,15 +7992,13 @@ function collectLengthLimits() {
   var result = []
   rows.forEach(function(tr) {
     var bwEl     = tr.querySelector('.ll-bw')
-    var minEl    = tr.querySelector('.ll-min')
     var maxEl    = tr.querySelector('.ll-max')
     var milEl    = tr.querySelector('.ll-milrol')
-    var bw       = bwEl     ? Number(bwEl.value)     : 0
-    var minLen   = minEl    ? Number(minEl.value)    : 0
-    var maxLen   = maxEl    ? Number(maxEl.value)    : 0
+    var bw       = bwEl  ? Number(bwEl.value)  : 0
+    var maxLen   = maxEl ? Number(maxEl.value) : 0
     var milrolLen= milEl && milEl.value.trim() !== '' ? Number(milEl.value) : null
     if (bw > 0 && maxLen > 0) {
-      result.push({ basisWeight: bw, minLen: minLen, maxLen: maxLen, milrolLen: milrolLen })
+      result.push({ basisWeight: bw, maxLen: maxLen, milrolLen: milrolLen })
     }
   })
   // 평량 오름차순 정렬
@@ -11088,7 +11080,6 @@ function renderSimResult(combos, unassigned) {
         }
       }
 
-      var minL  = ll2.minLen.toLocaleString()
       var maxL  = ll2.maxLen.toLocaleString()
       var milL  = ll2.milrolLen != null ? ll2.milrolLen.toLocaleString() : null
 
@@ -11097,8 +11088,6 @@ function renderSimResult(combos, unassigned) {
         ? '<span style=\"padding:3px 10px;border-radius:5px;font-size:13px;font-weight:700;background:#1c2b1c;color:#86efac;border:1px solid #166534;\">✂ 절단 '+plVal.toLocaleString()+'mm</span>'
         : '<span style=\"font-size:13px;font-weight:700;color:#38bdf8;\">Roll(원지/무한)</span>'
 
-      var pct = ll2.maxLen > 0 ? Math.min(100, Math.round((ll2.minLen / ll2.maxLen) * 100)) : 0
-
       lengthInfoHtml =
         '<div style=\"margin-top:10px;padding:12px 14px;background:var(--bg-base);border-radius:8px;border:1px solid var(--border);\">'+
           '<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;\">'+
@@ -11106,8 +11095,6 @@ function renderSimResult(combos, unassigned) {
             '<span style=\"font-size:13px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.05em;\">생산 길이 기준 ('+combo.basisWeight+'g/m²)</span>'+
             plLabel+
             '<span style=\"color:var(--border);\">|</span>'+
-            '<span style=\"font-size:14px;color:#60a5fa;\">최소 <b style=\"font-size:15px;\">'+minL+'</b>m</span>'+
-            '<span style=\"color:var(--text-faint);\">~</span>'+
             '<span style=\"font-size:14px;color:#34d399;\">최대 <b style=\"font-size:15px;\">'+maxL+'</b>m</span>'+
             (milL
               ? '<span style=\"padding:3px 10px;border-radius:5px;font-size:13px;font-weight:700;background:#1e1b4b;color:#c4b5fd;\">밀롤적치 <b>'+milL+'</b>m</span>'
@@ -11118,15 +11105,13 @@ function renderSimResult(combos, unassigned) {
               : '')+
           '</div>'+
           '<div style=\"position:relative;height:10px;background:var(--bg-input);border-radius:5px;overflow:hidden;border:1px solid var(--border);\">'+
-            '<div style=\"position:absolute;left:0;top:0;height:100%;width:'+pct+'%;background:#374151;border-radius:5px 0 0 5px;\"></div>'+
-            '<div style=\"position:absolute;left:'+pct+'%;top:0;height:100%;width:'+(100-pct)+'%;background:linear-gradient(90deg,#34d399,#059669);border-radius:0 5px 5px 0;\"></div>'+
+            '<div style=\"position:absolute;left:0;top:0;height:100%;width:100%;background:linear-gradient(90deg,#34d399,#059669);border-radius:5px;\"></div>'+
             (milL && ll2.maxLen > 0
               ? '<div style=\"position:absolute;top:0;height:100%;width:2px;background:#c4b5fd;left:'+Math.min(99,Math.round(ll2.milrolLen/ll2.maxLen*100))+'%;\" title=\"밀롤 적치용\"></div>'
               : '')+
           '</div>'+
           '<div style=\"display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--text-faint);\">'+
             '<span>0</span>'+
-            '<span style=\"color:#60a5fa;font-weight:600;\">'+minL+'m <span style=\"font-weight:400;\">(최소)</span></span>'+
             (milL ? '<span style=\"color:#c4b5fd;font-weight:600;\">'+milL+'m <span style=\"font-weight:400;\">(밀롤)</span></span>' : '')+
             '<span style=\"color:#34d399;font-weight:600;\">'+maxL+'m <span style=\"font-weight:400;\">(최대)</span></span>'+
           '</div>'+
