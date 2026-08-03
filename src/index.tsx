@@ -8041,14 +8041,14 @@ function renderMachineTable(data) {
             '<i class="fas fa-ruler-combined" style="color:#a78bfa;"></i>' +
             '<span>평량별 생산 길이 기준 (단위: m)</span>' +
           '</div>' +
-          '<div style="display:flex;gap:3px;border-bottom:2px solid var(--border);margin-bottom:0;">' +
-            '<button type="button" onclick="cardSwitchTab(\''+cardId+'\',\'jumbo\')" id="'+cardId+'-tab-jumbo" '+
+          '<div style="display:flex;gap:3px;border-bottom:2px solid var(--border);margin-bottom:0;" class="card-ll-tabs" data-card="'+cardId+'">' +
+            '<button type="button" data-tab="jumbo" id="'+cardId+'-tab-jumbo" '+
               'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:#1e1b4b;color:#c4b5fd;">점보롤</button>' +
-            '<button type="button" onclick="cardSwitchTab(\''+cardId+'\',\'sheet\')" id="'+cardId+'-tab-sheet" '+
+            '<button type="button" data-tab="sheet" id="'+cardId+'-tab-sheet" '+
               'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">시트</button>' +
-            '<button type="button" onclick="cardSwitchTab(\''+cardId+'\',\'roll3\')" id="'+cardId+'-tab-roll3" '+
+            '<button type="button" data-tab="roll3" id="'+cardId+'-tab-roll3" '+
               'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">밀롤 3인치</button>' +
-            '<button type="button" onclick="cardSwitchTab(\''+cardId+'\',\'roll12\')" id="'+cardId+'-tab-roll12" '+
+            '<button type="button" data-tab="roll12" id="'+cardId+'-tab-roll12" '+
               'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">밀롤 12인치</button>' +
           '</div>' +
           '<div style="border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px;padding:8px;overflow-x:auto;">' +
@@ -8116,6 +8116,17 @@ function renderMachineTable(data) {
   }).join('<div style="height:1px;background:var(--border);"></div>')
 
   wrap.innerHTML = rows
+
+  // 기계카드 탭 이벤트 위임 — innerHTML 설정 후 attach
+  wrap.querySelectorAll('.card-ll-tabs').forEach(function(tabBar) {
+    tabBar.addEventListener('click', function(e) {
+      var btn = e.target.closest('button[data-tab]')
+      if (!btn) return
+      var cid = tabBar.dataset.card
+      var tab = btn.dataset.tab
+      if (cid && tab) cardSwitchTab(cid, tab)
+    })
+  })
 }
 
 // ── 평량별 길이 기준 편집 헬퍼 ──
@@ -8125,7 +8136,7 @@ function _llInputStyle(align) {
 }
 
 // ── 점보롤 탭: bw + maxLen (2컬럼) ──
-function addLengthLimitRow(bw?, maxLen?) {
+function addLengthLimitRow(bw, maxLen) {
   var tbody = document.getElementById('mf-ll-tbody')
   if (!tbody) return
   var tr = document.createElement('tr')
@@ -8159,10 +8170,10 @@ function renderLengthLimitsTable(llArr) {
 
 function collectLengthLimits() {
   var rows = document.querySelectorAll('#mf-ll-tbody tr')
-  var result: any[] = []
+  var result = []
   rows.forEach(function(tr) {
-    var bwEl   = tr.querySelector('.ll-bw')  as HTMLInputElement
-    var maxEl  = tr.querySelector('.ll-max') as HTMLInputElement
+    var bwEl   = tr.querySelector('.ll-bw')
+    var maxEl  = tr.querySelector('.ll-max')
     var bw     = bwEl  ? Number(bwEl.value)  : 0
     var maxLen = maxEl ? Number(maxEl.value) : 0
     if (bw > 0 && maxLen > 0) result.push({ basisWeight: bw, maxLen: maxLen })
@@ -8172,7 +8183,7 @@ function collectLengthLimits() {
 }
 
 // ── 시트 탭: bw + minLen + maxLen + milrolLen (4컬럼) ──
-function addSheetLimitRow(bw?, minLen?, maxLen?, milrolLen?) {
+function addSheetLimitRow(bw, minLen, maxLen, milrolLen) {
   var tbody = document.getElementById('mf-sl-tbody')
   if (!tbody) return
   var tr = document.createElement('tr')
@@ -8214,12 +8225,12 @@ function renderSheetLimitsTable(slArr) {
 
 function collectSheetLimits() {
   var rows = document.querySelectorAll('#mf-sl-tbody tr')
-  var result: any[] = []
+  var result = []
   rows.forEach(function(tr) {
-    var bwEl     = tr.querySelector('.sl-bw')     as HTMLInputElement
-    var minEl    = tr.querySelector('.sl-min')    as HTMLInputElement
-    var maxEl    = tr.querySelector('.sl-max')    as HTMLInputElement
-    var milEl    = tr.querySelector('.sl-milrol') as HTMLInputElement
+    var bwEl     = tr.querySelector('.sl-bw')
+    var minEl    = tr.querySelector('.sl-min')
+    var maxEl    = tr.querySelector('.sl-max')
+    var milEl    = tr.querySelector('.sl-milrol')
     var bw       = bwEl  ? Number(bwEl.value)  : 0
     var minLen   = minEl ? Number(minEl.value) : 0
     var maxLen   = maxEl ? Number(maxEl.value) : 0
@@ -8231,7 +8242,7 @@ function collectSheetLimits() {
 }
 
 // ── 밀롤 탭: bw + maxLen (2컬럼, type='roll3'|'roll12') ──
-function addRollLimitRow(type, bw?, maxLen?) {
+function addRollLimitRow(type, bw, maxLen) {
   var tbodyId = type === 'roll3' ? 'mf-r3-tbody' : 'mf-r12-tbody'
   var tbody = document.getElementById(tbodyId)
   if (!tbody) return
@@ -8270,10 +8281,10 @@ function collectRollLimits(type) {
   var cls = type === 'roll3' ? 'rl3' : 'rl12'
   var tbodyId = type === 'roll3' ? 'mf-r3-tbody' : 'mf-r12-tbody'
   var rows = document.querySelectorAll('#'+tbodyId+' tr')
-  var result: any[] = []
+  var result = []
   rows.forEach(function(tr) {
-    var bwEl   = tr.querySelector('.'+cls+'-bw')  as HTMLInputElement
-    var maxEl  = tr.querySelector('.'+cls+'-max') as HTMLInputElement
+    var bwEl   = tr.querySelector('.'+cls+'-bw')
+    var maxEl  = tr.querySelector('.'+cls+'-max')
     var bw     = bwEl  ? Number(bwEl.value)  : 0
     var maxLen = maxEl ? Number(maxEl.value) : 0
     if (bw > 0 && maxLen > 0) result.push({ basisWeight: bw, maxLen: maxLen })
@@ -10871,7 +10882,7 @@ function getOrderTon(o) {
 // 반환: { coreInch, basisWeight, maxLen } | null
 // ※ 정확 일치 우선, 없으면 평량 가장 가까운 값 반환
 // ※ coreInch 미지정(null/0) 시 12인치(대관) 디폴트 적용
-function getRollLengthLimit(coreInch, basisWeightNum, rollCache?) {
+function getRollLengthLimit(coreInch, basisWeightNum, rollCache) {
   var bw = Number(basisWeightNum) || 0
   if (!bw) return null
   var inch = coreInch ? Number(coreInch) : 12
