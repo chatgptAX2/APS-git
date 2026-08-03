@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "postbuild": "node -e \"const fs=require('fs');const f='dist/_routes.json';const r=JSON.parse(fs.readFileSync(f,'utf8'));r.exclude=r.exclude.filter(e=>e!=='/index.html');fs.writeFileSync(f,JSON.stringify(r));console.log('postbuild: _routes.json patched →',JSON.stringify(r))\"",
     "preview": "wrangler pages dev",
     "deploy": "npm run build && wrangler pages deploy",
     "cf-typegen": "wrangler types --env-interface CloudflareBindings"

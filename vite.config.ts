@@ -5,7 +5,10 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [
-    build(),
+    build({
+      // /index.html을 exclude에서 제거 — Worker가 / 경로를 직접 처리
+      exclude: ['/fonts/*', '/static/*'],
+    }),
     devServer({
       adapter,
       entry: 'src/index.tsx'
