@@ -9986,7 +9986,7 @@ function runCombinationAlgorithm(orders) {
       //   prodLen = 4,000m (maxLen 기준)
       //   tonPerRoll = (0.889 × 4,000 × 350) / 1,000,000 ≒ 1.245T
       //   필요 밀롤 수 = ceil(25 / 1.245) = 21 → min(21, 7) = 7커팅
-      function calcDWidthCuttingCount(ordSlice, nWidth) {
+      function calcDWidthCuttingCount(ordSlice, nWidth, pw) {
         if (!ordSlice || !ordSlice.length) return 1
         var isRollGroup = ordSlice.some(function(o) { return !!o._isRoll })
         if (!isRollGroup) {
@@ -10116,7 +10116,7 @@ function runCombinationAlgorithm(orders) {
 
           // ── 커팅 횟수: 수량(톤) 기반으로 계산 ──────────────────
           // 1커팅분 오더들의 orderQtyTon과 tonPerRoll로 필요 커팅 횟수 산출
-          var setCount = calcDWidthCuttingCount(jumboTaken, actualN)
+          var setCount = calcDWidthCuttingCount(jumboTaken, actualN, pw)
 
           var jumboW  = pw * actualN + mimi * (actualN - 1)
           var prodLen = calcProdLen(actualN)
