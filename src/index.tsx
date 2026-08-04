@@ -32,7 +32,7 @@ let machineSeq = 3
 const machines: any[] = [
   {
     machineId: 1, machineNo: '2', machineName: '2호기',
-    maxWidth: 2520, minWidth: 2400, maxPok: 4,
+    maxWidth: 2520, minWidth: 2400, maxPok: 4, maxCutting: 7,
     fourPokMinWidth: 630, mimi: 30, noProdLimit: 625,
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
@@ -85,7 +85,7 @@ const machines: any[] = [
   },
   {
     machineId: 2, machineNo: '3', machineName: '3호기',
-    maxWidth: 3420, minWidth: 3300, maxPok: 4,
+    maxWidth: 3420, minWidth: 3300, maxPok: 4, maxCutting: 7,
     fourPokMinWidth: null, mimi: 30, noProdLimit: 625,
     bwExceptionList: '300,500,550', bwExceptionMaxWidth: 3410,
     description: '크라프트 / 중량지 / 특수지',
@@ -2438,6 +2438,7 @@ app.post('/klean-aps-api/machines', async (c) => {
     maxWidth: Number(body.maxWidth) || 0,
     minWidth: Number(body.minWidth) || 0,
     maxPok: Number(body.maxPok) || 4,
+    maxCutting: Number(body.maxCutting) || 7,
     fourPokMinWidth: body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null,
     mimi: Number(body.mimi) || 30,
     noProdLimit: Number(body.noProdLimit) || 625,
@@ -2471,6 +2472,7 @@ app.put('/klean-aps-api/machines/:id', async (c) => {
     maxWidth:           body.maxWidth           !== undefined ? Number(body.maxWidth)              : machines[idx].maxWidth,
     minWidth:           body.minWidth           !== undefined ? Number(body.minWidth)              : machines[idx].minWidth,
     maxPok:             body.maxPok             !== undefined ? Number(body.maxPok)                : machines[idx].maxPok,
+    maxCutting:         body.maxCutting         !== undefined ? Number(body.maxCutting)            : (machines[idx].maxCutting || 7),
     fourPokMinWidth:    body.fourPokMinWidth     !== undefined ? (body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null) : machines[idx].fourPokMinWidth,
     mimi:               body.mimi               !== undefined ? Number(body.mimi)                  : machines[idx].mimi,
     noProdLimit:        body.noProdLimit        !== undefined ? Number(body.noProdLimit)            : machines[idx].noProdLimit,
@@ -5241,6 +5243,12 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
         <div>
           <label class="form-label">최대 폭수 (폭)</label>
           <input id="mf-maxPok" class="form-input" type="number" placeholder="예: 4" min="1" max="10">
+          <span class="form-hint">점보롤→리와인드 동시 슬롯 수</span>
+        </div>
+        <div>
+          <label class="form-label">최대 컷팅 (회)</label>
+          <input id="mf-maxCutting" class="form-input" type="number" placeholder="예: 7" min="1" max="20">
+          <span class="form-hint">지장(길이) 방향 최대 커팅 수 — 최대 생산 밀롤 = 폭수 × 컷팅</span>
         </div>
         <div>
           <label class="form-label">4폭 최소조건 (mm)</label>
@@ -8107,7 +8115,7 @@ function renderMachineTable(data) {
       '</div>' +
     '</div>' +
     '<div style="padding:12px 18px 14px;">' +
-      '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:4px;">' +
+      '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:4px;">' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:10px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">최대 지폭</div>' +
           '<div style="font-size:14px;font-weight:700;color:#34d399;">'+m.maxWidth.toLocaleString()+' mm</div>' +
@@ -8118,17 +8126,27 @@ function renderMachineTable(data) {
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:10px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">최대 폭수</div>' +
-          '<div style="font-size:14px;font-weight:700;color:var(--text-main);">'+m.maxPok+'폭</div>' +
+          '<div style="font-size:14px;font-weight:700;color:var(--text-main);">'+m.maxPok+'<span style="font-size:11px;font-weight:500;margin-left:2px;">폭</span></div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:10px 12px;">' +
-          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">배폭 미미</div>' +
-          '<div style="font-size:14px;font-weight:700;color:#a78bfa;">'+m.mimi+' mm</div>' +
+          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">최대 컷팅</div>' +
+          '<div style="font-size:14px;font-weight:700;color:#60a5fa;">'+(m.maxCutting||7)+'<span style="font-size:11px;font-weight:500;margin-left:2px;">회</span></div>' +
+        '</div>' +
+        '<div style="background:rgba(96,165,250,.08);border-radius:8px;border:1px solid rgba(96,165,250,.25);padding:10px 12px;">' +
+          '<div style="font-size:10px;font-weight:600;color:#60a5fa;margin-bottom:4px;"><i class="fas fa-calculator" style="margin-right:3px;"></i>최대 밀롤</div>' +
+          '<div style="font-size:14px;font-weight:800;color:#38bdf8;">'+(m.maxPok * (m.maxCutting||7))+'<span style="font-size:11px;font-weight:500;margin-left:2px;">개</span>' +
+          '<span style="font-size:10px;color:var(--text-faint);margin-left:6px;">'+m.maxPok+'×'+(m.maxCutting||7)+'</span>' +
+          '</div>' +
         '</div>' +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;">' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">4폭 최소조건</div>' +
           '<div style="font-size:12px;font-weight:600;color:var(--text-muted);">'+fourPok+'</div>' +
+        '</div>' +
+        '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
+          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">배폭 미미</div>' +
+          '<div style="font-size:12px;font-weight:600;color:#a78bfa;">'+m.mimi+' mm</div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">생산불가 한계</div>' +
@@ -8378,7 +8396,7 @@ async function openMachineModal(id) {
   const modal  = document.getElementById('modal-machine')
 
   const fields = ['id','machineNo','machineName','description','maxWidth','minWidth',
-                  'maxPok','fourPokMinWidth','mimi','noProdLimit','bwExceptionList','bwExceptionMaxWidth','note']
+                  'maxPok','maxCutting','fourPokMinWidth','mimi','noProdLimit','bwExceptionList','bwExceptionMaxWidth','note']
   const clear = () => fields.forEach(f => {
     const el = document.getElementById('mf-' + f)
     if (el) el.value = ''
@@ -8412,7 +8430,8 @@ async function openMachineModal(id) {
       document.getElementById('mf-description').value       = m.description        || ''
       document.getElementById('mf-maxWidth').value          = m.maxWidth != null   ? String(m.maxWidth) : ''
       document.getElementById('mf-minWidth').value          = m.minWidth != null   ? String(m.minWidth) : ''
-      document.getElementById('mf-maxPok').value            = m.maxPok   != null   ? String(m.maxPok) : ''
+      document.getElementById('mf-maxPok').value            = m.maxPok      != null ? String(m.maxPok) : ''
+      document.getElementById('mf-maxCutting').value        = m.maxCutting  != null ? String(m.maxCutting) : ''
       document.getElementById('mf-fourPokMinWidth').value   = m.fourPokMinWidth != null ? String(m.fourPokMinWidth) : ''
       document.getElementById('mf-mimi').value              = m.mimi      != null   ? String(m.mimi) : ''
       document.getElementById('mf-noProdLimit').value       = m.noProdLimit != null ? String(m.noProdLimit) : ''
@@ -8453,6 +8472,7 @@ async function saveMachine() {
     maxWidth:            g('maxWidth')            ? Number(g('maxWidth'))            : 0,
     minWidth:            g('minWidth')            ? Number(g('minWidth'))            : 0,
     maxPok:              g('maxPok')              ? Number(g('maxPok'))              : 4,
+    maxCutting:          g('maxCutting')          ? Number(g('maxCutting'))          : 7,
     fourPokMinWidth:     g('fourPokMinWidth')     ? Number(g('fourPokMinWidth'))     : null,
     mimi:                g('mimi')                ? Number(g('mimi'))                : 30,
     noProdLimit:         g('noProdLimit')         ? Number(g('noProdLimit'))         : 625,
@@ -9695,13 +9715,13 @@ function runCombinationAlgorithm(orders) {
     var dwidthLocked = []  // 배폭 확정 버킷
 
     ;(function buildDoubleWidthBuckets() {
-      var MAX_SETS = 7
-
       // 기계 객체 캐시
       var mObj = null
       for (var mi2 = 0; mi2 < (_machinesCache||[]).length; mi2++) {
         if (_machinesCache[mi2].machineNo === machineNo) { mObj = _machinesCache[mi2]; break }
       }
+      // maxCutting: 기계 마스터 설정값, 미설정 시 기본값 7
+      var MAX_SETS = (mObj && mObj.maxCutting > 0) ? mObj.maxCutting : 7
 
       // ─────────────────────────────────────────────────────────
       // 배폭 생산 길이 계산 (신규 로직)
