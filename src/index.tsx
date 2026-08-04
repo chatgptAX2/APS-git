@@ -11744,7 +11744,7 @@ function renderSimResult(combos, unassigned) {
                   combo.orders.forEach(function(o) { displayOrders.push(o) })
                 }
               }
-              return displayOrders.map(o => {
+              return displayOrders.map((o, _displayIdx) => {
               const q = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
               // ── 지폭 + 배폭 정보 표시 ─────────────────────────────
               // 오더의 원래 지폭(paperWidth)은 항상 표시
@@ -11764,7 +11764,7 @@ function renderSimResult(combos, unassigned) {
 
               if (_nwInfo.ok && _nwInfo.nWidth >= 2) {
                 // ── N폭 배폭 조합: 원래 지폭 레이블 위에, 아래 점보/배폭 정보
-                var _absIdx  = combo.orders.indexOf(o)  // 0-base 전체 인덱스
+                var _absIdx  = _displayIdx  // 0-base: displayOrders 기준 인덱스 (복제행 포함)
                 var _nw      = _nwInfo.nWidth            // 1커팅당 폭 수
                 var _setNo   = Math.floor(_absIdx / _nw) + 1   // 커팅 번호 (1~maxCutting)
                 var _pokNo   = (_absIdx % _nw) + 1             // 커팅 내 번폭 (1~N)
@@ -11789,7 +11789,7 @@ function renderSimResult(combos, unassigned) {
 
               } else if (combo._isBFDSet && combo._nWidth >= 1) {
                 // ── BFD 커팅 혼폭 조합: 커팅 번호 + 번폭 표시
-                var _bAbsIdx = combo.orders.indexOf(o)
+                var _bAbsIdx = _displayIdx  // 0-base: displayOrders 기준 인덱스 (복제행 포함)
                 var _bNw     = combo._nWidth
                 var _bSetNo  = Math.floor(_bAbsIdx / _bNw) + 1
                 var _bPokNo  = (_bAbsIdx % _bNw) + 1
