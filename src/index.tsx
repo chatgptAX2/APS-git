@@ -3524,7 +3524,7 @@ body{
 #sidebar-toggle-btn{
   position:absolute;
   top:50%;
-  right:-28px;
+  right:-10px;
   transform:translateY(-50%);
   z-index:100;
   display:flex;align-items:center;justify-content:center;
