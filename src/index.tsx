@@ -3517,14 +3517,14 @@ body{
 /* 사이드바 토글 버튼 */
 #sidebar-toggle-btn{
   display:flex;align-items:center;justify-content:center;
-  width:36px;height:36px;border-radius:8px;
+  height:32px;padding:0 12px;border-radius:8px;
   background:#2563eb;
   border:none;
   color:#ffffff;
   cursor:pointer;
-  font-size:18px;
+  font-size:13px;
   font-weight:700;
-  line-height:1;
+  white-space:nowrap;
   transition:background .15s;
   flex-shrink:0;
 }
@@ -4206,7 +4206,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   <div id="topbar">
     <!-- 좌측: 사이드바 토글 + 페이지명 -->
     <div style="display:flex;align-items:center;gap:10px;">
-      <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기/펼치기">&#9776;</button>
+      <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기">◀ 접기</button>
       <span style="font-size:13px;font-weight:600;color:var(--text-secondary);" id="topbar-page-name"></span>
     </div>
     <!-- 우측: 테마 토글 -->
@@ -6912,7 +6912,10 @@ function toggleSidebar() {
   const btn     = document.getElementById('sidebar-toggle-btn')
   if (!sidebar) return
   const collapsed = sidebar.classList.toggle('collapsed')
-  if (btn) btn.innerHTML = collapsed ? '&#9776;' : '&#9776;'
+  if (btn) {
+    btn.innerHTML  = collapsed ? '▶ 열기' : '◀ 접기'
+    btn.title      = collapsed ? '사이드바 열기' : '사이드바 접기'
+  }
   try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
 }
 
@@ -6920,9 +6923,11 @@ function toggleSidebar() {
 function initSidebar() {
   try {
     const saved = localStorage.getItem('sidebarCollapsed')
-    if (saved === '1') {
-      const sidebar = document.getElementById('sidebar')
-      if (sidebar) sidebar.classList.add('collapsed')
+    const sidebar = document.getElementById('sidebar')
+    const btn     = document.getElementById('sidebar-toggle-btn')
+    if (saved === '1' && sidebar) {
+      sidebar.classList.add('collapsed')
+      if (btn) { btn.innerHTML = '▶ 열기'; btn.title = '사이드바 열기' }
     }
   } catch(e){}
 }
