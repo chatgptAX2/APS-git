@@ -10160,24 +10160,71 @@ function runCombinationAlgorithm(orders) {
         sigMap[sig].push(idx)
       })
 
+      // ── Roll 버킷 단독 커팅 횟수 계산 헬퍼 ──────────────────────
+      // 버킷이 1개뿐이어도 Roll 오더면 prodLen 기준으로 maxCutting까지 커팅 부여
+      // 예) 880×3+690×1 버킷 1개, 12인치 350g 기준 maxLen=4000m
+      //   → 커팅 1회당 밀롤 4개 × maxCutting(7)커팅 = 최대 밀롤 28개
+      function calcBFDSingleCutting(bkt) {
+        var ords = bkt.orders
+        if (!ords.length) return 1
+        var isRoll = ords.some(function(o) { return !!o._isRoll })
+        if (!isRoll) return 1  // 시트 오더는 적용 안 함 (길이 고정)
+
+        // 12인치 기준 (coreInch 없으면 12 기본값)
+        var sampleCoreInch = null
+        for (var ki = 0; ki < ords.length; ki++) {
+          if (ords[ki].coreInch) { sampleCoreInch = ords[ki].coreInch; break }
+        }
+        var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObjBFD)
+        if (!rl || !rl.maxLen) return 1
+
+        var prodLen = rl.maxLen
+        // 점보롤 최대길이 상한 캡
+        if (mObjBFD) {
+          var jl = getLengthLimit(mObjBFD, bw)
+          if (jl && jl.maxLen && prodLen > jl.maxLen) prodLen = jl.maxLen
+        }
+        // 커팅 1회당 생산 = prodLen → maxCutting번까지 커팅 가능
+        return Math.min(MAX_BFD_SETS, Math.max(1, MAX_BFD_SETS))
+      }
+
       // 각 signature 그룹 처리
       var removedIdxSet = {}
       Object.keys(sigMap).forEach(function(sig) {
         var idxList = sigMap[sig]
-        if (idxList.length < 2) return  // 1개뿐이면 세트 없음
 
-        // MAX_BFD_SETS 단위로 청크 분리
-        // 예) 같은 sig 버킷 10개 → [7개 세트1콤보] + [3개 세트2콤보]
+        // ── 버킷이 1개인 경우: Roll이면 maxCutting 커팅 횟수 부여 ──
+        if (idxList.length === 1) {
+          var singleBkt = buckets[idxList[0]]
+          var cuts = calcBFDSingleCutting(singleBkt)
+          if (cuts > 1) {
+            singleBkt._setCount = cuts
+            singleBkt._nWidth   = singleBkt.orders.length
+          }
+          return
+        }
+
+        // ── 버킷이 2개 이상: MAX_BFD_SETS 단위로 청크 분리 ──
+        // 예) 같은 sig 버킷 10개 → [7개 커팅1콤보] + [3개 커팅2콤보]
         var chunks = []
         for (var ci = 0; ci < idxList.length; ci += MAX_BFD_SETS) {
           chunks.push(idxList.slice(ci, ci + MAX_BFD_SETS))
         }
 
         chunks.forEach(function(chunk) {
-          if (chunk.length < 2) return  // 이 청크는 1개 → 세트 병합 불필요
+          if (chunk.length < 2) {
+            // 이 청크가 1개 → 단독 커팅 횟수 부여 (Roll이면)
+            var aloneBkt = buckets[chunk[0]]
+            var aloneCuts = calcBFDSingleCutting(aloneBkt)
+            if (aloneCuts > 1) {
+              aloneBkt._setCount = aloneCuts
+              aloneBkt._nWidth   = aloneBkt.orders.length
+            }
+            return
+          }
           // 대표 버킷: chunk[0]
           var repBkt = buckets[chunk[0]]
-          var oneSetN = repBkt.orders.length  // 병합 전 1세트 오더 수 확정
+          var oneSetN = repBkt.orders.length  // 병합 전 1커팅당 폭 수 확정
           var mergedOrders = repBkt.orders.slice()
           // chunk[1..] 의 오더를 대표 버킷에 합산, 해당 버킷은 제거 마킹
           for (var ci2 = 1; ci2 < chunk.length; ci2++) {
@@ -10187,7 +10234,7 @@ function runCombinationAlgorithm(orders) {
           }
           repBkt.orders    = mergedOrders
           repBkt._setCount = chunk.length
-          repBkt._nWidth   = oneSetN  // 1세트당 폭 수 (병합 전 원래 크기)
+          repBkt._nWidth   = oneSetN  // 1커팅당 폭 수 (병합 전 원래 크기)
         })
       })
 
