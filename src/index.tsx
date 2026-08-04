@@ -7987,75 +7987,106 @@ function renderMachineTable(data) {
                       (m.rollLimits3  && m.rollLimits3.length  > 0) ||
                       (m.rollLimits12 && m.rollLimits12.length > 0)
     if (hasAnyLimit) {
-      // 공통 테이블 생성 헬퍼
-      function makeLimitTable(rows, headers, tdFn) {
-        if (!rows || rows.length === 0) return '<div style="color:var(--text-faint);font-size:11px;padding:6px 0;">데이터 없음</div>'
-        var ths = headers.map(function(h) {
-          return '<th style="padding:4px 8px;text-align:'+(h.align||'center')+';color:var(--text-faint);font-weight:600;white-space:nowrap;font-size:10px;">'+h.label+'</th>'
-        }).join('')
-        var trs = rows.map(function(r) {
-          return '<tr style="border-bottom:1px solid var(--border);">' + tdFn(r) + '</tr>'
-        }).join('')
-        return '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
-          '<thead><tr style="border-bottom:2px solid var(--border);">' + ths + '</tr></thead>' +
-          '<tbody>' + trs + '</tbody></table>'
+
+      // ── 공통: 평량 뱃지
+      function bwBadge(bw) {
+        return '<span style="display:inline-block;min-width:36px;padding:3px 10px;border-radius:20px;background:rgba(167,139,250,.15);color:#a78bfa;font-size:12px;font-weight:800;text-align:center;">'+bw+'</span>'
       }
 
-      var jumboTable = makeLimitTable(m.lengthLimits || [],
-        [{label:'평량(g/m²)'},{label:'최대길이(m)',align:'right'}],
-        function(r) {
-          return '<td style="text-align:center;font-weight:700;color:var(--text-main);">'+r.basisWeight+'</td>' +
-                 '<td style="text-align:right;color:#34d399;">'+(r.maxLen||0).toLocaleString()+'</td>'
-        })
+      // ── 점보롤 / 밀롤 3·12인치: 평량별 가로 카드 1줄 (평량 뱃지 + 최대길이)
+      function makeSimpleCards(rows, color, unit) {
+        if (!rows || rows.length === 0) return '<div style="color:var(--text-faint);font-size:12px;padding:14px 0;text-align:center;"><i class="fas fa-inbox" style="margin-right:6px;opacity:.4;"></i>데이터 없음</div>'
+        return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;padding:4px 0;">' +
+          rows.map(function(r) {
+            return '<div style="background:var(--bg-base);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;">' +
+                bwBadge(r.basisWeight) +
+                '<span style="font-size:10px;color:var(--text-faint);font-weight:600;">g/m²</span>' +
+              '</div>' +
+              '<div style="font-size:18px;font-weight:800;color:'+color+';letter-spacing:-.5px;text-align:right;">' +
+                (r.maxLen||0).toLocaleString() +
+                '<span style="font-size:10px;font-weight:500;color:var(--text-faint);margin-left:3px;">'+unit+'</span>' +
+              '</div>' +
+            '</div>'
+          }).join('') +
+        '</div>'
+      }
 
-      var sheetTable = makeLimitTable(m.sheetLimits || [],
-        [{label:'평량(g/m²)'},{label:'최소(m)',align:'right'},{label:'최대(m)',align:'right'},{label:'밀롤적치(m)',align:'right'}],
-        function(r) {
-          var mlCell = r.milrolLen != null
-            ? '<span style="padding:1px 5px;border-radius:3px;background:#1e1b4b;color:#c4b5fd;font-size:10px;">'+r.milrolLen.toLocaleString()+'</span>'
-            : '<span style="color:var(--text-faint);">—</span>'
-          return '<td style="text-align:center;font-weight:700;color:var(--text-main);">'+r.basisWeight+'</td>' +
-                 '<td style="text-align:right;color:#60a5fa;">'+(r.minLen||0).toLocaleString()+'</td>' +
-                 '<td style="text-align:right;color:#34d399;">'+(r.maxLen||0).toLocaleString()+'</td>' +
-                 '<td style="text-align:right;">'+mlCell+'</td>'
-        })
+      // ── 시트: 평량별 카드 (최소/최대/밀롤적치 3항목)
+      function makeSheetCards(rows) {
+        if (!rows || rows.length === 0) return '<div style="color:var(--text-faint);font-size:12px;padding:14px 0;text-align:center;"><i class="fas fa-inbox" style="margin-right:6px;opacity:.4;"></i>데이터 없음</div>'
+        return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;padding:4px 0;">' +
+          rows.map(function(r) {
+            var milrolRow = r.milrolLen != null
+              ? '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);">' +
+                  '<span style="font-size:10px;color:#a78bfa;font-weight:600;"><i class="fas fa-layer-group" style="margin-right:3px;"></i>밀롤적치</span>' +
+                  '<span style="font-size:14px;font-weight:800;color:#c4b5fd;">'+r.milrolLen.toLocaleString()+' <span style="font-size:10px;font-weight:400;">m</span></span>' +
+                '</div>'
+              : ''
+            return '<div style="background:var(--bg-base);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">' +
+              '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+                bwBadge(r.basisWeight) +
+                '<span style="font-size:10px;color:var(--text-faint);font-weight:600;">g/m²</span>' +
+              '</div>' +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">' +
+                '<div style="background:rgba(96,165,250,.07);border-radius:7px;padding:7px 10px;">' +
+                  '<div style="font-size:10px;color:#60a5fa;font-weight:600;margin-bottom:2px;">최소</div>' +
+                  '<div style="font-size:15px;font-weight:800;color:#60a5fa;">'+(r.minLen||0).toLocaleString()+'<span style="font-size:10px;font-weight:400;margin-left:2px;">m</span></div>' +
+                '</div>' +
+                '<div style="background:rgba(52,211,153,.07);border-radius:7px;padding:7px 10px;">' +
+                  '<div style="font-size:10px;color:#34d399;font-weight:600;margin-bottom:2px;">최대</div>' +
+                  '<div style="font-size:15px;font-weight:800;color:#34d399;">'+(r.maxLen||0).toLocaleString()+'<span style="font-size:10px;font-weight:400;margin-left:2px;">m</span></div>' +
+                '</div>' +
+              '</div>' +
+              milrolRow +
+            '</div>'
+          }).join('') +
+        '</div>'
+      }
 
-      var roll3Table = makeLimitTable(m.rollLimits3 || [],
-        [{label:'평량(g/m²)'},{label:'최대길이(m)',align:'right'}],
-        function(r) {
-          return '<td style="text-align:center;font-weight:700;color:var(--text-main);">'+r.basisWeight+'</td>' +
-                 '<td style="text-align:right;color:#fbbf24;">'+(r.maxLen||0).toLocaleString()+'</td>'
-        })
-
-      var roll12Table = makeLimitTable(m.rollLimits12 || [],
-        [{label:'평량(g/m²)'},{label:'최대길이(m)',align:'right'}],
-        function(r) {
-          return '<td style="text-align:center;font-weight:700;color:var(--text-main);">'+r.basisWeight+'</td>' +
-                 '<td style="text-align:right;color:#fbbf24;">'+(r.maxLen||0).toLocaleString()+'</td>'
-        })
+      var jumboContent  = makeSimpleCards(m.lengthLimits  || [], '#a78bfa', 'm')
+      var sheetContent  = makeSheetCards( m.sheetLimits   || [])
+      var roll3Content  = makeSimpleCards(m.rollLimits3   || [], '#fbbf24', 'm')
+      var roll12Content = makeSimpleCards(m.rollLimits12  || [], '#fb923c', 'm')
 
       var cardId = 'mcard-ll-'+m.machineId
+
+      // 탭 정의 (아이콘 + 라벨 + 활성색)
+      var tabDefs = [
+        {key:'jumbo',  icon:'fa-scroll',       label:'점보롤',     activeBg:'rgba(139,92,246,.18)', activeColor:'#c4b5fd', activeBorder:'#7c3aed'},
+        {key:'sheet',  icon:'fa-layer-group',  label:'시트',       activeBg:'rgba(52,211,153,.15)', activeColor:'#34d399', activeBorder:'#059669'},
+        {key:'roll3',  icon:'fa-circle-dot',   label:'밀롤 3"',    activeBg:'rgba(251,191,36,.15)', activeColor:'#fbbf24', activeBorder:'#d97706'},
+        {key:'roll12', icon:'fa-circle',       label:'밀롤 12"',   activeBg:'rgba(251,146,60,.15)', activeColor:'#fb923c', activeBorder:'#ea580c'},
+      ]
+      var tabBtns = tabDefs.map(function(t, i) {
+        var isActive = i === 0
+        var bg     = isActive ? t.activeBg    : 'transparent'
+        var color  = isActive ? t.activeColor : 'var(--text-faint)'
+        var border = isActive ? '2px solid '+t.activeBorder : '2px solid transparent'
+        return '<button type="button" data-tab="'+t.key+'" id="'+cardId+'-tab-'+t.key+'" '+
+          'style="display:flex;align-items:center;gap:6px;padding:7px 14px;font-size:12px;font-weight:700;border-radius:8px;border:'+border+';cursor:pointer;background:'+bg+';color:'+color+';transition:all .15s;">' +
+          '<i class="fas '+t.icon+'" style="font-size:11px;"></i>'+t.label+
+        '</button>'
+      }).join('')
+
       lengthLimitsHtml =
-        '<div style="margin-top:12px;">' +
-          '<div style="font-size:10px;font-weight:700;color:var(--text-faint);margin-bottom:8px;display:flex;align-items:center;gap:6px;">' +
-            '<i class="fas fa-ruler-combined" style="color:#a78bfa;"></i>' +
-            '<span>평량별 생산 길이 기준 (단위: m)</span>' +
+        '<div style="margin-top:16px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;">' +
+          // 헤더
+          '<div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(167,139,250,.05);">' +
+            '<i class="fas fa-ruler-combined" style="color:#a78bfa;font-size:13px;"></i>' +
+            '<span style="font-size:12px;font-weight:700;color:var(--text-subtle);letter-spacing:.03em;">평량별 생산 길이 기준</span>' +
+            '<span style="font-size:10px;color:var(--text-faint);margin-left:2px;">(단위: m)</span>' +
           '</div>' +
-          '<div style="display:flex;gap:3px;border-bottom:2px solid var(--border);margin-bottom:0;" class="card-ll-tabs" data-card="'+cardId+'">' +
-            '<button type="button" data-tab="jumbo" id="'+cardId+'-tab-jumbo" '+
-              'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:#1e1b4b;color:#c4b5fd;">점보롤</button>' +
-            '<button type="button" data-tab="sheet" id="'+cardId+'-tab-sheet" '+
-              'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">시트</button>' +
-            '<button type="button" data-tab="roll3" id="'+cardId+'-tab-roll3" '+
-              'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">밀롤 3인치</button>' +
-            '<button type="button" data-tab="roll12" id="'+cardId+'-tab-roll12" '+
-              'style="padding:4px 10px;font-size:10px;font-weight:700;border-radius:6px 6px 0 0;border:1px solid var(--border);border-bottom:none;cursor:pointer;background:var(--bg-base);color:var(--text-faint);">밀롤 12인치</button>' +
+          // 탭 바
+          '<div style="display:flex;gap:4px;padding:10px 12px 0;background:var(--bg-base);" class="card-ll-tabs" data-card="'+cardId+'">' +
+            tabBtns +
           '</div>' +
-          '<div style="border:1px solid var(--border);border-top:none;border-radius:0 0 8px 8px;padding:8px;overflow-x:auto;">' +
-            '<div id="'+cardId+'-panel-jumbo">'  + jumboTable  + '</div>' +
-            '<div id="'+cardId+'-panel-sheet"  style="display:none;">' + sheetTable  + '</div>' +
-            '<div id="'+cardId+'-panel-roll3"  style="display:none;">' + roll3Table  + '</div>' +
-            '<div id="'+cardId+'-panel-roll12" style="display:none;">' + roll12Table + '</div>' +
+          // 패널
+          '<div style="padding:12px 14px 14px;background:var(--bg-base);">' +
+            '<div id="'+cardId+'-panel-jumbo">'                         + jumboContent  + '</div>' +
+            '<div id="'+cardId+'-panel-sheet"  style="display:none;">'  + sheetContent  + '</div>' +
+            '<div id="'+cardId+'-panel-roll3"  style="display:none;">'  + roll3Content  + '</div>' +
+            '<div id="'+cardId+'-panel-roll12" style="display:none;">'  + roll12Content + '</div>' +
           '</div>' +
         '</div>'
     }
@@ -8312,17 +8343,27 @@ function switchLLTab(tab) {
 
 // ── 기계카드 내 탭 전환 (카드 ID 기준) ──
 function cardSwitchTab(cardId, tab) {
-  var tabs   = ['jumbo','sheet','roll3','roll12']
-  var colors = { jumbo:'#c4b5fd', sheet:'#34d399', roll3:'#fbbf24', roll12:'#fbbf24' }
-  var bgs    = { jumbo:'#1e1b4b', sheet:'#022c22', roll3:'#1c1207', roll12:'#1c1207' }
+  var tabDefs = {
+    jumbo:  { activeBg:'rgba(139,92,246,.18)', activeColor:'#c4b5fd', activeBorder:'#7c3aed' },
+    sheet:  { activeBg:'rgba(52,211,153,.15)', activeColor:'#34d399', activeBorder:'#059669' },
+    roll3:  { activeBg:'rgba(251,191,36,.15)', activeColor:'#fbbf24', activeBorder:'#d97706' },
+    roll12: { activeBg:'rgba(251,146,60,.15)', activeColor:'#fb923c', activeBorder:'#ea580c' },
+  }
+  var tabs = ['jumbo','sheet','roll3','roll12']
   tabs.forEach(function(t) {
     var panel = document.getElementById(cardId+'-panel-'+t)
     var btn   = document.getElementById(cardId+'-tab-'+t)
     if (panel) panel.style.display = (t === tab) ? '' : 'none'
     if (btn) {
-      btn.style.background   = (t === tab) ? bgs[t]    : 'var(--bg-base)'
-      btn.style.color        = (t === tab) ? colors[t] : 'var(--text-faint)'
-      btn.style.borderBottom = (t === tab) ? 'none' : '2px solid var(--border)'
+      if (t === tab) {
+        btn.style.background    = tabDefs[t].activeBg
+        btn.style.color         = tabDefs[t].activeColor
+        btn.style.border        = '2px solid '+tabDefs[t].activeBorder
+      } else {
+        btn.style.background    = 'transparent'
+        btn.style.color         = 'var(--text-faint)'
+        btn.style.border        = '2px solid transparent'
+      }
     }
   })
 }
