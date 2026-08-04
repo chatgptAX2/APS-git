@@ -10447,6 +10447,9 @@ function runCombinationAlgorithm(orders) {
 
     poorIdx.forEach(function(pi) {
       var pc = combos[pi]
+      // BFD-SET 콤보(_isBFDSet)는 orders가 다중 커팅분 오더를 포함하므로 repack 금지
+      // 배폭 콤보(_isDWidth)도 마찬가지로 repack 시 중복 오더 삽입 위험 → 제외
+      if (pc._isBFDSet || pc._isDWidth) return
       // Roll/Sheet 타입 태그를 키에 포함하여 혼합 방지
       var _pcRollTag = (c.wjSeparate !== 'no')
         ? (pc.orders.some(function(o){ return !!o._isRoll }) && !pc.orders.some(function(o){ return !o._isRoll }) ? 'R'
@@ -10469,6 +10472,7 @@ function runCombinationAlgorithm(orders) {
         goodIdx.forEach(function(gi) {
           var gc = combos[gi]
           if (gc.isZeroLoss) return  // Zero-loss 잠금 조합엔 추가 불가
+          if (gc._isBFDSet || gc._isDWidth) return  // BFD-SET/배폭 콤보엔 단순 push 불가
           if (gc.machineNo !== pc.machineNo) return
           if ((gc.paperTypeCode || '') !== (pc.paperTypeCode || '')) return
           if (gc.basisWeight !== pc.basisWeight) return
