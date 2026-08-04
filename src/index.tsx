@@ -10160,17 +10160,25 @@ function runCombinationAlgorithm(orders) {
         sigMap[sig].push(idx)
       })
 
-      // ── Roll 버킷 단독 커팅 횟수 계산 헬퍼 ──────────────────────
-      // 버킷이 1개뿐이어도 Roll 오더면 prodLen 기준으로 maxCutting까지 커팅 부여
-      // 예) 880×3+690×1 버킷 1개, 12인치 350g 기준 maxLen=4000m
-      //   → 커팅 1회당 밀롤 4개 × maxCutting(7)커팅 = 최대 밀롤 28개
+      // ── Roll 버킷 커팅 횟수 계산 헬퍼 ────────────────────────────
+      // Roll 오더의 수량(톤)과 밀롤 1개 무게로 필요 커팅 횟수 산출
+      //
+      // [계산 방법]
+      //   밀롤 1개 무게(ton) = 지폭(mm)/1000 × 생산길이(m) × 평량(g/m²) / 1,000,000
+      //   오더별 필요 밀롤 수 = ceil(orderQtyTon / 밀롤1개무게)
+      //   커팅 횟수 = min(오더별 필요 밀롤 수의 최솟값, maxCutting)
+      //
+      // [예시] 1,790mm / 220g / 12인치 maxLen=10,250m / 11.815T
+      //   밀롤 1개 = 1.790 × 10,250 × 220 / 1,000,000 ≒ 4.033T
+      //   필요 밀롤 수 = ceil(11.815 / 4.033) = 3
+      //   → 커팅 3회 (maxCutting=7 이내)
       function calcBFDSingleCutting(bkt) {
         var ords = bkt.orders
         if (!ords.length) return 1
         var isRoll = ords.some(function(o) { return !!o._isRoll })
         if (!isRoll) return 1  // 시트 오더는 적용 안 함 (길이 고정)
 
-        // 12인치 기준 (coreInch 없으면 12 기본값)
+        // 생산길이 계산 (coreInch 없으면 12인치 기본값)
         var sampleCoreInch = null
         for (var ki = 0; ki < ords.length; ki++) {
           if (ords[ki].coreInch) { sampleCoreInch = ords[ki].coreInch; break }
@@ -10178,14 +10186,32 @@ function runCombinationAlgorithm(orders) {
         var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObjBFD)
         if (!rl || !rl.maxLen) return 1
 
-        var prodLen = rl.maxLen
+        var prodLen = rl.maxLen  // 밀롤 1개 생산길이(m)
         // 점보롤 최대길이 상한 캡
         if (mObjBFD) {
           var jl = getLengthLimit(mObjBFD, bw)
           if (jl && jl.maxLen && prodLen > jl.maxLen) prodLen = jl.maxLen
         }
-        // 커팅 1회당 생산 = prodLen → maxCutting번까지 커팅 가능
-        return Math.min(MAX_BFD_SETS, Math.max(1, MAX_BFD_SETS))
+
+        // 오더별 필요 밀롤 수 계산 → 최솟값이 이 버킷의 커팅 횟수 상한
+        var minNeeded = MAX_BFD_SETS  // 초기값: maxCutting
+        for (var oi = 0; oi < ords.length; oi++) {
+          var o = ords[oi]
+          var pw = o._pw || o.paperWidth || 0
+          if (!pw) continue
+          var ton = o.orderQtyTon || 0
+          if (ton <= 0) continue  // 수량 없으면 건너뜀 (무한 → maxCutting 그대로)
+
+          // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
+          var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
+          if (tonPerRoll <= 0) continue
+
+          // 이 오더에 필요한 밀롤 수
+          var needed = Math.ceil(ton / tonPerRoll)
+          if (needed < minNeeded) minNeeded = needed
+        }
+
+        return Math.min(MAX_BFD_SETS, Math.max(1, minNeeded))
       }
 
       // 각 signature 그룹 처리
