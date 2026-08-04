@@ -3244,13 +3244,13 @@ const mainHtml = `<!DOCTYPE html>
   --text-faint   : #64748b;
   --text-label   : #94a3b8;
 
-  --nav-text     : #94a3b8;
+  --nav-text     : #cbd5e1;
   --nav-hover-bg : #1e293b;
-  --nav-hover-txt: #e2e8f0;
+  --nav-hover-txt: #f1f5f9;
   --nav-active-bg: #1e3a5f;
   --nav-active-txt:#93c5fd;
   --nav-active-bdr:#3b82f6;
-  --nav-group-txt: #64748b;
+  --nav-group-txt: #94a3b8;
 
   --tab-text     : #64748b;
   --tab-hover    : #94a3b8;
@@ -3258,7 +3258,7 @@ const mainHtml = `<!DOCTYPE html>
   --tab-active-bdr:#3b82f6;
 
   --th-bg        : #050a14;
-  --th-text      : #94a3b8;
+  --th-text      : #e2e8f0;
   --td-border    : #0d1526;
   --tr-hover     : #0f1e38;
 
@@ -3377,21 +3377,21 @@ const mainHtml = `<!DOCTYPE html>
   --text-faint   : #94a3b8;
   --text-label   : #475569;
 
-  --nav-text     : #64748b;
+  --nav-text     : #334155;
   --nav-hover-bg : #f1f5f9;
-  --nav-hover-txt: #1e293b;
+  --nav-hover-txt: #0f172a;
   --nav-active-bg: #dbeafe;
   --nav-active-txt:#1d4ed8;
   --nav-active-bdr:#2563eb;
-  --nav-group-txt: #94a3b8;
+  --nav-group-txt: #64748b;
 
   --tab-text     : #64748b;
   --tab-hover    : #374151;
   --tab-active   : #1d4ed8;
   --tab-active-bdr:#2563eb;
 
-  --th-bg        : #f8fafc;
-  --th-text      : #64748b;
+  --th-bg        : #e2e8f0;
+  --th-text      : #1e293b;
   --td-border    : #f1f5f9;
   --tr-hover     : #eff6ff;
 
@@ -3507,10 +3507,31 @@ body{
   background:var(--bg-surface);
   border-right:1px solid var(--border);
   display:flex;flex-direction:column;flex-shrink:0;
-  transition:background .25s, border-color .25s;
+  transition:width .25s ease, background .25s, border-color .25s;
+  overflow:hidden;
+}
+#sidebar.collapsed{
+  width:0;
+  border-right:none;
+}
+/* 사이드바 토글 버튼 */
+#sidebar-toggle-btn{
+  display:flex;align-items:center;justify-content:center;
+  width:34px;height:34px;border-radius:8px;
+  background:var(--toggle-bg);
+  border:1px solid var(--toggle-border);
+  color:var(--toggle-txt);
+  cursor:pointer;
+  font-size:18px;
+  transition:all .15s;
+  flex-shrink:0;
+}
+#sidebar-toggle-btn:hover{
+  background:var(--nav-hover-bg);
+  color:var(--nav-hover-txt);
 }
 .nav-group-title{
-  font-size:11px;font-weight:700;
+  font-size:12px;font-weight:700;
   color:var(--nav-group-txt);
   letter-spacing:.12em;padding:16px 20px 6px;
   font-family:'SBAggroL','Malgun Gothic',sans-serif;
@@ -3522,11 +3543,11 @@ body{
   transition:all .12s;
   border-left:3px solid transparent;margin:1px 0;
   font-family:'Jalnan','Malgun Gothic',sans-serif;
-  font-size:14px;
+  font-size:15px;
   letter-spacing:0.12em;
   -webkit-text-stroke: 0px;
   text-shadow: none;
-  opacity: 0.92;
+  white-space:nowrap;
 }
 .nav-item:hover{background:var(--nav-hover-bg);color:var(--nav-hover-txt);}
 .nav-item.active{
@@ -3542,8 +3563,8 @@ body{
   height:46px;
   background:var(--topbar-bg);
   border-bottom:1px solid var(--topbar-border);
-  display:flex;align-items:center;justify-content:flex-end;
-  padding:0 24px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px;flex-shrink:0;
   transition:background .25s, border-color .25s;
 }
 
@@ -3637,7 +3658,7 @@ select.inp option{background:var(--bg-select-opt);}
   color:var(--th-text);
   font-weight:700;padding:10px 11px;text-align:left;
   font-family:'Netmarble','Malgun Gothic',sans-serif;
-  font-size:12px;
+  font-size:13px;
   border-bottom:1px solid var(--border);
   white-space:nowrap;position:sticky;top:0;z-index:5;
   transition:background .25s, color .25s;
@@ -4180,10 +4201,15 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 <!-- ══════════ 메인 영역 ══════════ -->
 <div id="main-area">
 
-  <!-- ── 탑바 (테마 토글) ── -->
+  <!-- ── 탑바 (사이드바 토글 + 테마 토글) ── -->
   <div id="topbar">
+    <!-- 좌측: 사이드바 토글 + 페이지명 -->
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기/펼치기">&#9776;</button>
+      <span style="font-size:13px;font-weight:600;color:var(--text-secondary);" id="topbar-page-name"></span>
+    </div>
+    <!-- 우측: 테마 토글 -->
     <div style="display:flex;align-items:center;gap:12px;">
-      <span style="font-size:12px;color:var(--text-muted);" id="topbar-page-name"></span>
       <button id="theme-toggle" onclick="toggleTheme()" title="라이트/다크 모드 전환">
         <span id="theme-icon-sun"  style="font-size:14px;">☀️</span>
         <span id="theme-label" style="font-size:12px;">라이트 모드</span>
@@ -6877,6 +6903,27 @@ function toggleTheme() {
   const current = document.documentElement.getAttribute('data-theme') || 'dark'
   const next = current === 'dark' ? 'light' : 'dark'
   applyTheme(next, true)
+}
+
+/* ── 사이드바 토글 ── */
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar')
+  const btn     = document.getElementById('sidebar-toggle-btn')
+  if (!sidebar) return
+  const collapsed = sidebar.classList.toggle('collapsed')
+  if (btn) btn.innerHTML = collapsed ? '&#9776;' : '&#9776;'
+  try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
+}
+
+/* ── 사이드바 초기 상태 복원 ── */
+function initSidebar() {
+  try {
+    const saved = localStorage.getItem('sidebarCollapsed')
+    if (saved === '1') {
+      const sidebar = document.getElementById('sidebar')
+      if (sidebar) sidebar.classList.add('collapsed')
+    }
+  } catch(e){}
 }
 
 /* ══════════════════════════════════════
@@ -12384,6 +12431,7 @@ function renderStatusBadge(s) {
    초기화
 ══════════════════════════════════════ */
 initTheme()
+initSidebar()
 goPage('order-import')
 </script>
 </body>
