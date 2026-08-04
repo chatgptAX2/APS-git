@@ -10434,7 +10434,13 @@ function runCombinationAlgorithm(orders) {
         // Zero-loss 조합은 항상 goodIdx (잠금 — 절대 해체하지 않음)
         goodIdx.push(i)
       } else if (parseFloat(cb.lossRate) > REPACK_THRESHOLD) {
-        poorIdx.push(i)
+        // BFD-SET/_isDWidth 콤보는 loss가 높더라도 poorIdx에 넣지 않음
+        // → repack 시 오더 증발 방지 (해체해도 재조합 안 하고 삭제만 됨)
+        if (cb._isBFDSet || cb._isDWidth) {
+          goodIdx.push(i)
+        } else {
+          poorIdx.push(i)
+        }
       } else {
         goodIdx.push(i)
       }
@@ -10447,8 +10453,8 @@ function runCombinationAlgorithm(orders) {
 
     poorIdx.forEach(function(pi) {
       var pc = combos[pi]
-      // BFD-SET 콤보(_isBFDSet)는 orders가 다중 커팅분 오더를 포함하므로 repack 금지
-      // 배폭 콤보(_isDWidth)도 마찬가지로 repack 시 중복 오더 삽입 위험 → 제외
+      // poorIdx에는 이미 _isBFDSet/_isDWidth가 아닌 것만 포함됨 (위 분류 단계에서 제외)
+      // 방어 코드로 한 번 더 체크
       if (pc._isBFDSet || pc._isDWidth) return
       // Roll/Sheet 타입 태그를 키에 포함하여 혼합 방지
       var _pcRollTag = (c.wjSeparate !== 'no')
@@ -11492,7 +11498,7 @@ function renderSimResult(combos, unassigned) {
           ? '<span style="font-size:11px;color:var(--badge-dwidth-txt);font-weight:700;vertical-align:super;">×2</span>'
           : ''
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:6px;font-size:14px;font-weight:800;color:var(--text-main);">'+
-          o.paperWidth.toLocaleString()+'mm'+dwSuffix+'</span>'
+          (o.paperWidth||o._pw||0).toLocaleString()+'mm'+dwSuffix+'</span>'
       }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + 미미30 + </span>')
     }
     const cid = 'combo-check-' + combo.comboId
