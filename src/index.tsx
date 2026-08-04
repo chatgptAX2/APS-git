@@ -3279,17 +3279,17 @@ const mainHtml = `<!DOCTYPE html>
   --badge-sok-bg    : #3b0764; --badge-sok-txt    : #d8b4fe;
 
   /* 배폭(배폭생산) 뱃지/행 — 청록/파랑 계열 (오류 느낌 제거) */
-  --badge-dwidth-bg  : #0c2a4a; --badge-dwidth-txt  : #7dd3fc;
-  --badge-dwidth-brd : #0ea5e9;
-  --badge-nw-sub-bg  : #0f3460; --badge-nw-sub-txt  : #bae6fd;
-  --dwidth-row-bg    : #071a2e;
-  --nwidth-row-bg    : #061628;
+  --badge-dwidth-bg  : #0e3a6a; --badge-dwidth-txt  : #bae6fd;
+  --badge-dwidth-brd : #38bdf8;
+  --badge-nw-sub-bg  : #1a4d8c; --badge-nw-sub-txt  : #e0f2fe;
+  --dwidth-row-bg    : #0a2240;
+  --nwidth-row-bg    : #0c2544;
   --dwidth-prod-txt  : #38bdf8;
 
   /* 시뮬 결과 오더 행 */
-  --sim-order-no-txt : #60a5fa;   /* 오더번호 — 파란색 (다크: 충분히 밝음) */
+  --sim-order-no-txt : #93c5fd;   /* 오더번호 — 밝은 파랑 (가시성 강화) */
   --sim-qty-txt      : #4ade80;   /* 수량 — 초록색 */
-  --sim-matcode-txt  : #e2e8f0;   /* 자재코드 — 밝은 흰색 */
+  --sim-matcode-txt  : #f1f5f9;   /* 자재코드 — 밝은 흰색 (가시성 강화) */
   --sim-matcode-size : 13px;      /* 자재코드 폰트 크기 */
 
   /* 판매오더 테이블 행 */
@@ -11983,15 +11983,15 @@ function renderSimResult(combos, unassigned) {
         lengthInfoHtml+
         '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;">'+
           '<thead>'+
-            '<tr style="background:var(--bg-card);border-bottom:2px solid var(--border);">'+
-              '<th style="padding:7px 8px;text-align:left;color:var(--text-faint);font-weight:600;font-size:11px;letter-spacing:.04em;">오더번호</th>'+
-              '<th style="padding:7px 8px;text-align:left;color:var(--text-faint);font-weight:600;font-size:11px;letter-spacing:.04em;">항목</th>'+
+            '<tr style="background:var(--th-bg);border-bottom:2px solid var(--border-strong);">'+
+              '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;letter-spacing:.04em;">오더번호</th>'+
+              '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;letter-spacing:.04em;">항목</th>'+
 
-              '<th style="padding:7px 8px;text-align:left;color:var(--text-faint);font-weight:600;font-size:11px;">납품처</th>'+
-              '<th style="padding:7px 8px;text-align:right;color:var(--text-faint);font-weight:600;font-size:11px;">지폭</th>'+
-              '<th style="padding:7px 8px;text-align:right;color:var(--text-faint);font-weight:600;font-size:11px;">수량</th>'+
-              '<th style="padding:7px 8px;text-align:center;color:var(--text-faint);font-weight:600;font-size:11px;">포장</th>'+
-              '<th style="padding:7px 8px;text-align:left;color:var(--text-faint);font-weight:600;font-size:11px;">자재코드</th>'+
+              '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">납품처</th>'+
+              '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">지폭</th>'+
+              '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">수량</th>'+
+              '<th style="padding:8px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:12px;">포장</th>'+
+              '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">자재코드</th>'+
             '</tr>'+
           '</thead>'+
           '<tbody>'+
@@ -12093,19 +12093,22 @@ function renderSimResult(combos, unassigned) {
               }
 
               // ── orderRowBg 확정 후 색상 계산 ──────────────────────
-              // 배폭 행은 납품처명도 더 밝게
-              var customerColor = orderRowBg ? 'color:var(--text-main);font-weight:600;' : 'color:var(--text-muted);'
-              // 배폭 행(파란 어두운 배경)일 때 자재코드는 밝은 하늘색, 일반 행은 CSS 변수 사용
-              var matcodeColor  = orderRowBg ? '#7dd3fc' : 'var(--sim-matcode-txt)'
-              // 오더번호: 배폭 행(파란 어두운 배경)에서는 밝은 하늘색으로 대비 확보
-              var orderNoColor  = orderRowBg ? '#93c5fd' : 'var(--sim-order-no-txt)'
+              var isNwidthRow   = !!orderRowBg
+              // 납품처: 배폭 행은 밝은 흰색, 일반 행은 text-secondary
+              var customerColor = isNwidthRow ? 'color:var(--text-primary);font-weight:600;' : 'color:var(--text-secondary);'
+              // 자재코드: 배폭 행은 밝은 하늘(bae6fd), 일반 행은 sim-matcode-txt
+              var matcodeColor  = isNwidthRow ? '#bae6fd' : 'var(--sim-matcode-txt)'
+              // 오더번호: 배폭 행은 흰색 계열 강한 대비, 일반 행은 sim-order-no-txt
+              var orderNoColor  = isNwidthRow ? '#e0f2fe' : 'var(--sim-order-no-txt)'
+              // 항목번호: 배폭 행은 밝은 파랑, 일반 행은 text-muted
+              var itemColor     = isNwidthRow ? '#93c5fd' : 'var(--text-muted)'
 
               var _itemDisp = o.sapItemNo ? String(o.sapItemNo) : '-'
               return '<tr style="'+orderRowBg+'border-bottom:1px solid var(--border);">'+
                 '<td style="padding:8px 8px;white-space:nowrap;">'+
                   '<div style="font-family:monospace;font-size:14px;font-weight:800;color:'+orderNoColor+';letter-spacing:0.06em;">'+o.sapOrderNo+'</div>'+
                 '</td>'+
-                '<td style="padding:8px 8px;white-space:nowrap;font-family:monospace;font-size:12px;font-weight:600;color:'+(orderRowBg?'#7dd3fc':'var(--text-faint)')+';letter-spacing:0.04em;">'+_itemDisp+'</td>'+
+                '<td style="padding:8px 8px;white-space:nowrap;font-family:monospace;font-size:13px;font-weight:700;color:'+itemColor+';letter-spacing:0.04em;">'+_itemDisp+'</td>'+
                 '<td style="padding:8px 8px;font-size:13px;'+customerColor+'">'+o.customerName+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+widthCellHtml+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;font-size:14px;font-weight:800;color:var(--sim-qty-txt);">'+q+'</td>'+
