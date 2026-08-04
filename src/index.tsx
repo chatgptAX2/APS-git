@@ -3524,24 +3524,24 @@ body{
 #sidebar-toggle-btn{
   position:absolute;
   top:50%;
-  right:-10px;
+  right:-7px;
   transform:translateY(-50%);
   z-index:100;
   display:flex;align-items:center;justify-content:center;
   writing-mode:vertical-rl;
-  width:28px;
-  height:72px;
-  border-radius:0 8px 8px 0;
+  width:14px;
+  height:108px;
+  border-radius:0 6px 6px 0;
   background:#2563eb;
   border:none;
   border-left:none;
   color:#ffffff;
   cursor:pointer;
-  font-size:12px;
+  font-size:10px;
   font-weight:700;
-  letter-spacing:0.08em;
-  transition:background .15s, right .25s ease;
-  box-shadow:2px 0 8px rgba(0,0,0,.25);
+  letter-spacing:0.12em;
+  transition:background .15s;
+  box-shadow:2px 0 6px rgba(0,0,0,.3);
 }
 #sidebar-toggle-btn:hover{
   background:#1d4ed8;
