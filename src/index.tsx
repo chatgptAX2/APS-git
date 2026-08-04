@@ -10219,13 +10219,13 @@ function runCombinationAlgorithm(orders) {
       Object.keys(sigMap).forEach(function(sig) {
         var idxList = sigMap[sig]
 
-        // ── 버킷이 1개인 경우: Roll이면 maxCutting 커팅 횟수 부여 ──
+        // ── 버킷이 1개인 경우: Roll이면 커팅 횟수 부여 (오더는 복제 안 함 — totalTon 부풀마 방지)
         if (idxList.length === 1) {
           var singleBkt = buckets[idxList[0]]
           var cuts = calcBFDSingleCutting(singleBkt)
           if (cuts > 1) {
             singleBkt._setCount = cuts
-            singleBkt._nWidth   = singleBkt.orders.length
+            singleBkt._nWidth   = singleBkt.orders.length  // 1커팅당 폭 수
           }
           return
         }
@@ -10239,7 +10239,7 @@ function runCombinationAlgorithm(orders) {
 
         chunks.forEach(function(chunk) {
           if (chunk.length < 2) {
-            // 이 청크가 1개 → 단독 커팅 횟수 부여 (Roll이면)
+            // 이 청크가 1개 → 단독 커팅 횟수 부여 (Roll이면, orders 불변)
             var aloneBkt = buckets[chunk[0]]
             var aloneCuts = calcBFDSingleCutting(aloneBkt)
             if (aloneCuts > 1) {
@@ -11722,7 +11722,21 @@ function renderSimResult(combos, unassigned) {
             '</tr>'+
           '</thead>'+
           '<tbody>'+
-            combo.orders.map(o => {
+            (function() {
+              // _setCount가 있고 orders가 1커팅분만 있는 단독 버킷:
+              // 표시용으로 _setCount배 가상 행 생성 (totalTon은 실제 오더 기준 유지)
+              var isSingleBucket = combo._isBFDSet &&
+                                   combo._nWidth >= 1 &&
+                                   combo._setCount >= 2 &&
+                                   combo.orders.length === combo._nWidth
+              var displayOrders = combo.orders
+              if (isSingleBucket) {
+                displayOrders = []
+                for (var di = 0; di < combo._setCount; di++) {
+                  combo.orders.forEach(function(o) { displayOrders.push(o) })
+                }
+              }
+              return displayOrders.map(o => {
               const q = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
               // ── 지폭 + 배폭 정보 표시 ─────────────────────────────
               // 오더의 원래 지폭(paperWidth)은 항상 표시
@@ -11826,7 +11840,8 @@ function renderSimResult(combos, unassigned) {
                 '<td style="padding:8px 8px;font-family:monospace;font-size:14px;font-weight:700;color:'+matcodeColor+';white-space:nowrap;letter-spacing:0.07em;">'+(o.matCode||'-')+'</td>'+
 
                 '</tr>'
-            }).join('')+
+            }).join('')
+              })() +
           '</tbody>'+
         '</table>'+
       '</div>'+
