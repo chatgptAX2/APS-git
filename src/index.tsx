@@ -3537,9 +3537,9 @@ body{
   border-left:none;
   color:#ffffff;
   cursor:pointer;
-  font-size:10px;
+  font-size:15px;
   font-weight:700;
-  letter-spacing:0.12em;
+  letter-spacing:0;
   transition:background .15s;
   box-shadow:2px 0 6px rgba(0,0,0,.3);
 }
@@ -4174,7 +4174,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 
 <!-- ══════════ 사이드바 ══════════ -->
 <div id="sidebar-wrap">
-<button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기">◀ 접기</button>
+<button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기">◀</button>
 <aside id="sidebar">
   <div class="logo-wrap">
     <div style="display:flex;align-items:center;gap:10px;">
@@ -6930,7 +6930,7 @@ function toggleSidebar() {
   if (!wrap) return
   const collapsed = wrap.classList.toggle('collapsed')
   if (btn) {
-    btn.innerHTML = collapsed ? '▶ 열기' : '◀ 접기'
+    btn.innerHTML = collapsed ? '▶' : '◀'
     btn.title     = collapsed ? '사이드바 열기' : '사이드바 접기'
   }
   try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
@@ -6944,7 +6944,7 @@ function initSidebar() {
     const btn   = document.getElementById('sidebar-toggle-btn')
     if (saved === '1' && wrap) {
       wrap.classList.add('collapsed')
-      if (btn) { btn.innerHTML = '▶ 열기'; btn.title = '사이드바 열기' }
+      if (btn) { btn.innerHTML = '▶'; btn.title = '사이드바 열기' }
     }
   } catch(e){}
 }
