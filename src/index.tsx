@@ -3501,32 +3501,47 @@ body{
   transition: background .25s, color .25s;
 }
 
+/* ── 사이드바 래퍼 ── */
+#sidebar-wrap{
+  position:relative;
+  flex-shrink:0;
+  height:100vh;
+}
 /* ── 사이드바 ── */
 #sidebar{
   width:230px;height:100vh;
   background:var(--bg-surface);
   border-right:1px solid var(--border);
-  display:flex;flex-direction:column;flex-shrink:0;
+  display:flex;flex-direction:column;
   transition:width .25s ease, background .25s, border-color .25s;
   overflow:hidden;
 }
-#sidebar.collapsed{
+#sidebar-wrap.collapsed #sidebar{
   width:0;
   border-right:none;
 }
-/* 사이드바 토글 버튼 */
+/* 사이드바 탭 토글 버튼 — 사이드바 오른쪽 끝에 고정 */
 #sidebar-toggle-btn{
+  position:absolute;
+  top:50%;
+  right:-28px;
+  transform:translateY(-50%);
+  z-index:100;
   display:flex;align-items:center;justify-content:center;
-  height:32px;padding:0 12px;border-radius:8px;
+  writing-mode:vertical-rl;
+  width:28px;
+  height:72px;
+  border-radius:0 8px 8px 0;
   background:#2563eb;
   border:none;
+  border-left:none;
   color:#ffffff;
   cursor:pointer;
-  font-size:13px;
+  font-size:12px;
   font-weight:700;
-  white-space:nowrap;
-  transition:background .15s;
-  flex-shrink:0;
+  letter-spacing:0.08em;
+  transition:background .15s, right .25s ease;
+  box-shadow:2px 0 8px rgba(0,0,0,.25);
 }
 #sidebar-toggle-btn:hover{
   background:#1d4ed8;
@@ -4158,6 +4173,8 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 <div style="display:flex;height:100vh;">
 
 <!-- ══════════ 사이드바 ══════════ -->
+<div id="sidebar-wrap">
+<button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기">◀ 접기</button>
 <aside id="sidebar">
   <div class="logo-wrap">
     <div style="display:flex;align-items:center;gap:10px;">
@@ -4198,15 +4215,15 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
     <span style="color:var(--ver-online);">● </span>Mock Mode
   </div>
 </aside>
+</div><!-- /#sidebar-wrap -->
 
 <!-- ══════════ 메인 영역 ══════════ -->
 <div id="main-area">
 
-  <!-- ── 탑바 (사이드바 토글 + 테마 토글) ── -->
+  <!-- ── 탑바 (테마 토글) ── -->
   <div id="topbar">
-    <!-- 좌측: 사이드바 토글 + 페이지명 -->
-    <div style="display:flex;align-items:center;gap:10px;">
-      <button id="sidebar-toggle-btn" onclick="toggleSidebar()" title="사이드바 접기">◀ 접기</button>
+    <!-- 좌측: 페이지명 -->
+    <div style="display:flex;align-items:center;">
       <span style="font-size:13px;font-weight:600;color:var(--text-secondary);" id="topbar-page-name"></span>
     </div>
     <!-- 우측: 테마 토글 -->
@@ -6908,13 +6925,13 @@ function toggleTheme() {
 
 /* ── 사이드바 토글 ── */
 function toggleSidebar() {
-  const sidebar = document.getElementById('sidebar')
-  const btn     = document.getElementById('sidebar-toggle-btn')
-  if (!sidebar) return
-  const collapsed = sidebar.classList.toggle('collapsed')
+  const wrap = document.getElementById('sidebar-wrap')
+  const btn  = document.getElementById('sidebar-toggle-btn')
+  if (!wrap) return
+  const collapsed = wrap.classList.toggle('collapsed')
   if (btn) {
-    btn.innerHTML  = collapsed ? '▶ 열기' : '◀ 접기'
-    btn.title      = collapsed ? '사이드바 열기' : '사이드바 접기'
+    btn.innerHTML = collapsed ? '▶ 열기' : '◀ 접기'
+    btn.title     = collapsed ? '사이드바 열기' : '사이드바 접기'
   }
   try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
 }
@@ -6923,10 +6940,10 @@ function toggleSidebar() {
 function initSidebar() {
   try {
     const saved = localStorage.getItem('sidebarCollapsed')
-    const sidebar = document.getElementById('sidebar')
-    const btn     = document.getElementById('sidebar-toggle-btn')
-    if (saved === '1' && sidebar) {
-      sidebar.classList.add('collapsed')
+    const wrap  = document.getElementById('sidebar-wrap')
+    const btn   = document.getElementById('sidebar-toggle-btn')
+    if (saved === '1' && wrap) {
+      wrap.classList.add('collapsed')
       if (btn) { btn.innerHTML = '▶ 열기'; btn.title = '사이드바 열기' }
     }
   } catch(e){}
