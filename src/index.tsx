@@ -3287,10 +3287,15 @@ const mainHtml = `<!DOCTYPE html>
   --dwidth-prod-txt  : #38bdf8;
 
   /* 시뮬 결과 오더 행 */
-  --sim-order-no-txt : #93c5fd;   /* 오더번호 — 밝은 파랑 (가시성 강화) */
+  --sim-order-no-txt : #93c5fd;   /* 오더번호 — 일반행 밝은 파랑 */
   --sim-qty-txt      : #4ade80;   /* 수량 — 초록색 */
-  --sim-matcode-txt  : #f1f5f9;   /* 자재코드 — 밝은 흰색 (가시성 강화) */
+  --sim-matcode-txt  : #f1f5f9;   /* 자재코드 — 일반행 밝은 흰색 */
   --sim-matcode-size : 13px;      /* 자재코드 폰트 크기 */
+  /* 시뮬 결과 배폭 행 텍스트 (다크모드 — 밝은 대비색) */
+  --sim-nw-order-no  : #e0f2fe;  /* 배폭행 오더번호 — 밝은 하늘 */
+  --sim-nw-item      : #bae6fd;  /* 배폭행 항목번호 — 하늘 */
+  --sim-nw-matcode   : #bae6fd;  /* 배폭행 자재코드 — 하늘 */
+  --sim-nw-customer  : #e2e8f0;  /* 배폭행 납품처 — 밝은 흰색 */
 
   /* 판매오더 테이블 행 */
   --tbl-order-no-txt : #60a5fa;   /* 오더번호 */
@@ -3412,17 +3417,22 @@ const mainHtml = `<!DOCTYPE html>
   --badge-sok-bg    : #f3e8ff; --badge-sok-txt    : #6d28d9;
 
   /* 배폭(배폭생산) 뱃지/행 — 청록/파랑 계열 (라이트모드) */
-  --badge-dwidth-bg  : #e0f2fe; --badge-dwidth-txt  : #0369a1;
-  --badge-dwidth-brd : #0ea5e9;
-  --badge-nw-sub-bg  : #bae6fd; --badge-nw-sub-txt  : #075985;
-  --dwidth-row-bg    : #f0f9ff;
-  --nwidth-row-bg    : #e0f2fe;
-  --dwidth-prod-txt  : #0284c7;
+  --badge-dwidth-bg  : #dbeafe; --badge-dwidth-txt  : #1e40af;
+  --badge-dwidth-brd : #3b82f6;
+  --badge-nw-sub-bg  : #bfdbfe; --badge-nw-sub-txt  : #1d4ed8;
+  --dwidth-row-bg    : #eff6ff;
+  --nwidth-row-bg    : #dbeafe;
+  --dwidth-prod-txt  : #1d4ed8;
+  /* 시뮬 결과 배폭 행 텍스트 (라이트모드 — 어두운 대비색) */
+  --sim-nw-order-no  : #1e3a8a;  /* 배폭행 오더번호 — 진한 네이비 */
+  --sim-nw-item      : #1d4ed8;  /* 배폭행 항목번호 — 진한 파랑 */
+  --sim-nw-matcode   : #0f172a;  /* 배폭행 자재코드 — 진한 슬레이트 */
+  --sim-nw-customer  : #0f172a;  /* 배폭행 납품처 — 진한 슬레이트 */
 
   /* 시뮬 결과 오더 행 */
   --sim-order-no-txt : #1d4ed8;
   --sim-qty-txt      : #15803d;
-  --sim-matcode-txt  : #334155;
+  --sim-matcode-txt  : #334155;  /* 일반 행 자재코드 */
   --sim-matcode-size : 13px;
   --sim-duedate-near : #c2410c;
   --sim-duedate-warn : #b45309;
@@ -12094,14 +12104,14 @@ function renderSimResult(combos, unassigned) {
 
               // ── orderRowBg 확정 후 색상 계산 ──────────────────────
               var isNwidthRow   = !!orderRowBg
-              // 납품처: 배폭 행은 밝은 흰색, 일반 행은 text-secondary
-              var customerColor = isNwidthRow ? 'color:var(--text-primary);font-weight:600;' : 'color:var(--text-secondary);'
-              // 자재코드: 배폭 행은 밝은 하늘(bae6fd), 일반 행은 sim-matcode-txt
-              var matcodeColor  = isNwidthRow ? '#bae6fd' : 'var(--sim-matcode-txt)'
-              // 오더번호: 배폭 행은 흰색 계열 강한 대비, 일반 행은 sim-order-no-txt
-              var orderNoColor  = isNwidthRow ? '#e0f2fe' : 'var(--sim-order-no-txt)'
-              // 항목번호: 배폭 행은 밝은 파랑, 일반 행은 text-muted
-              var itemColor     = isNwidthRow ? '#93c5fd' : 'var(--text-muted)'
+              // CSS 변수 분기: 배폭행은 --sim-nw-*, 일반행은 기본 변수
+              // → 라이트모드는 어두운 색(navy/dark), 다크모드는 밝은 색으로 각각 CSS에 정의
+              var customerColor = isNwidthRow
+                ? 'color:var(--sim-nw-customer);font-weight:600;'
+                : 'color:var(--text-secondary);'
+              var matcodeColor  = isNwidthRow ? 'var(--sim-nw-matcode)' : 'var(--sim-matcode-txt)'
+              var orderNoColor  = isNwidthRow ? 'var(--sim-nw-order-no)' : 'var(--sim-order-no-txt)'
+              var itemColor     = isNwidthRow ? 'var(--sim-nw-item)'     : 'var(--text-muted)'
 
               var _itemDisp = o.sapItemNo ? String(o.sapItemNo) : '-'
               return '<tr style="'+orderRowBg+'border-bottom:1px solid var(--border);">'+
