@@ -3517,18 +3517,19 @@ body{
 /* 사이드바 토글 버튼 */
 #sidebar-toggle-btn{
   display:flex;align-items:center;justify-content:center;
-  width:34px;height:34px;border-radius:8px;
-  background:var(--toggle-bg);
-  border:1px solid var(--toggle-border);
-  color:var(--toggle-txt);
+  width:36px;height:36px;border-radius:8px;
+  background:#2563eb;
+  border:none;
+  color:#ffffff;
   cursor:pointer;
   font-size:18px;
-  transition:all .15s;
+  font-weight:700;
+  line-height:1;
+  transition:background .15s;
   flex-shrink:0;
 }
 #sidebar-toggle-btn:hover{
-  background:var(--nav-hover-bg);
-  color:var(--nav-hover-txt);
+  background:#1d4ed8;
 }
 .nav-group-title{
   font-size:12px;font-weight:700;
