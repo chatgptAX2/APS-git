@@ -9699,8 +9699,8 @@ function runCombinationAlgorithm(orders) {
     //  [핵심 개념]
     //    오더 1개(pw=900mm) → N배폭 점보롤(900×2+30=1,830mm) 생산
     //    → 재단해서 900mm 밀롤/시트 N개 = 1세트
-    //    → 같은 조건 오더가 더 있으면 동일 점보롤 사양 반복 (최대 7세트)
-    //    → 콤보 1개 = 점보롤 1개 사양 (orders N×세트수개, _nWidth=N, _setCount=세트)
+    //    → 같은 조건 오더가 더 있으면 동일 점보롤에서 반복 커팅 (최대 maxCutting회)
+    //    → 콤보 1개 = 점보롤 1개 사양 (orders N×커팅수개, _nWidth=N, _setCount=커팅횟수)
     //
     //  [필수배폭] 협폭(≤ noProdLim) 또는 889mm 이하
     //    → 단독 생산 불가 → 동일지폭 파트너 없으면 미배치
@@ -9857,7 +9857,7 @@ function runCombinationAlgorithm(orders) {
             }
           }
 
-          // ── 이번 점보롤(1콤보): bestN개씩 × 최대 MAX_SETS세트 ──
+          // ── 이번 점보롤(1콤보): bestN개씩 × 최대 MAX_SETS커팅 ──
           var jumboTaken = []
           var setCount   = 0
 
@@ -9892,8 +9892,8 @@ function runCombinationAlgorithm(orders) {
             orders    : jumboTaken,
             rawWidth  : pw * actualN,
             locked    : true,
-            _nWidth   : actualN,     // 1세트당 배폭 수
-            _setCount : setCount,    // 실제 세트 수 (1 ~ MAX_SETS)
+            _nWidth   : actualN,     // 1커팅당 폭 수 (지폭 방향 슬롯 수)
+            _setCount : setCount,    // 실제 커팅 횟수 (1 ~ maxCutting)
             _jumboW   : jumboW,
             _prodLen  : prodLen,
             _isDWidth : true
@@ -10122,18 +10122,27 @@ function runCombinationAlgorithm(orders) {
 
     // ════════════════════════════════════════════════════════════
     //  BFD 세트 묶음 (2.5단계)
-    //  같은 폭 조합(widthSignature)을 가진 버킷을 최대 MAX_BFD_SETS=7개까지
+    //  같은 폭 조합(widthSignature)을 가진 버킷을 최대 maxCutting회(지장 커팅 횟수)까지
     //  하나의 점보롤 콤보로 통합 → _setCount 부여
     //
     //  [세트 조건]
     //    - 동일 widthSignature: 오더 폭 목록을 정렬한 문자열이 같은 버킷
-    //      예) [900, 840, 800, 790] 버킷 3개 → 1콤보 3세트
-    //    - locked(zero-loss) 버킷끼리도 동일 폭 조합이면 세트로 통합
+    //      예) [900, 840, 800, 790] 버킷 3개 → 1콤보 3커팅
+    //    - locked(zero-loss) 버킷끼리도 동일 폭 조합이면 커팅 통합
     //    - 통합 후 대표 버킷 1개만 남기고 나머지 삭제
     //    - 점보롤 지폭/loss는 대표 버킷 기준 유지
+    //
+    //  [제한 기준]
+    //    maxCutting = 기계 마스터 설정값 (지장 방향 최대 커팅 횟수)
+    //    미설정 시 기본값 7
     // ════════════════════════════════════════════════════════════
     ;(function mergeBFDSets() {
-      var MAX_BFD_SETS = 7
+      // 기계 객체에서 maxCutting 참조 (buildDoubleWidthBuckets와 동일 방식)
+      var mObjBFD = null
+      for (var miBFD = 0; miBFD < (_machinesCache||[]).length; miBFD++) {
+        if (_machinesCache[miBFD].machineNo === machineNo) { mObjBFD = _machinesCache[miBFD]; break }
+      }
+      var MAX_BFD_SETS = (mObjBFD && mObjBFD.maxCutting > 0) ? mObjBFD.maxCutting : 7
 
       // widthSignature: 버킷 내 오더의 pw를 내림차순 정렬 후 '-' 연결
       function widthSig(bkt) {
@@ -10196,7 +10205,7 @@ function runCombinationAlgorithm(orders) {
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
       var totalTon = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
       var isZeroLoss  = (loss === 0)
-      // pokCount = 1세트당 폭 수 (_nWidth). 세트×폭 전체 orders.length 아님
+      // pokCount = 1커팅당 폭 수 (_nWidth). 커팅횟수×폭 전체 orders.length 아님
       var onePokCount = bkt._nWidth || bkt.orders.length
       combos.push({
         comboId        : comboIdx++,
@@ -10211,13 +10220,13 @@ function runCombinationAlgorithm(orders) {
         loss           : loss,
         lossRate       : lossRate.toFixed(1),
         totalTon       : totalTon.toFixed(3),
-        pokCount       : onePokCount,   // 1세트당 폭 수 (점보롤 폭 수)
+        pokCount       : onePokCount,   // 1커팅당 폭 수 (지폭 방향 슬롯 수)
         isSingleNarrow : false,
         belowMinWidth  : minW > 0 && totalW < minW,
         isZeroLoss     : isZeroLoss,
         algoTag        : 'DWIDTH',
         _nWidth        : bkt._nWidth,
-        _setCount      : bkt._setCount,   // 리와인드 세트 수 (최대 7)
+        _setCount      : bkt._setCount,   // 지장 커팅 횟수 (최대 maxCutting)
         _isDWidth      : true,
         _prodLen       : bkt._prodLen
       })
@@ -10227,14 +10236,14 @@ function runCombinationAlgorithm(orders) {
     buckets.forEach(function(bkt) {
       if (!bkt.orders.length) return
 
-      // BFD 세트 묶음 버킷: totalW는 1세트(nWidth개) 기준으로 계산
+      // BFD 커팅 묶음 버킷: totalW는 1커팅(nWidth개) 기준으로 계산
       var bfdSetCount = bkt._setCount || 1
       var bfdNWidth   = bkt._nWidth   || bkt.orders.length
-      // rawWidth: 1세트 오더의 pw 합 (세트 묶음 시 bkt.rawWidth는 누적값이므로 재계산)
+      // rawWidth: 1커팅 오더의 pw 합 (커팅 묶음 시 bkt.rawWidth는 누적값이므로 재계산)
       var oneSetOrders = bkt.orders.slice(0, bfdNWidth)
       var oneSetRaw    = oneSetOrders.reduce(function(s, o) { return s + (o._pw || 0) }, 0)
       var totalW   = bfdSetCount > 1
-        ? calcTotalW(oneSetRaw, bfdNWidth)   // 1세트 지폭
+        ? calcTotalW(oneSetRaw, bfdNWidth)   // 1커팅 지폭
         : calcTotalW(bkt.rawWidth, bkt.orders.length)
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
@@ -10263,7 +10272,7 @@ function runCombinationAlgorithm(orders) {
 
       // Zero-loss 여부 태그
       var isZeroLoss = (loss === 0)
-      // BFD 세트 콤보 여부
+      // BFD 커팅 묶음 콤보 여부
       var isBFDSet   = bfdSetCount > 1
 
       combos.push({
@@ -10279,7 +10288,7 @@ function runCombinationAlgorithm(orders) {
         loss          : loss,
         lossRate      : lossRate.toFixed(1),
         totalTon      : totalTon.toFixed(3),
-        pokCount      : isBFDSet ? bfdNWidth : bkt.orders.length,  // 1세트당 폭 수
+        pokCount      : isBFDSet ? bfdNWidth : bkt.orders.length,  // 1커팅당 폭 수
         isSingleNarrow: isSingleNarrow,
         belowMinWidth : belowMinWidth,
         isZeroLoss    : isZeroLoss,
@@ -11189,19 +11198,19 @@ function enrichNWidthGroupInfo(orders, allMachines, constraints, hints) {
   if (!machineObj) return { ok: false, reason: '기계 정보 없음' }
 
   // hints: { nWidth, setCount } — buildDoubleWidthBuckets 결과의 _nWidth/_setCount
-  // 배폭 콤보는 orders에 setCount×nWidth개 오더가 모두 들어있으므로
-  // "폭 수(nWidth)"와 "세트 수(setCount)"를 힌트로 받아 올바른 값 사용
+  // 배폭 콤보는 orders에 커팅횟수×nWidth개 오더가 모두 들어있으므로
+  // "폭 수(nWidth)"와 "커팅 횟수(setCount)"를 힌트로 받아 올바른 값 사용
   var hintNWidth   = hints && hints.nWidth   ? Number(hints.nWidth)   : 0
   var hintSetCount = hints && hints.setCount ? Number(hints.setCount) : 0
 
-  // 실제 검증에 사용할 오더 슬라이스: 1세트(nWidth개)만 잘라서 검증
+  // 실제 검증에 사욥할 오더 슬라이스: 1커팅(nWidth개)만 잘라서 검증
   var sampleOrders = hintNWidth >= 2 ? orders.slice(0, hintNWidth) : orders
   var valid = validateNWidthGroup(sampleOrders, machineObj, constraints)
   if (!valid.ok) return { ok: false, reason: valid.reason }
 
   var n    = hintNWidth >= 2 ? hintNWidth : orders.length
   var mimi = machineObj.mimi != null ? machineObj.mimi : 30
-  // widths: 1세트(n개) 지폭 — 모두 동일지폭이므로 첫 n개 사용
+  // widths: 1커팅(n개) 지폭 — 모두 동일지폭이므로 첫 n개 사용
   var widths   = orders.slice(0, n).map(function(o){ return o._pw || o.paperWidth || 0 })
   var widthSum = widths.reduce(function(a,b){return a+b},0)
   var jumboW   = widthSum + mimi * (n - 1)
@@ -11317,7 +11326,7 @@ function renderSimResult(combos, unassigned) {
       widthBars = _bars.join(_sep)+
         '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
           '⚡ '+_nwInfo.nWidth+'폭배폭'+
-          (combo._setCount && combo._setCount > 1 ? ' '+combo._setCount+'세트(×'+combo._setCount+')' : '')+
+          (combo._setCount && combo._setCount > 1 ? ' '+combo._setCount+'커팅(×'+combo._setCount+')' : '')+
           ' 점보 '+_nwInfo.jumboWidth.toLocaleString()+'mm'+
           (_nwInfo.prodLength ? ' / 생산 '+_nwInfo.prodLength.toLocaleString()+'m' : '')+
         '</span>'
@@ -11333,7 +11342,7 @@ function renderSimResult(combos, unassigned) {
       var _bfdSep = '<span style="color:var(--badge-dwidth-txt);font-size:12px;font-weight:600;opacity:.7;margin:0 2px;"> + </span>'
       widthBars = _bfdBars.join(_bfdSep)+
         '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-          '🔄 혼폭 '+_bfdSets+'세트(×'+_bfdSets+')'+
+          '🔄 혼폭 '+_bfdSets+'커팅(×'+_bfdSets+')'+
         '</span>'
     } else {
       // 일반 조합 또는 단독 협폭
@@ -11399,14 +11408,14 @@ function renderSimResult(combos, unassigned) {
     }
     const dwidthBadge = combo._isDWidth
       ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+combo._nWidth+'폭배폭'+
-        (combo._setCount && combo._setCount > 1 ? ' · '+combo._setCount+'세트' : '')+
+        (combo._setCount && combo._setCount > 1 ? ' · '+combo._setCount+'커팅' : '')+
         (_dwidthProdLen ? ' · 생산'+_dwidthProdLen.toLocaleString()+'m' : '')+
         '</span>'
       : ''
 
     // ── BFD 세트 뱃지 ────────────────────────────────────────
     const bfdSetBadge = combo._isBFDSet
-      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">🔄 '+combo._nWidth+'폭혼폭 · '+combo._setCount+'세트</span>'
+      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">🔄 '+combo._nWidth+'폭혼폭 · '+combo._setCount+'커팅</span>'
       : ''
 
     // ── 단독 협폭 경고 ────────────────────────────────────────
@@ -11598,7 +11607,7 @@ function renderSimResult(combos, unassigned) {
             : '<span style="font-size:12px;padding:3px 10px;border-radius:5px;background:#0c1a2e;color:#38bdf8;font-weight:700;">Roll (무한)</span>')+
           '<span style="font-size:13px;color:var(--text-muted);"><b style="color:var(--text-main);font-size:14px;">'+combo.pokCount+'</b><span style="font-size:11px;">폭</span>'+
           ((combo._setCount && combo._setCount > 1)
-            ? ' <b style="color:#f59e0b;font-size:14px;">×'+combo._setCount+'</b><span style="font-size:11px;">세트</span>'
+            ? ' <b style="color:#f59e0b;font-size:14px;">×'+combo._setCount+'</b><span style="font-size:11px;">커팅</span>'
             : '')+
           '</span>'+
         '</div>'+
@@ -11661,14 +11670,14 @@ function renderSimResult(combos, unassigned) {
               if (_nwInfo.ok && _nwInfo.nWidth >= 2) {
                 // ── N폭 배폭 조합: 원래 지폭 레이블 위에, 아래 점보/배폭 정보
                 var _absIdx  = combo.orders.indexOf(o)  // 0-base 전체 인덱스
-                var _nw      = _nwInfo.nWidth            // 1세트당 폭 수
-                var _setNo   = Math.floor(_absIdx / _nw) + 1   // 세트 번호 (1~7)
-                var _pokNo   = (_absIdx % _nw) + 1             // 세트 내 번폭 (1~N)
+                var _nw      = _nwInfo.nWidth            // 1커팅당 폭 수
+                var _setNo   = Math.floor(_absIdx / _nw) + 1   // 커팅 번호 (1~maxCutting)
+                var _pokNo   = (_absIdx % _nw) + 1             // 커팅 내 번폭 (1~N)
                 var _jumboW  = _nwInfo.jumboWidth
                 var _prodL   = _nwInfo.prodLength
                 var _nwLabel = _nw + '폭배폭'
                 var _setLabel = (_nwInfo.setCount && _nwInfo.setCount > 1)
-                  ? _setNo+'세트-'+_pokNo+'번폭'
+                  ? _setNo+'컷-'+_pokNo+'번폭'
                   : _nw+'폭-'+_pokNo+'번폭'
 
                 widthCellHtml =
@@ -11684,12 +11693,12 @@ function renderSimResult(combos, unassigned) {
                 orderRowBg = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else if (combo._isBFDSet && combo._nWidth >= 1) {
-                // ── BFD 세트 혼폭 조합: 세트 번호 + 번폭 표시
+                // ── BFD 커팅 혼폭 조합: 커팅 번호 + 번폭 표시
                 var _bAbsIdx = combo.orders.indexOf(o)
                 var _bNw     = combo._nWidth
                 var _bSetNo  = Math.floor(_bAbsIdx / _bNw) + 1
                 var _bPokNo  = (_bAbsIdx % _bNw) + 1
-                var _bLabel  = _bSetNo+'세트-'+_bPokNo+'번폭'
+                var _bLabel  = _bSetNo+'컷-'+_bPokNo+'번폭'
 
                 widthCellHtml =
                   origPwLabel +
