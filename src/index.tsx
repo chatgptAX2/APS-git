@@ -5788,7 +5788,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
                          background:#1e1b4b;border:1px solid #7c3aed55;
                          font-size:10px;font-weight:700;color:#a78bfa;letter-spacing:.4px;
                          font-family:monospace;">
-              FFD+납기가중치
+              BFD+배폭최적화
             </span>
             <!-- 세션 코드 뱃지 — 확정 후 표시 -->
             <span id="sim-result-simcode"
@@ -10906,7 +10906,7 @@ async function simGenerate() {
   renderSimOrderTable(simOrders)
 
   // ── 4단계: 지폭조합 알고리즘 실행 (80%)
-  simSetProgress(80, '④ FFD+납기가중치 알고리즘 실행 중... ('+simOrders.length+'건)')
+  simSetProgress(80, '④ 지폭조합 알고리즘 실행 중... ('+simOrders.length+'건)')
   await new Promise(r => setTimeout(r, 200))
 
   const algoResult = runCombinationAlgorithm(simOrders)
