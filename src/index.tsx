@@ -10909,7 +10909,16 @@ async function simGenerate() {
   simSetProgress(80, '④ 지폭조합 알고리즘 실행 중... ('+simOrders.length+'건)')
   await new Promise(r => setTimeout(r, 200))
 
-  const algoResult = runCombinationAlgorithm(simOrders)
+  var algoResult
+  try {
+    algoResult = runCombinationAlgorithm(simOrders)
+  } catch(algoErr) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    console.error('[runCombinationAlgorithm 오류]', algoErr)
+    toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
+    return
+  }
   simCombos     = algoResult.combos
   simUnassigned = algoResult.unassigned
 
@@ -10917,9 +10926,17 @@ async function simGenerate() {
   simSetProgress(100, '⑤ 결과 렌더링 완료')
   await new Promise(r => setTimeout(r, 150))
 
-  renderSimResult(simCombos, simUnassigned)
-  renderSimExcluded(simExcluded)
-  renderSimUnassigned(simUnassigned)
+  try {
+    renderSimResult(simCombos, simUnassigned)
+    renderSimExcluded(simExcluded)
+    renderSimUnassigned(simUnassigned)
+  } catch(renderErr) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    console.error('[renderSimResult 오류]', renderErr)
+    toast('렌더링 오류: ' + (renderErr && renderErr.message ? renderErr.message : String(renderErr)), 'err')
+    return
+  }
 
   document.getElementById('sim-result-panel').style.display = 'flex'
   document.getElementById('sim-result-panel').style.flexDirection = 'column'
