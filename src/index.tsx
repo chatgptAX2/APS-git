@@ -10496,14 +10496,11 @@ function runCombinationAlgorithm(orders) {
           // 대표 버킷: chunk[0]
           var repBkt = buckets[chunk[0]]
           var oneSetN = repBkt.orders.length  // 병합 전 1커팅당 폭 수 확정
-          var mergedOrders = repBkt.orders.slice()
-          // chunk[1..] 의 오더를 대표 버킷에 합산, 해당 버킷은 제거 마킹
+          // chunk[1..] 버킷은 제거 마킹 (orders는 합산하지 않고 _setCount만 늘림)
+          // → orders는 1커팅분(nWidth개)만 유지해서 렌더링 시 중복 오더 방지
           for (var ci2 = 1; ci2 < chunk.length; ci2++) {
-            var srcBkt = buckets[chunk[ci2]]
-            srcBkt.orders.forEach(function(o) { mergedOrders.push(o) })
             removedIdxSet[chunk[ci2]] = true
           }
-          repBkt.orders    = mergedOrders
           repBkt._setCount = chunk.length
           repBkt._nWidth   = oneSetN  // 1커팅당 폭 수 (병합 전 원래 크기)
         })
@@ -10565,7 +10562,9 @@ function runCombinationAlgorithm(orders) {
         : calcTotalW(bkt.rawWidth, bkt.orders.length)
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
-      var totalTon = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
+      // totalTon: BFD-SET은 1커팅분 × setCount (orders는 1커팅분만 유지하므로 별도 곱셈)
+      var oneSetTon = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
+      var totalTon  = bfdSetCount > 1 ? oneSetTon * bfdSetCount : oneSetTon
       var isSingleNarrow = bkt.orders.length === 1 && bkt.orders[0]._pw <= noProdLim
 
       // ── minW 미달 버킷 처리 ─────────────────────────────────
@@ -11997,9 +11996,9 @@ function renderSimResult(combos, unassigned) {
           '</thead>'+
           '<tbody>'+
             (function() {
-              // _setCount가 있고 orders가 1커팅분만 있는 단독 버킷:
-              // 표시용으로 _setCount배 가상 행 생성 (totalTon은 실제 오더 기준 유지)
-              var isSingleBucket = combo._isBFDSet &&
+              // _setCount가 있고 orders가 1커팅분만 있는 버킷:
+              // 표시용으로 _setCount배 가상 행 생성 (totalTon은 setCount 곱으로 별도 표기)
+              var isSingleBucket = (combo._isBFDSet || combo._isDWidth) &&
                                    combo._nWidth >= 1 &&
                                    combo._setCount >= 2 &&
                                    combo.orders.length === combo._nWidth
