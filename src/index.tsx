@@ -3703,6 +3703,58 @@ select.inp option{background:var(--bg-select-opt);}
 .b-special {background:var(--badge-spc-bg);    color:var(--badge-spc-txt);}
 .b-excl    {background:var(--badge-excl-bg);   color:var(--badge-excl-txt);}
 .b-ton     {background:var(--badge-ton-bg);    color:var(--badge-ton-txt);}
+
+/* ── 예외처리 행 강조 ── */
+tr.row-excluded td {
+  background: rgba(239,68,68,.07) !important;
+  color: var(--text-subtle);
+  text-decoration-line: none;
+}
+tr.row-excluded td .badge:not(.b-excl) { opacity: .55; }
+tr.row-excluded td input[type="checkbox"] { accent-color: #ef4444; }
+
+/* ── 예외처리 모달 ── */
+#modal-exclude {
+  display:none;position:fixed;inset:0;z-index:1300;
+  background:rgba(0,0,0,.6);
+  align-items:center;justify-content:center;
+}
+#modal-exclude .modal-box {
+  background:var(--card-bg);border:1px solid var(--border);
+  border-radius:12px;padding:28px 28px 24px;
+  width:420px;max-width:calc(100vw - 32px);
+  box-shadow:0 20px 60px rgba(0,0,0,.35);
+}
+#modal-exclude .modal-title {
+  font-size:16px;font-weight:700;color:var(--text-primary);
+  display:flex;align-items:center;gap:8px;margin-bottom:18px;
+}
+#modal-exclude .modal-title .icon-warn {
+  width:32px;height:32px;border-radius:50%;
+  background:rgba(245,158,11,.15);color:#f59e0b;
+  display:flex;align-items:center;justify-content:center;font-size:15px;
+}
+#modal-exclude .excl-reason-label {
+  font-size:13px;font-weight:600;color:var(--text-primary);margin-bottom:6px;
+}
+#modal-exclude .excl-reason-select {
+  width:100%;height:34px;border-radius:6px;
+  border:1px solid var(--border);background:var(--bg-input);
+  color:var(--text-primary);font-size:13px;padding:0 10px;
+  outline:none;transition:border-color .15s;
+}
+#modal-exclude .excl-reason-select:focus { border-color:#3b82f6; }
+#modal-exclude .excl-summary {
+  margin-top:12px;padding:10px 12px;border-radius:6px;
+  background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);
+  font-size:12px;color:#ef4444;line-height:1.6;
+}
+#modal-exclude .modal-footer {
+  display:flex;gap:8px;justify-content:flex-end;margin-top:20px;
+}
+.btn-warning { background:#f59e0b;color:#fff; }
+.btn-warning:hover { background:#d97706; }
+.btn-warning:disabled { background:var(--border);color:var(--text-subtle);cursor:not-allowed; }
 .b-r       {background:var(--badge-r-bg);      color:var(--badge-r-txt);}
 .b-sok     {background:var(--badge-sok-bg);    color:var(--badge-sok-txt);}
 
@@ -4388,6 +4440,13 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
         </label>
         <button class="btn btn-success btn-sm" onclick="saveSelected()" id="btn-save" disabled style="flex-shrink:0;">
           <i class="fas fa-save"></i> 선택항목 DB저장
+        </button>
+        <button class="btn btn-warning btn-sm" onclick="openExcludeModal()" id="btn-exclude" disabled style="flex-shrink:0;">
+          <i class="fas fa-ban"></i> 예외처리
+        </button>
+        <button class="btn btn-sm" onclick="cancelExclude()" id="btn-cancel-exclude" disabled
+          style="flex-shrink:0;background:var(--bg-input);color:var(--text-subtle);border:1px solid var(--border);">
+          <i class="fas fa-undo-alt"></i> 예외 해제
         </button>
       </div>
       <!-- RFC 결과 필터 바 -->
@@ -7165,7 +7224,7 @@ function renderImportTable(list) {
     return
   }
   tbody.innerHTML = list.map(o =>
-    '<tr data-id="'+o.orderId+'">' +
+    '<tr data-id="'+o.orderId+'"'+(o.isExcluded?' class="row-excluded"':'')+'>'+
     '<td class="center"><input type="checkbox" class="chk-import" value="'+o.orderId+'" onchange="toggleSelectImport('+o.orderId+',this.checked)"></td>' +
     '<td class="center"><span style="font-family:monospace;font-size:13px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);color:var(--tbl-plant-txt);">'+(o.plant||'-')+'</span></td>' +
     '<td style="color:var(--tbl-order-no-txt);font-weight:700;font-family:monospace;font-size:13px;">'+o.sapOrderNo+'</td>' +
@@ -7184,8 +7243,10 @@ function renderImportTable(list) {
     '<td style="color:var(--tbl-date-txt);font-size:13px;font-weight:500;">'+o.orderDate+'</td>' +
     '<td style="color:var(--tbl-creator-txt);font-size:12px;">'+o.createdBy+'</td>' +
     '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+o.dueDate+'</td>' +
-    '<td>'+renderStatusBadge(o.status)+'</td>' +
-    '<td class="center">'+(o.isExcluded?'<span class="badge b-excl"><i class="fas fa-exclamation-triangle"></i> 예외</span>':'')+'</td>' +
+    '<td>'+renderStatusBadge(o.isExcluded ? 'EXCLUDED' : o.status)+'</td>' +
+    '<td class="center">'+(o.isExcluded
+      ? '<span class="badge b-excl"><i class="fas fa-ban"></i> 예외'+(o.excludeReason?'<span style="font-weight:400;opacity:.85;"> ·'+o.excludeReason+'</span>':'')+'</span>'
+      : '')+'</td>' +
     '</tr>'
   ).join('')
 }
@@ -7205,12 +7266,78 @@ function toggleAllImport(checked) {
   updateSaveBtn()
 }
 function updateSaveBtn() {
-  const btn = document.getElementById('btn-save')
-  btn.disabled = selectedImport.size === 0
-  btn.innerHTML = selectedImport.size > 0
-    ? '<i class="fas fa-save"></i> 선택항목 DB저장 ('+selectedImport.size+'건)'
+  const btn        = document.getElementById('btn-save')
+  const btnExcl    = document.getElementById('btn-exclude')
+  const btnCancel  = document.getElementById('btn-cancel-exclude')
+  const count      = selectedImport.size
+
+  // DB 저장 버튼
+  btn.disabled = count === 0
+  btn.innerHTML = count > 0
+    ? '<i class="fas fa-save"></i> 선택항목 DB저장 ('+count+'건)'
     : '<i class="fas fa-save"></i> 선택항목 DB저장'
+
+  // 예외처리 버튼: 선택된 오더 중 예외처리 안된 것 있으면 활성화
+  const selectedArr = [...selectedImport]
+  const canExclude = selectedArr.some(id => {
+    const o = importResult.find(r => r.orderId === id)
+    return o && !o.isExcluded
+  })
+  const canCancel = selectedArr.some(id => {
+    const o = importResult.find(r => r.orderId === id)
+    return o && o.isExcluded
+  })
+  if (btnExcl)   btnExcl.disabled   = !canExclude
+  if (btnCancel) btnCancel.disabled = !canCancel
 }
+
+/* ── 예외처리 모달 ── */
+function openExcludeModal() {
+  const targets = [...selectedImport].filter(id => {
+    const o = importResult.find(r => r.orderId === id)
+    return o && !o.isExcluded
+  })
+  if (!targets.length) { toast('예외처리 가능한 오더가 없습니다.','warn'); return }
+  document.getElementById('excl-count').textContent = targets.length
+  document.getElementById('excl-reason-select').value = ''
+  const modal = document.getElementById('modal-exclude')
+  modal.style.display = 'flex'
+}
+function closeExcludeModal() {
+  document.getElementById('modal-exclude').style.display = 'none'
+}
+function confirmExclude() {
+  const reason = document.getElementById('excl-reason-select').value
+  if (!reason) { toast('예외 사유를 선택해주세요.','warn'); return }
+  const targets = [...selectedImport].filter(id => {
+    const o = importResult.find(r => r.orderId === id)
+    return o && !o.isExcluded
+  })
+  targets.forEach(id => {
+    const o = importResult.find(r => r.orderId === id)
+    if (o) { o.isExcluded = true; o.excludeReason = reason; o.status = 'EXCLUDED' }
+  })
+  closeExcludeModal()
+  applyImportFilter()
+  updateSaveBtn()
+  toast('예외처리 완료 — '+targets.length+'건 (사유: '+reason+')','ok')
+}
+function cancelExclude() {
+  const targets = [...selectedImport].filter(id => {
+    const o = importResult.find(r => r.orderId === id)
+    return o && o.isExcluded
+  })
+  if (!targets.length) { toast('예외 해제 가능한 오더가 없습니다.','warn'); return }
+  if (!confirm(targets.length+'건의 예외처리를 해제하시겠습니까?')) return
+  targets.forEach(id => {
+    const o = importResult.find(r => r.orderId === id)
+    if (o) { o.isExcluded = false; o.excludeReason = null; o.status = 'OPEN' }
+  })
+  applyImportFilter()
+  updateSaveBtn()
+  toast('예외 해제 완료 — '+targets.length+'건','ok')
+}
+
 async function saveSelected() {
   if (selectedImport.size === 0) return
   const btn = document.getElementById('btn-save')
@@ -9557,6 +9684,8 @@ function setSimState(state) {
 // 예외 오더 판별 — 제약조건 설정(localStorage)을 우선, 시뮬레이션 UI는 보조
 function isExcludedOrder(o) {
   const c = getConstraints()
+  // 예외처리(EXCLUDED) 오더는 항상 지폭조합 제외
+  if (o.isExcluded || o.status === 'EXCLUDED')                            return '예외처리 오더'
   if (c.excJapan    && o.orderType === '일본수출')                         return '일본수출 분리'
   if (c.excSpecial  && o.orderType === '특수지')                           return '특수지 분리'
   if (c.excFlagged  && o.isExcluded)                                       return '예외 플래그'
@@ -12445,8 +12574,8 @@ function renderPackBadge(packCode) {
   return '<span style="color:var(--border);">-</span>'
 }
 function renderStatusBadge(s) {
-  const m = {OPEN:'b-open',ASSIGNED:'b-assigned',COMPLETED:'b-complete',CANCELLED:'b-cancel'}
-  const l = {OPEN:'OPEN',ASSIGNED:'배정완료',COMPLETED:'생산완료',CANCELLED:'취소'}
+  const m = {OPEN:'b-open',ASSIGNED:'b-assigned',COMPLETED:'b-complete',CANCELLED:'b-cancel',EXCLUDED:'b-excl'}
+  const l = {OPEN:'OPEN',ASSIGNED:'배정완료',COMPLETED:'생산완료',CANCELLED:'취소',EXCLUDED:'예외'}
   return '<span class="badge '+(m[s]||'b-open')+'" style="font-size:10px;">'+(l[s]||s)+'</span>'
 }
 
@@ -12456,7 +12585,54 @@ function renderStatusBadge(s) {
 initTheme()
 initSidebar()
 goPage('order-import')
+// 예외처리 모달 외부 클릭 / ESC 닫기
+document.addEventListener('click', function(e) {
+  const modal = document.getElementById('modal-exclude')
+  if (modal && modal.style.display === 'flex' && e.target === modal) closeExcludeModal()
+})
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    const modal = document.getElementById('modal-exclude')
+    if (modal && modal.style.display === 'flex') closeExcludeModal()
+  }
+})
 </script>
+
+<!-- ── 예외처리 모달 ── -->
+<div id="modal-exclude">
+  <div class="modal-box">
+    <div class="modal-title">
+      <span class="icon-warn"><i class="fas fa-ban"></i></span>
+      예외처리 설정
+    </div>
+    <p style="font-size:13px;color:var(--text-subtle);margin-bottom:16px;line-height:1.6;">
+      선택한 오더를 <strong style="color:var(--text-primary);">예외처리</strong>하면 지폭조합에서 제외되며,<br>
+      별도의 생산지시가 가능합니다. 상태값은 <span class="badge b-excl" style="font-size:11px;">EXCLUDED</span>로 변경됩니다.
+    </p>
+    <div class="excl-reason-label">예외 사유 선택 <span style="color:#ef4444;">*</span></div>
+    <select class="excl-reason-select" id="excl-reason-select">
+      <option value="">-- 사유 선택 --</option>
+      <option value="별도생산지시">별도 생산지시</option>
+      <option value="고객요청분리">고객 요청 분리</option>
+      <option value="규격특수">규격 특수 처리</option>
+      <option value="긴급오더">긴급 오더 분리</option>
+      <option value="수출분리">수출 분리</option>
+      <option value="기타">기타</option>
+    </select>
+    <div class="excl-summary" id="excl-summary">
+      대상 오더: <strong id="excl-count">0</strong>건이 예외처리 됩니다.
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-sm" onclick="closeExcludeModal()"
+        style="background:var(--bg-input);color:var(--text-subtle);border:1px solid var(--border);">
+        <i class="fas fa-times"></i> 취소
+      </button>
+      <button class="btn btn-warning btn-sm" onclick="confirmExclude()" id="btn-excl-confirm">
+        <i class="fas fa-ban"></i> 예외처리 확인
+      </button>
+    </div>
+  </div>
+</div>
 </body>
 </html>`
 
