@@ -10166,12 +10166,19 @@ function runCombinationAlgorithm(orders) {
       // [계산 방법]
       //   밀롤 1개 무게(ton) = 지폭(mm)/1000 × 생산길이(m) × 평량(g/m²) / 1,000,000
       //   오더별 필요 밀롤 수 = ceil(orderQtyTon / 밀롤1개무게)
-      //   커팅 횟수 = min(오더별 필요 밀롤 수의 최솟값, maxCutting)
+      //   커팅 횟수 = min(오더별 필요 밀롤 수의 최댓값, maxCutting)
       //
-      // [예시] 1,790mm / 220g / 12인치 maxLen=10,250m / 11.815T
-      //   밀롤 1개 = 1.790 × 10,250 × 220 / 1,000,000 ≒ 4.033T
-      //   필요 밀롤 수 = ceil(11.815 / 4.033) = 3
-      //   → 커팅 3회 (maxCutting=7 이내)
+      //   ★ 최솟값(min)이 아닌 최댓값(max)을 사용하는 이유:
+      //     같은 점보롤에서 동시에 생산되는 오더들은 모두 같은 횟수로 커팅됨.
+      //     수량이 가장 많은 오더를 기준으로 커팅 횟수를 결정해야
+      //     모든 오더의 필요 수량을 충족할 수 있음.
+      //     (적은 오더는 남은 재고가 생기지만, 부족하면 미납 발생)
+      //
+      // [예시] 혼폭 버킷: 715mm/2.84T + 870mm/10.66T + 350g/4,000m
+      //   715mm 밀롤 1개 = 0.715 × 4,000 × 350 / 1,000,000 ≒ 1.001T → ceil(2.84/1.001) = 3
+      //   870mm 밀롤 1개 = 0.870 × 4,000 × 350 / 1,000,000 ≒ 1.218T → ceil(10.66/1.218) = 9
+      //   → max(3,9) = 9 → cap(maxCutting=7) → 커팅 7회
+      //   (min을 쓰면 3회 → 870mm 오더 수량 크게 부족)
       function calcBFDSingleCutting(bkt) {
         var ords = bkt.orders
         if (!ords.length) return 1
@@ -10193,14 +10200,15 @@ function runCombinationAlgorithm(orders) {
           if (jl && jl.maxLen && prodLen > jl.maxLen) prodLen = jl.maxLen
         }
 
-        // 오더별 필요 밀롤 수 계산 → 최솟값이 이 버킷의 커팅 횟수 상한
-        var minNeeded = MAX_BFD_SETS  // 초기값: maxCutting
+        // 오더별 필요 밀롤 수 계산 → 최댓값이 이 버킷의 커팅 횟수
+        // (모든 오더의 수량을 충족하려면 가장 많이 필요한 오더 기준으로 커팅해야 함)
+        var maxNeeded = 1  // 초기값: 최소 1커팅
         for (var oi = 0; oi < ords.length; oi++) {
           var o = ords[oi]
           var pw = o._pw || o.paperWidth || 0
           if (!pw) continue
           var ton = o.orderQtyTon || 0
-          if (ton <= 0) continue  // 수량 없으면 건너뜀 (무한 → maxCutting 그대로)
+          if (ton <= 0) continue  // 수량 없으면 건너뜀
 
           // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
           var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
@@ -10208,10 +10216,10 @@ function runCombinationAlgorithm(orders) {
 
           // 이 오더에 필요한 밀롤 수
           var needed = Math.ceil(ton / tonPerRoll)
-          if (needed < minNeeded) minNeeded = needed
+          if (needed > maxNeeded) maxNeeded = needed
         }
 
-        return Math.min(MAX_BFD_SETS, Math.max(1, minNeeded))
+        return Math.min(MAX_BFD_SETS, Math.max(1, maxNeeded))
       }
 
       // 각 signature 그룹 처리
