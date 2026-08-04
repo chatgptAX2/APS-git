@@ -11121,6 +11121,8 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[runCombinationAlgorithm 오류]', algoErr)
+    console.error('[스택]', algoErr && algoErr.stack ? algoErr.stack : '스택 없음')
+    console.error('[simOrders 샘플]', simOrders.slice(0,3))
     toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
     return
   }
@@ -12139,7 +12141,7 @@ function renderSimExcluded(list) {
       '<td style="font-size:12px;">'+o.customerName+'</td>'+
       '<td class="center"><span class="machine-badge">'+o.machineNo+'호기</span></td>'+
       '<td class="num">'+o.basisWeight+'</td>'+
-      '<td class="num">'+o.paperWidth.toLocaleString()+'</td>'+
+      '<td class="num">'+((o.paperWidth||0).toLocaleString())+'</td>'+
       '<td class="num" style="font-weight:700;color:var(--sim-qty-txt);">'+q+'</td>'+
       '<td style="font-family:monospace;font-size:var(--sim-matcode-size);color:var(--sim-matcode-txt);white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
       '<td>'+renderOrderTypeBadge(o.orderType)+'</td>'+
