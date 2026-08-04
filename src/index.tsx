@@ -9774,6 +9774,47 @@ function runCombinationAlgorithm(orders) {
         return prodLen || null
       }
 
+      // ── 배폭 커팅 횟수 계산 헬퍼 ────────────────────────────────
+      // N폭 배폭에서 1커팅분 오더 그룹의 수량(톤)을 보고
+      // 실제 필요 커팅 횟수를 산출 (최대 MAX_SETS)
+      //
+      // [계산 방법]
+      //   밀롤 1개 무게(ton) = 지폭(mm)/1000 × 생산길이(m) × 평량(g/m²) / 1,000,000
+      //   오더별 필요 밀롤 수 = ceil(orderQtyTon / 밀롤1개무게)
+      //   커팅 횟수 = min(오더별 필요 밀롤 수의 최솟값, maxCutting)
+      //
+      // [예시] 889mm / 350g / 12인치 / 수량 25T
+      //   prodLen = 4,000m (maxLen 기준)
+      //   tonPerRoll = (0.889 × 4,000 × 350) / 1,000,000 ≒ 1.245T
+      //   필요 밀롤 수 = ceil(25 / 1.245) = 21 → min(21, 7) = 7커팅
+      function calcDWidthCuttingCount(ordSlice, nWidth) {
+        if (!ordSlice || !ordSlice.length) return 1
+        var isRollGroup = ordSlice.some(function(o) { return !!o._isRoll })
+        if (!isRollGroup) {
+          // 시트 오더: 수량(장) 기반 커팅은 하지 않음 — 오더 수 == 1이므로 1커팅
+          return 1
+        }
+
+        var prodLen = calcProdLen(nWidth)
+        if (!prodLen) return 1
+
+        var minNeeded = MAX_SETS  // 초기값: maxCutting
+        for (var oi = 0; oi < ordSlice.length; oi++) {
+          var o = ordSlice[oi]
+          var ton = o.orderQtyTon || 0
+          if (ton <= 0) continue  // 수량 없으면 건너뜀 (maxCutting 유지)
+
+          // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
+          var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
+          if (tonPerRoll <= 0) continue
+
+          var needed = Math.ceil(ton / tonPerRoll)
+          if (needed < minNeeded) minNeeded = needed
+        }
+
+        return Math.min(MAX_SETS, Math.max(1, minNeeded))
+      }
+
       // 동일 지폭 서브그룹 구성
       var pwMap = {}
       sorted.forEach(function(o) {
@@ -9857,29 +9898,26 @@ function runCombinationAlgorithm(orders) {
             }
           }
 
-          // ── 이번 점보롤(1콤보): bestN개씩 × 최대 MAX_SETS커팅 ──
-          var jumboTaken = []
-          var setCount   = 0
-
-          while (pool.length >= 1 && setCount < MAX_SETS) {
-            // 남은 오더가 bestN보다 적으면 남은 것만 1세트로 처리
-            var takeN = Math.min(bestN, pool.length)
-            // 단, 필수배폭이 아닌데 takeN=1이면 BFD로 넘김 (파트너 없는 단독)
-            if (takeN < 2 && !mustDouble) {
-              // 이 오더는 sorted에 남겨 BFD에서 처리
-              break
-            }
-            // 필수배폭 단독 1개는 이미 위에서 처리됨
-            var setSlice = pool.splice(0, takeN)
-            setSlice.forEach(function(o) { jumboTaken.push(o) })
-            setCount++
+          // ── 이번 점보롤(1콤보): bestN개씩 1커팅분 뽑기 ──────────
+          // 오더 객체 수 = 1커팅당 슬롯 수 (N폭 배폭이면 N개)
+          // 커팅 횟수는 오더 수량(톤) 기반으로 별도 계산
+          var takeN = Math.min(bestN, pool.length)
+          // 단, 필수배폭이 아닌데 takeN=1이면 BFD로 넘김 (파트너 없는 단독)
+          if (takeN < 2 && !mustDouble) {
+            // 이 오더는 sorted에 남겨 BFD에서 처리
+            break
           }
+          var jumboTaken = pool.splice(0, takeN)
 
           if (!jumboTaken.length) break
 
-          // 실제 사용된 N (첫 세트 오더 수 = bestN or 남은 것)
-          var actualN = setCount > 0 ? Math.ceil(jumboTaken.length / setCount) : bestN
+          // 실제 사용된 N (1커팅당 폭 수)
+          var actualN = jumboTaken.length
           actualN = Math.max(1, Math.min(actualN, bestN))
+
+          // ── 커팅 횟수: 수량(톤) 기반으로 계산 ──────────────────
+          // 1커팅분 오더들의 orderQtyTon과 tonPerRoll로 필요 커팅 횟수 산출
+          var setCount = calcDWidthCuttingCount(jumboTaken, actualN)
 
           var jumboW  = pw * actualN + mimi * (actualN - 1)
           var prodLen = calcProdLen(actualN)
