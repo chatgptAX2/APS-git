@@ -4033,21 +4033,91 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 
 /* ── 제약조건 설정 전용 스타일 ── */
 .constraint-machine-block {
-  background: var(--bg-input);
+  background: var(--bg-card);
   border: 1.5px solid var(--border);
   border-radius: 10px;
-  padding: 16px;
+  overflow: hidden;
+  transition: border-color .12s;
 }
 .constraint-machine-block:hover { border-color: var(--border-strong); }
 .constraint-machine-header {
   display: flex; align-items: center; gap: 8px;
-  margin-bottom: 14px; padding-bottom: 10px;
+  padding: 14px 18px 12px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-raised);
 }
 .constraint-machine-header .machine-badge { font-size: 12px; padding: 3px 10px; }
-.constraint-machine-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
-.constraint-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.constraint-field-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.constraint-machine-title {
+  font-size: 13px; font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: -0.01em;
+}
+.constraint-machine-body { padding: 16px 18px 18px; }
+.constraint-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.constraint-field-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+
+/* 제약조건 — 강조 수치 카드 (기계마스터 공통규정 스타일 통일) */
+.cst-stat-card {
+  text-align: center;
+  padding: 14px 10px;
+  background: var(--bg-base);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.cst-stat-val {
+  font-size: 20px; font-weight: 800; line-height: 1;
+  font-family: 'Courier New', monospace;
+}
+.cst-stat-lbl {
+  font-size: 11px; color: var(--text-faint); margin-top: 6px;
+}
+/* 제약조건 폼 레이블 — 기계마스터보다 한 단계 진하게 */
+#page-constraint .form-label {
+  font-size: 11px; font-weight: 700;
+  color: var(--text-subtle);
+  margin-bottom: 5px;
+  letter-spacing: -0.01em;
+}
+/* 제약조건 힌트 — 조금 더 잘 보이게 */
+#page-constraint .form-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  line-height: 1.45;
+}
+/* 제약조건 인풋/셀렉트 — 테두리 + 텍스트 가시성 강화 */
+#page-constraint .form-input,
+#page-constraint .form-select {
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+#page-constraint .form-input:focus,
+#page-constraint .form-select:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59,130,246,.14);
+}
+/* 읽기 전용 시 인풋 흐리게 */
+#page-constraint.constraint-readonly .form-input,
+#page-constraint.constraint-readonly .form-select {
+  opacity: .7; cursor: default;
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+/* 체크박스 행 */
+#page-constraint .excl-row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 500; color: var(--text-secondary);
+  padding: 6px 10px; border-radius: 7px;
+  cursor: pointer;
+  transition: background .1s;
+}
+#page-constraint .excl-row:hover { background: var(--bg-hover); }
+#page-constraint.constraint-readonly .excl-row { cursor: default; }
+#page-constraint.constraint-readonly .excl-row input[type="checkbox"],
+#page-constraint.constraint-readonly .stock-row input[type="checkbox"] {
+  pointer-events: none;
+}
 
 /* ── 시뮬레이션 전용 스타일 ── */
 .sim-btn-group {
@@ -4149,27 +4219,17 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 }
 .excl-row:hover { border-color: var(--border); }
 
-/* ── 제약조건 읽기 전용 모드 ── */
+/* ── 제약조건 읽기 전용 모드 (pointer-events 잠금) ── */
 #page-constraint.constraint-readonly .form-input,
 #page-constraint.constraint-readonly .form-select {
-  background: var(--bg-input);
-  color: var(--text-secondary);
-  cursor: default;
   pointer-events: none;
   border-color: transparent;
   box-shadow: none;
 }
-#page-constraint.constraint-readonly .excl-row {
-  cursor: default;
-  pointer-events: none;
-}
-#page-constraint.constraint-readonly .stock-row input[type="checkbox"] {
-  pointer-events: none;
-  cursor: default;
-}
+#page-constraint.constraint-readonly .excl-row { pointer-events: none; }
+#page-constraint.constraint-readonly .stock-row input[type="checkbox"],
 #page-constraint.constraint-readonly .excl-row input[type="checkbox"] {
-  pointer-events: none;
-  cursor: default;
+  pointer-events: none; cursor: default;
 }
 
 /* ── 기계 마스터 카드 행 ── */
@@ -5581,61 +5641,76 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 
     <!-- 기계별 지폭 규정 -->
     <div class="section-card">
-      <div class="section-title"><i class="fas fa-ruler-horizontal" style="color:#60a5fa;"></i>기계별 지폭 규정</div>
+      <div class="section-title">
+        <i class="fas fa-ruler-horizontal" style="color:#60a5fa;"></i>기계별 지폭 규정
+        <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">호기별 허용 지폭 범위 · 최대 폭수</span>
+      </div>
       <div class="section-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+
+          <!-- 2호기 블록 -->
           <div class="constraint-machine-block">
             <div class="constraint-machine-header">
-              <span class="machine-badge constraint-machine-badge">2호기</span>
+              <span class="machine-badge" style="font-size:12px;padding:3px 10px;">2호기</span>
               <span class="constraint-machine-title">지폭 규정</span>
             </div>
-            <div class="constraint-field-grid">
-              <div class="form-group">
-                <label class="form-label">최대 지폭 (mm)</label>
-                <input type="number" class="form-input" id="c-m2-max" value="2520" min="0" max="9999">
-              </div>
-              <div class="form-group">
-                <label class="form-label">최소 지폭 (mm)</label>
-                <input type="number" class="form-input" id="c-m2-min" value="2400" min="0" max="9999">
-              </div>
-              <div class="form-group">
-                <label class="form-label">최대 폭수</label>
-                <input type="number" class="form-input" id="c-m2-maxpok" value="4" min="1" max="8">
-              </div>
-              <div class="form-group">
-                <label class="form-label">4폭 시 최소 1폭 크기 (mm)</label>
-                <input type="number" class="form-input" id="c-m2-4pok-min" value="630" min="0" max="9999">
+            <div class="constraint-machine-body">
+              <div class="constraint-field-grid">
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-arrow-up" style="color:#4ade80;font-size:9px;margin-right:3px;"></i>최대 지폭 (mm)</label>
+                  <input type="number" class="form-input" id="c-m2-max" value="2520" min="0" max="9999">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-arrow-down" style="color:#f87171;font-size:9px;margin-right:3px;"></i>최소 지폭 (mm)</label>
+                  <input type="number" class="form-input" id="c-m2-min" value="2400" min="0" max="9999">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-th-large" style="color:#a78bfa;font-size:9px;margin-right:3px;"></i>최대 폭수</label>
+                  <input type="number" class="form-input" id="c-m2-maxpok" value="4" min="1" max="8">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-compress-arrows-alt" style="color:#fbbf24;font-size:9px;margin-right:3px;"></i>4폭 최소 1폭 크기 (mm)</label>
+                  <input type="number" class="form-input" id="c-m2-4pok-min" value="630" min="0" max="9999">
+                  <span class="form-hint">4폭 조합 시 각 지폭 최소값</span>
+                </div>
               </div>
             </div>
           </div>
+
+          <!-- 3호기 블록 -->
           <div class="constraint-machine-block">
             <div class="constraint-machine-header">
-              <span class="machine-badge constraint-machine-badge">3호기</span>
+              <span class="machine-badge" style="font-size:12px;padding:3px 10px;">3호기</span>
               <span class="constraint-machine-title">지폭 규정</span>
             </div>
-            <div class="constraint-field-grid">
-              <div class="form-group">
-                <label class="form-label">최대 지폭 (mm)</label>
-                <input type="number" class="form-input" id="c-m3-max" value="3420" min="0" max="9999">
+            <div class="constraint-machine-body">
+              <div class="constraint-field-grid" style="margin-bottom:14px;">
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-arrow-up" style="color:#4ade80;font-size:9px;margin-right:3px;"></i>최대 지폭 (mm)</label>
+                  <input type="number" class="form-input" id="c-m3-max" value="3420" min="0" max="9999">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-arrow-down" style="color:#f87171;font-size:9px;margin-right:3px;"></i>최소 지폭 (mm)</label>
+                  <input type="number" class="form-input" id="c-m3-min" value="3300" min="0" max="9999">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-th-large" style="color:#a78bfa;font-size:9px;margin-right:3px;"></i>최대 폭수</label>
+                  <input type="number" class="form-input" id="c-m3-maxpok" value="4" min="1" max="8">
+                </div>
+                <div class="form-group">
+                  <label class="form-label"><i class="fas fa-exclamation-circle" style="color:#fb923c;font-size:9px;margin-right:3px;"></i>평량 예외 최대지폭 (mm)</label>
+                  <input type="number" class="form-input" id="c-m3-exc-max" value="3410" min="0" max="9999">
+                  <span class="form-hint">아래 예외 평량 적용 시 최대 지폭</span>
+                </div>
               </div>
               <div class="form-group">
-                <label class="form-label">최소 지폭 (mm)</label>
-                <input type="number" class="form-input" id="c-m3-min" value="3300" min="0" max="9999">
+                <label class="form-label"><i class="fas fa-list-ul" style="color:#34d399;font-size:9px;margin-right:3px;"></i>예외 적용 평량 (쉼표 구분, g/m²)</label>
+                <input type="text" class="form-input" id="c-m3-exc-bw" value="300,500,550" placeholder="예: 300,500,550">
+                <span class="form-hint">이 평량은 일반 최대 지폭 대신 위 예외 최대지폭 적용</span>
               </div>
-              <div class="form-group">
-                <label class="form-label">최대 폭수</label>
-                <input type="number" class="form-input" id="c-m3-maxpok" value="4" min="1" max="8">
-              </div>
-              <div class="form-group">
-                <label class="form-label">평량 예외 최대지폭 (mm)</label>
-                <input type="number" class="form-input" id="c-m3-exc-max" value="3410" min="0" max="9999">
-              </div>
-            </div>
-            <div class="form-group" style="margin-top:12px;">
-              <label class="form-label">예외 적용 평량 (쉼표 구분, g/m²)</label>
-              <input type="text" class="form-input" id="c-m3-exc-bw" value="300,500,550" placeholder="예: 300,500,550">
             </div>
           </div>
+
         </div>
       </div>
     </div>
@@ -5644,69 +5719,100 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
 
       <div class="section-card">
-        <div class="section-title"><i class="fas fa-expand-arrows-alt" style="color:#a78bfa;"></i>배폭 · 폭수 규정</div>
+        <div class="section-title">
+          <i class="fas fa-expand-arrows-alt" style="color:#a78bfa;"></i>배폭 · 폭수 규정
+          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#a78bfa;border:1px solid var(--border);">N배폭 허용 기준</span>
+        </div>
         <div class="section-body">
-          <div class="constraint-field-grid" style="margin-bottom:12px;">
+
+          <!-- 강조 수치 카드 3개 -->
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;">
+            <div class="cst-stat-card">
+              <div class="cst-stat-val" style="color:#60a5fa;" id="cst-mimi-disp">30 mm</div>
+              <div class="cst-stat-lbl">배폭 미미 (간격)</div>
+            </div>
+            <div class="cst-stat-card">
+              <div class="cst-stat-val" style="color:#a78bfa;" id="cst-noprod-disp">625 mm</div>
+              <div class="cst-stat-lbl">단독 생산 불가 기준</div>
+            </div>
+            <div class="cst-stat-card">
+              <div class="cst-stat-val" style="color:#fbbf24;" id="cst-889limit-disp">5 T</div>
+              <div class="cst-stat-lbl">889mm 배폭 허용 기준</div>
+            </div>
+          </div>
+
+          <div class="constraint-field-grid" style="margin-bottom:14px;">
             <div class="form-group">
-              <label class="form-label">배폭 미미 (mm)</label>
+              <label class="form-label"><i class="fas fa-arrows-alt-h" style="color:#60a5fa;font-size:9px;margin-right:3px;"></i>배폭 미미 (mm)</label>
               <input type="number" class="form-input" id="c-mimi" value="30" min="0" max="100">
+              <span class="form-hint">배폭 생산 시 지폭 사이 여백(간격)</span>
             </div>
             <div class="form-group">
-              <label class="form-label">단독 생산 불가 기준 (mm 이하)</label>
+              <label class="form-label"><i class="fas fa-ban" style="color:#f87171;font-size:9px;margin-right:3px;"></i>단독 생산 불가 기준 (mm 이하)</label>
               <input type="number" class="form-input" id="c-noprod-limit" value="625" min="0" max="9999">
               <span class="form-hint">이 지폭 이하는 단독 1폭 생산 불가 — 동일 지폭 파트너와 N배폭으로만 생산 가능</span>
             </div>
             <div class="form-group">
-              <label class="form-label">545mm 미만 처리</label>
+              <label class="form-label"><i class="fas fa-chevron-down" style="color:#fb923c;font-size:9px;margin-right:3px;"></i>545mm 미만 처리</label>
               <select class="form-select" id="c-545-rule">
                 <option value="double">배폭 필수</option>
                 <option value="reject">생산 불가</option>
               </select>
+              <span class="form-hint">545mm 미만 지폭 오더 처리 방식</span>
             </div>
             <div class="form-group">
-              <label class="form-label">889mm 초과 처리</label>
+              <label class="form-label"><i class="fas fa-chevron-up" style="color:#34d399;font-size:9px;margin-right:3px;"></i>889mm 초과 처리</label>
               <select class="form-select" id="c-889-rule">
                 <option value="single">1폭만 가능</option>
                 <option value="reject">생산 불가</option>
               </select>
+              <span class="form-hint">889mm 초과 지폭은 N배폭 불가</span>
             </div>
           </div>
+
           <div class="form-group">
-            <label class="form-label">889mm 2폭 배폭 허용 기준 (TON 이하)</label>
-            <input type="number" class="form-input" id="c-889-double-limit" value="5" min="0" max="999" style="max-width:160px;">
+            <label class="form-label"><i class="fas fa-weight" style="color:#fbbf24;font-size:9px;margin-right:3px;"></i>889mm 배폭 허용 기준 (점보롤 1개 무게, TON 이하)</label>
+            <input type="number" class="form-input" id="c-889-double-limit" value="5" min="0" max="999" style="max-width:180px;">
+            <span class="form-hint">889mm 미만 지폭의 점보롤 1개 생산 무게가 이 값 미만이면 N배폭 허용</span>
           </div>
         </div>
       </div>
 
       <div class="section-card">
-        <div class="section-title"><i class="fas fa-boxes" style="color:#34d399;"></i>MOQ · 오더취합 규정</div>
+        <div class="section-title">
+          <i class="fas fa-boxes" style="color:#34d399;"></i>MOQ · 오더취합 규정
+          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#34d399;border:1px solid var(--border);">최소 주문량 기준</span>
+        </div>
         <div class="section-body">
-          <div class="constraint-field-grid" style="margin-bottom:12px;">
+          <div class="constraint-field-grid" style="margin-bottom:14px;">
             <div class="form-group">
-              <label class="form-label">규격당 MOQ (TON)</label>
+              <label class="form-label"><i class="fas fa-cubes" style="color:#34d399;font-size:9px;margin-right:3px;"></i>규격당 MOQ (TON)</label>
               <input type="number" class="form-input" id="c-moq" value="3" min="0" step="0.5">
+              <span class="form-hint">규격(지폭·평량)별 최소 생산 기준</span>
             </div>
             <div class="form-group">
-              <label class="form-label">동일규격 포장 다를 시 (TON)</label>
+              <label class="form-label"><i class="fas fa-cube" style="color:#a78bfa;font-size:9px;margin-right:3px;"></i>동일규격 포장 다를 시 (TON)</label>
               <input type="number" class="form-input" id="c-moq-same" value="1.5" min="0" step="0.5">
+              <span class="form-hint">포장 방식만 다른 동일 규격 취합 기준</span>
             </div>
             <div class="form-group">
-              <label class="form-label">원지 비중 최소 (%)</label>
+              <label class="form-label"><i class="fas fa-percentage" style="color:#38bdf8;font-size:9px;margin-right:3px;"></i>원지 비중 최소 (%)</label>
               <input type="number" class="form-input" id="c-wj-ratio" value="60" min="0" max="100">
               <span class="form-hint">미만 시 밀롤 생산 후 외주 컷팅</span>
             </div>
             <div class="form-group">
-              <label class="form-label">두폭 비중 최소 (%)</label>
+              <label class="form-label"><i class="fas fa-percentage" style="color:#f59e0b;font-size:9px;margin-right:3px;"></i>두폭 비중 최소 (%)</label>
               <input type="number" class="form-input" id="c-dpok-ratio" value="30" min="0" max="100">
               <span class="form-hint">이상 시 지폭조합 진행 가능</span>
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label">원지 구분</label>
-            <select class="form-select" id="c-wj-separate" style="max-width:240px;">
+            <label class="form-label"><i class="fas fa-layer-group" style="color:#fb923c;font-size:9px;margin-right:3px;"></i>원지 구분</label>
+            <select class="form-select" id="c-wj-separate" style="max-width:280px;">
               <option value="yes">원지 / 시트 분리 조합</option>
               <option value="no">혼합 허용</option>
             </select>
+            <span class="form-hint">원지 오더와 시트 오더를 분리하여 조합할지 여부</span>
           </div>
         </div>
       </div>
@@ -5716,40 +5822,68 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
 
       <div class="section-card">
-        <div class="section-title"><i class="fas fa-exclamation-triangle" style="color:#f87171;"></i>예외 오더 분리 규정</div>
+        <div class="section-title">
+          <i class="fas fa-exclamation-triangle" style="color:#f87171;"></i>예외 오더 분리 규정
+          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#f87171;border:1px solid var(--border);">자동 분리 처리</span>
+        </div>
         <div class="section-body">
-          <div style="font-size:12px;color:var(--text-faint);margin-bottom:12px;">시뮬레이션 시 아래 유형은 일반 오더와 자동 분리됩니다.</div>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
-            <label class="excl-row"><input type="checkbox" id="c-exc-japan" checked> 일본 수출</label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-special" checked> 특수지</label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-flagged" checked> 예외처리 플래그 오더</label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-phil"> 필리핀 450G</label>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
+            <i class="fas fa-info-circle" style="color:#f87171;"></i>
+            시뮬레이션 시 아래 유형은 일반 오더와 자동 분리됩니다.
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px;">
+            <label class="excl-row"><input type="checkbox" id="c-exc-japan" checked>
+              <span style="flex:1;">일본 수출</span>
+              <span style="font-size:10px;color:var(--text-faint);">수출 오더</span>
+            </label>
+            <label class="excl-row"><input type="checkbox" id="c-exc-special" checked>
+              <span style="flex:1;">특수지</span>
+              <span style="font-size:10px;color:var(--text-faint);">특수 제품군</span>
+            </label>
+            <label class="excl-row"><input type="checkbox" id="c-exc-flagged" checked>
+              <span style="flex:1;">예외처리 플래그 오더</span>
+              <span style="font-size:10px;color:var(--text-faint);">수동 예외 지정</span>
+            </label>
+            <label class="excl-row"><input type="checkbox" id="c-exc-phil">
+              <span style="flex:1;">필리핀 450G</span>
+              <span style="font-size:10px;color:var(--text-faint);">해외 수출</span>
+            </label>
           </div>
           <div class="form-group">
-            <label class="form-label">추가 예외 거래처 코드 (쉼표 구분)</label>
+            <label class="form-label"><i class="fas fa-building" style="color:#f87171;font-size:9px;margin-right:3px;"></i>추가 예외 거래처 코드 (쉼표 구분)</label>
             <input type="text" class="form-input" id="c-exc-customers" placeholder="예: C005,C011">
+            <span class="form-hint">입력한 거래처 코드의 오더는 일반 조합에서 제외</span>
           </div>
         </div>
       </div>
 
       <div class="section-card">
-        <div class="section-title"><i class="fas fa-warehouse" style="color:#60a5fa;"></i>재고 우선순위</div>
+        <div class="section-title">
+          <i class="fas fa-warehouse" style="color:#60a5fa;"></i>재고 우선순위
+          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">신규 생산 전 검토 순서</span>
+        </div>
         <div class="section-body">
-          <div style="font-size:12px;color:var(--text-faint);margin-bottom:12px;">신규 생산 전 재고를 먼저 검토하는 순서입니다.</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
+            <i class="fas fa-info-circle" style="color:#60a5fa;"></i>
+            신규 생산 전 재고를 먼저 검토하는 순서입니다.
+          </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <div class="stock-row">
               <span class="stock-num" style="background:#34d399;">1</span>
               <span class="stock-label">밀롤창고 재고 활용</span>
+              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">기생산 밀롤 우선</span>
               <input type="checkbox" id="c-stock-millroll" checked>
             </div>
             <div class="stock-row">
               <span class="stock-num" style="background:#60a5fa;">2</span>
               <span class="stock-label">공장 시트 장기재고 재단</span>
+              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">장기 시트 소진</span>
               <input type="checkbox" id="c-stock-sheet" checked>
             </div>
             <div class="stock-row">
               <span class="stock-num" style="background:#a78bfa;">3</span>
               <span class="stock-label">신규 생산</span>
+              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">지폭조합 시뮬</span>
               <input type="checkbox" id="c-stock-new" checked>
             </div>
           </div>
@@ -8941,6 +9075,14 @@ function loadConstraintValues() {
     if (el.type === 'checkbox') el.checked = val
     else el.value = val
   })
+  // 강조 수치 카드 업데이트
+  const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
+  const mimiDisp    = document.getElementById('cst-mimi-disp')
+  const noprodDisp  = document.getElementById('cst-noprod-disp')
+  const limit889Disp= document.getElementById('cst-889limit-disp')
+  if (mimiDisp)     mimiDisp.textContent     = g('mimi') + ' mm'
+  if (noprodDisp)   noprodDisp.textContent   = g('noprod-limit') + ' mm 이하'
+  if (limit889Disp) limit889Disp.textContent = g('889-double-limit') + ' T 이하'
   // 페이지 진입 시 읽기 전용 모드로 초기화
   constraintSetReadonly(true)
 }
@@ -9005,6 +9147,13 @@ function saveConstraints() {
   })
   localStorage.setItem('klean-aps-constraints', JSON.stringify(data))
   _constraintSnapshot = null
+  // 강조 수치 카드 갱신
+  const mimiDisp    = document.getElementById('cst-mimi-disp')
+  const noprodDisp  = document.getElementById('cst-noprod-disp')
+  const limit889Disp= document.getElementById('cst-889limit-disp')
+  if (mimiDisp)     mimiDisp.textContent     = (data['mimi']              || 30) + ' mm'
+  if (noprodDisp)   noprodDisp.textContent   = (data['noprod-limit']      || 625) + ' mm 이하'
+  if (limit889Disp) limit889Disp.textContent = (data['889-double-limit']  || 5) + ' T 이하'
   constraintSetReadonly(true)
   const banner = document.getElementById('constraint-save-banner')
   if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
