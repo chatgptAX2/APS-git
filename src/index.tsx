@@ -4049,7 +4049,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 .constraint-machine-header .machine-badge { font-size: 12px; padding: 3px 10px; }
 .constraint-machine-title {
   font-size: 13px; font-weight: 700;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   letter-spacing: -0.01em;
 }
 .constraint-machine-body { padding: 16px 18px 18px; }
@@ -4069,46 +4069,48 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   font-family: 'Courier New', monospace;
 }
 .cst-stat-lbl {
-  font-size: 11px; color: var(--text-faint); margin-top: 6px;
+  font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 6px;
 }
-/* 제약조건 폼 레이블 — 기계마스터보다 한 단계 진하게 */
 #page-constraint .form-label {
-  font-size: 11px; font-weight: 700;
-  color: var(--text-subtle);
-  margin-bottom: 5px;
+  font-size: 12px; font-weight: 700;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
   letter-spacing: -0.01em;
 }
-/* 제약조건 힌트 — 조금 더 잘 보이게 */
+/* 제약조건 힌트 — 충분히 보이게 */
 #page-constraint .form-hint {
-  font-size: 11px;
+  font-size: 12px; font-weight: 500;
   color: var(--text-muted);
-  margin-top: 4px;
-  line-height: 1.45;
+  margin-top: 5px;
+  line-height: 1.5;
 }
-/* 제약조건 인풋/셀렉트 — 테두리 + 텍스트 가시성 강화 */
+/* 제약조건 인풋/셀렉트 — 크고 진하게 */
 #page-constraint .form-input,
 #page-constraint .form-select {
   border-color: var(--border-strong);
-  color: var(--text-secondary);
-  font-weight: 600;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 14px;
 }
 #page-constraint .form-input:focus,
 #page-constraint .form-select:focus {
   border-color: #3b82f6;
   box-shadow: 0 0 0 3px rgba(59,130,246,.14);
 }
-/* 읽기 전용 시 인풋 흐리게 */
+/* 읽기 전용 시 인풋 — 값은 그대로 보이게, 테두리만 투명 */
 #page-constraint.constraint-readonly .form-input,
 #page-constraint.constraint-readonly .form-select {
-  opacity: .7; cursor: default;
+  cursor: default;
   border-color: var(--border);
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-weight: 600;
+  opacity: 1;
 }
 /* 체크박스 행 */
 #page-constraint .excl-row {
   display: flex; align-items: center; gap: 8px;
-  font-size: 13px; font-weight: 500; color: var(--text-secondary);
-  padding: 6px 10px; border-radius: 7px;
+  font-size: 13px; font-weight: 600; color: var(--text-secondary);
+  padding: 7px 10px; border-radius: 7px;
   cursor: pointer;
   transition: background .1s;
 }
@@ -4117,6 +4119,20 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 #page-constraint.constraint-readonly .excl-row input[type="checkbox"],
 #page-constraint.constraint-readonly .stock-row input[type="checkbox"] {
   pointer-events: none;
+  cursor: default;
+}
+
+/* ── 제약조건 라이트모드 전용 가시성 강화 ── */
+[data-theme="light"] #page-constraint .form-label   { color: #1e293b; }
+[data-theme="light"] #page-constraint .form-hint    { color: #475569; }
+[data-theme="light"] #page-constraint .form-input,
+[data-theme="light"] #page-constraint .form-select  { color: #0f172a; border-color: #94a3b8; }
+[data-theme="light"] #page-constraint.constraint-readonly .form-input,
+[data-theme="light"] #page-constraint.constraint-readonly .form-select { color: #334155; border-color: #e2e8f0; }
+[data-theme="light"] #page-constraint .constraint-machine-title { color: #334155; }
+[data-theme="light"] #page-constraint .section-title { color: #334155; }
+[data-theme="light"] .cst-stat-lbl  { color: #475569; }
+[data-theme="light"] #page-constraint .stock-label  { color: #1e293b; font-weight: 600; }
 }
 
 /* ── 시뮬레이션 전용 스타일 ── */
@@ -5643,7 +5659,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
     <div class="section-card">
       <div class="section-title">
         <i class="fas fa-ruler-horizontal" style="color:#60a5fa;"></i>기계별 지폭 규정
-        <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">호기별 허용 지폭 범위 · 최대 폭수</span>
+        <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">호기별 허용 지폭 범위 · 최대 폭수</span>
       </div>
       <div class="section-body">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
@@ -5721,7 +5737,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
       <div class="section-card">
         <div class="section-title">
           <i class="fas fa-expand-arrows-alt" style="color:#a78bfa;"></i>배폭 · 폭수 규정
-          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#a78bfa;border:1px solid var(--border);">N배폭 허용 기준</span>
+          <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#a78bfa;border:1px solid var(--border);">N배폭 허용 기준</span>
         </div>
         <div class="section-body">
 
@@ -5781,7 +5797,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
       <div class="section-card">
         <div class="section-title">
           <i class="fas fa-boxes" style="color:#34d399;"></i>MOQ · 오더취합 규정
-          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#34d399;border:1px solid var(--border);">최소 주문량 기준</span>
+          <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#34d399;border:1px solid var(--border);">최소 주문량 기준</span>
         </div>
         <div class="section-body">
           <div class="constraint-field-grid" style="margin-bottom:14px;">
@@ -5824,7 +5840,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
       <div class="section-card">
         <div class="section-title">
           <i class="fas fa-exclamation-triangle" style="color:#f87171;"></i>예외 오더 분리 규정
-          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#f87171;border:1px solid var(--border);">자동 분리 처리</span>
+          <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#f87171;border:1px solid var(--border);">자동 분리 처리</span>
         </div>
         <div class="section-body">
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
@@ -5860,7 +5876,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
       <div class="section-card">
         <div class="section-title">
           <i class="fas fa-warehouse" style="color:#60a5fa;"></i>재고 우선순위
-          <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">신규 생산 전 검토 순서</span>
+          <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">신규 생산 전 검토 순서</span>
         </div>
         <div class="section-body">
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
