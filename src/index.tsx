@@ -10104,31 +10104,23 @@ function runCombinationAlgorithm(orders) {
         while (pool.length >= 1) {
           var bestN = maxN
 
-          // ── [규칙2] 889mm 미만 N폭 시 개별 오더 수량 5T 이하만 허용 ──
-          // (규칙1에서 pw>=889는 이미 return됐으므로 여기선 pw<889 보장)
-          // 합산 수량이 아닌 pool 내 각 오더를 개별 검사:
-          //   → limit889 초과 오더는 pool에서 제거 후 sorted에 복귀(BFD 처리)
-          //   → 나머지 limit889 이하 오더만 배폭 진행
+          // ── [규칙2] 889mm 미만 — 점보롤 1개 무게 < limit889(5T)일 때만 N배폭 허용 ──
+          // 점보롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
+          // 이 값이 limit889 이상이면 단독 1폭 생산 → BFD로 넘김
           if (pw < 889 && bestN >= 2 && limit889 > 0) {
-            var overIdx = []
-            for (var li = pool.length - 1; li >= 0; li--) {
-              if ((pool[li].orderQtyTon || 0) > limit889) {
-                overIdx.push(li)
-              }
-            }
-            if (overIdx.length > 0) {
-              // limit889 초과 오더를 pool에서 제거 — sorted에는 그대로 있으므로 BFD로 처리됨
-              overIdx.forEach(function(ri) { pool.splice(ri, 1) })
-              // 남은 오더가 없으면 배폭 종료
-              if (pool.length < 1) break
-              // 필수배폭(mustDouble)인데 남은 오더 1개뿐이면 파트너 부족 → 미배치
-              if (mustDouble && pool.length < 2) {
-                pool.forEach(function(o) {
-                  o._unassignedReason = o._unassignedReason ||
-                    '889mm 이하 배폭 — 동일지폭 5T 이하 파트너 부족 (' + pw + 'mm)'
-                })
-                pool = []
-                break
+            var chkProdLen = calcProdLen(bestN)
+            if (chkProdLen && bw > 0) {
+              var jumboTonPerRoll = (pw / 1000) * chkProdLen * bw / 1000000
+              if (jumboTonPerRoll >= limit889) {
+                // 점보롤 1개 무게 ≥ 5T → N배폭 불가, BFD로
+                if (mustDouble) {
+                  // 필수배폭인데 단독불가 → 미배치
+                  pool.forEach(function(o) {
+                    o._unassignedReason = o._unassignedReason ||
+                      '889mm 미만 배폭 불가 — 점보롤 1개 무게 ' + jumboTonPerRoll.toFixed(3) + 'T ≥ 기준 ' + limit889 + 'T (' + pw + 'mm)'
+                  })
+                }
+                break  // BFD로
               }
             }
           }
