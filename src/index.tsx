@@ -5372,8 +5372,9 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
           <input id="mf-mimi" class="form-input" type="number" placeholder="예: 30" min="0">
         </div>
         <div>
-          <label class="form-label">생산 불가 밀롤 한계 (mm)</label>
+          <label class="form-label">단독 생산 불가 기준 (mm 이하)</label>
           <input id="mf-noProdLimit" class="form-input" type="number" placeholder="예: 625" min="0">
+          <span class="form-hint">이 지폭 이하는 단독 1폭 생산 불가 — N배폭으로만 생산 가능</span>
         </div>
       </div>
 
@@ -5651,9 +5652,9 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
               <input type="number" class="form-input" id="c-mimi" value="30" min="0" max="100">
             </div>
             <div class="form-group">
-              <label class="form-label">생산 불가 기준 (mm 이하)</label>
+              <label class="form-label">단독 생산 불가 기준 (mm 이하)</label>
               <input type="number" class="form-input" id="c-noprod-limit" value="625" min="0" max="9999">
-              <span class="form-hint">밀롤 크기가 이 값 이하만 있으면 생산 불가</span>
+              <span class="form-hint">이 지폭 이하는 단독 1폭 생산 불가 — 동일 지폭 파트너와 N배폭으로만 생산 가능</span>
             </div>
             <div class="form-group">
               <label class="form-label">545mm 미만 처리</label>
@@ -8356,7 +8357,7 @@ function renderMachineTable(data) {
           '<div style="font-size:12px;font-weight:600;color:#a78bfa;">'+m.mimi+' mm</div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
-          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">생산불가 한계</div>' +
+          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">단독 생산 불가 기준</div>' +
           '<div style="font-size:12px;font-weight:600;color:#f87171;">'+m.noProdLimit+' mm 이하</div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
@@ -9050,7 +9051,7 @@ function updateSimConstraintSummary() {
   el.innerHTML =
     '<div>2호기: '+c.m2Min.toLocaleString()+' ~ '+c.m2Max.toLocaleString()+'mm / 최대'+c.m2MaxPok+'폭</div>'+
     '<div>3호기: '+c.m3Min.toLocaleString()+' ~ '+c.m3Max.toLocaleString()+'mm / 최대'+c.m3MaxPok+'폭</div>'+
-    '<div>배폭 미미: '+c.mimi+'mm | 협폭한계: '+c.noprodLimit+'mm</div>'+
+    '<div>배폭 미미: '+c.mimi+'mm | 단독생산불가: '+c.noprodLimit+'mm 이하</div>'+
     '<div>MOQ: '+c.moq+'TON / 동일규격 속포장: '+c.moqSame+'TON</div>'+
     '<div>889mm 이하 배폭 허용: '+c.limit889Double+'T 이하</div>'+
     '<div>원지비중: '+c.wjRatio+'% 이상 | 배폭비중: '+c.dpokRatio+'% 기준</div>'+
