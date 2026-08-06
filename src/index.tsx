@@ -10357,9 +10357,10 @@ function runCombinationAlgorithm(orders) {
 
     // ── 제약 검사 헬퍼 ──────────────────────────────────────────
     // n폭 버킷에 order를 추가할 때의 totalWidth 계산
-    // totalWidth = rawWidth(지폭합) + mimi*(n폭수-1)
-    function calcTotalW(rawWidth, nOrders) {
-      return rawWidth + mimi * (nOrders - 1)
+    // BFD 일반 폭 조합: 지폭 합산만 (미미는 N배폭 jumboW 계산에서만 사용)
+    // ※ mimi(지폭 간 여백)는 N배폭 리와인드·컷팅 전용 — 일반 BFD에는 불필요
+    function calcTotalW(rawWidth, _nOrders) {
+      return rawWidth
     }
 
     function checkConstraints(currentOrders, currentRaw, newOrder) {
@@ -12234,16 +12235,40 @@ function renderSimResult(combos, unassigned) {
                   ? _setNo+'컷-'+_pokNo+'번폭'
                   : _nw+'폭-'+_pokNo+'번폭'
 
+                // AS-IS: 단독 생산 기준 → N배폭 점보롤 적용 후 비교
+                // 단독: 지폭 origPw mm × (prodL × nw) m  →  점보: jumboW mm × prodL m
+                var _soloLen   = _prodL ? (_prodL * _nw) : null   // 단독 생산 시 소요 길이(m)
+                var _asBadge   =
+                  '<div style="display:flex;align-items:center;gap:4px;margin-top:5px;flex-wrap:wrap;">' +
+                    // 단독 AS-IS
+                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:var(--bg-raised);color:var(--text-secondary);border:1px solid var(--border);">' +
+                      '<span style="font-size:10px;opacity:.75;">단독</span>' +
+                      '<span>'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
+                      (_soloLen ? '<span style="opacity:.6;">×</span><span>'+_soloLen.toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
+                    '</span>' +
+                    // 화살표
+                    '<span style="font-size:12px;color:var(--accent);font-weight:700;">→</span>' +
+                    // 점보 TO-BE
+                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
+                      '⚡점보 '+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;">mm</span>' +
+                      (_prodL ? '<span style="font-size:9px;font-weight:500;opacity:.85;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
+                    '</span>' +
+                    // 번폭 레이블
+                    '<span style="margin-left:2px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--badge-nw-sub-bg);color:var(--badge-nw-sub-txt);">'+_setLabel+'</span>' +
+                  '</div>' +
+                  // 지폭×N / 길이÷N 강조 배지
+                  '<div style="display:flex;gap:5px;margin-top:4px;">' +
+                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:rgba(34,197,94,.13);color:#16a34a;">' +
+                      '↑ 지폭 ×'+_nw +
+                    '</span>' +
+                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:rgba(59,130,246,.12);color:#2563eb;">' +
+                      '↓ 길이 ÷'+_nw +
+                    '</span>' +
+                  '</div>'
+
                 widthCellHtml =
                   origPwLabel +
-                  '<div>' +
-                    '<span style="margin:0 4px;color:var(--text-faint);font-size:10px;">→</span>' +
-                    '<span style="display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">'+
-                      '⚡점보 '+_jumboW.toLocaleString()+'mm'+
-                    '</span>'+
-                    '<span style="margin-left:4px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--badge-nw-sub-bg);color:var(--badge-nw-sub-txt);">'+_setLabel+'</span>'+
-                  '</div>'+
-                  (_prodL ? '<div style="font-size:12px;font-weight:700;color:var(--dwidth-prod-txt);margin-top:3px;">생산길이 '+_prodL.toLocaleString()+'m</div>' : '')
+                  _asBadge
                 orderRowBg = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else if (combo._isBFDSet && combo._nWidth >= 1) {
