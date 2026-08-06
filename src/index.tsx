@@ -12235,16 +12235,16 @@ function renderSimResult(combos, unassigned) {
                   ? _setNo+'컷-'+_pokNo+'번폭'
                   : _nw+'폭-'+_pokNo+'번폭'
 
-                // AS-IS: 단독 생산 기준 → N배폭 점보롤 적용 후 비교
-                // 단독: 지폭 origPw mm × (prodL × nw) m  →  점보: jumboW mm × prodL m
-                var _soloLen   = _prodL ? (_prodL * _nw) : null   // 단독 생산 시 소요 길이(m)
+                // AS-IS: 원폭 생산 기준 → N배폭 점보롤 적용 후 비교
+                // 원폭: 지폭 origPw mm × (prodL × nw) m  →  점보: jumboW mm × prodL m
+                var _soloLen   = _prodL ? (_prodL * _nw) : null   // 원폭 단독 생산 시 소요 길이(m)
                 var _asBadge   =
                   '<div style="display:flex;align-items:center;gap:4px;margin-top:5px;flex-wrap:wrap;">' +
-                    // 단독 AS-IS
-                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:var(--bg-raised);color:var(--text-secondary);border:1px solid var(--border);">' +
-                      '<span style="font-size:10px;opacity:.75;">단독</span>' +
-                      '<span>'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
-                      (_soloLen ? '<span style="opacity:.6;">×</span><span>'+_soloLen.toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
+                    // 원폭 AS-IS — 배경색을 흰색 계열로 고정해 행 배경(파랑)과 구분
+                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #94a3b8;">' +
+                      '<span style="font-size:10px;font-weight:600;color:#64748b;">원폭</span>' +
+                      '<span style="color:#0f172a;">'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
+                      (_soloLen ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+_soloLen.toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
                     '</span>' +
                     // 화살표
                     '<span style="font-size:12px;color:var(--accent);font-weight:700;">→</span>' +
