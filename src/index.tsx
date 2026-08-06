@@ -12247,21 +12247,21 @@ function renderSimResult(combos, unassigned) {
                       (_soloLen ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+_soloLen.toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
                     '</span>' +
                     // 화살표
-                    '<span style="font-size:12px;color:var(--accent);font-weight:700;">→</span>' +
-                    // 점보 TO-BE
-                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
-                      '⚡점보 '+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;">mm</span>' +
-                      (_prodL ? '<span style="font-size:9px;font-weight:500;opacity:.85;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
+                    '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
+                    // 점보 TO-BE — 고대비 고정색 (행 파랑 배경에 묻히지 않도록)
+                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
+                      '⚡점보 '+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
+                      (_prodL ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
                     '</span>' +
-                    // 번폭 레이블
-                    '<span style="margin-left:2px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--badge-nw-sub-bg);color:var(--badge-nw-sub-txt);">'+_setLabel+'</span>' +
+                    // 번폭 레이블 — 흰 배경 + 진한 텍스트로 고대비
+                    '<span style="margin-left:2px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#ffffff;color:#1e40af;border:1px solid #93c5fd;">'+_setLabel+'</span>' +
                   '</div>' +
-                  // 지폭×N / 길이÷N 강조 배지
+                  // 지폭×N / 길이÷N 강조 배지 — 흰 반투명 배경으로 행 배경 위 선명하게
                   '<div style="display:flex;gap:5px;margin-top:4px;">' +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:rgba(34,197,94,.13);color:#16a34a;">' +
+                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">' +
                       '↑ 지폭 ×'+_nw +
                     '</span>' +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:rgba(59,130,246,.12);color:#2563eb;">' +
+                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">' +
                       '↓ 길이 ÷'+_nw +
                     '</span>' +
                   '</div>'
@@ -12281,8 +12281,9 @@ function renderSimResult(combos, unassigned) {
 
                 widthCellHtml =
                   origPwLabel +
-                  '<div>' +
-                    '<span style="margin-left:4px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);">'+
+                  '<div style="margin-top:4px;">' +
+                    // BFD 혼폭 배지 — 흰 배경 + 진한 텍스트로 고대비
+                    '<span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#ffffff;color:#1e40af;border:1px solid #93c5fd;">'+
                       '🔄 '+_bLabel+
                     '</span>'+
                   '</div>'
