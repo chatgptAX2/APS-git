@@ -3421,7 +3421,7 @@ const mainHtml = `<!DOCTYPE html>
   --badge-dwidth-brd : #3b82f6;
   --badge-nw-sub-bg  : #bfdbfe; --badge-nw-sub-txt  : #1d4ed8;
   --dwidth-row-bg    : #eff6ff;
-  --nwidth-row-bg    : #dbeafe;
+  --nwidth-row-bg    : #eff6ff;
   --dwidth-prod-txt  : #1d4ed8;
   /* 시뮬 결과 배폭 행 텍스트 (라이트모드 — 어두운 대비색) */
   --sim-nw-order-no  : #1e3a8a;  /* 배폭행 오더번호 — 진한 네이비 */
@@ -11956,7 +11956,7 @@ function renderSimResult(combos, unassigned) {
 
     // ── BFD 세트 뱃지 ────────────────────────────────────────
     const bfdSetBadge = combo._isBFDSet
-      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">🔄 '+combo._nWidth+'폭혼폭 · '+combo._setCount+'커팅</span>'
+      ? '<span style="padding:3px 10px;border-radius:4px;font-size:13px;font-weight:800;background:#ffffff;color:#1e40af;letter-spacing:.3px;border:1.5px solid #93c5fd;">🔄 '+combo._nWidth+'폭혼폭 · '+combo._setCount+'커팅</span>'
       : ''
 
     // ── 단독 협폭 경고 ────────────────────────────────────────
@@ -12254,7 +12254,7 @@ function renderSimResult(combos, unassigned) {
                       (_prodL ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
                     '</span>' +
                     // 번폭 레이블 — 흰 배경 + 진한 텍스트로 고대비
-                    '<span style="margin-left:2px;display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#ffffff;color:#1e40af;border:1px solid #93c5fd;">'+_setLabel+'</span>' +
+                    '<span style="margin-left:2px;display:inline-block;padding:3px 10px;border-radius:4px;font-size:13px;font-weight:700;background:#ffffff;color:#1e40af;border:1.5px solid #93c5fd;">'+_setLabel+'</span>' +
                   '</div>' +
                   // 지폭×N / 길이÷N 강조 배지 — 흰 반투명 배경으로 행 배경 위 선명하게
                   '<div style="display:flex;gap:5px;margin-top:4px;">' +
@@ -12283,7 +12283,7 @@ function renderSimResult(combos, unassigned) {
                   origPwLabel +
                   '<div style="margin-top:4px;">' +
                     // BFD 혼폭 배지 — 흰 배경 + 진한 텍스트로 고대비
-                    '<span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#ffffff;color:#1e40af;border:1px solid #93c5fd;">'+
+                    '<span style="display:inline-block;padding:3px 10px;border-radius:4px;font-size:13px;font-weight:700;background:#ffffff;color:#1e40af;border:1.5px solid #93c5fd;">'+
                       '🔄 '+_bLabel+
                     '</span>'+
                   '</div>'
