@@ -34,6 +34,7 @@ const machines: any[] = [
     machineId: 1, machineNo: '2', machineName: '2호기',
     maxWidth: 2520, minWidth: 2400, maxPok: 4, maxCutting: 7,
     maxCutting3: 7, maxCutting6: 7, maxCutting12: 4,
+    cuttingExceptions: [],
     fourPokMinWidth: 630, mimi: 30, noProdLimit: 625,
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
@@ -87,7 +88,10 @@ const machines: any[] = [
   {
     machineId: 2, machineNo: '3', machineName: '3호기',
     maxWidth: 3420, minWidth: 3300, maxPok: 4, maxCutting: 7,
-    maxCutting3: 6, maxCutting6: 6, maxCutting12: 4,
+    maxCutting3: 7, maxCutting6: 7, maxCutting12: 4,
+    cuttingExceptions: [
+      { bw: 220, cutting3: 6, cutting6: 6, cutting12: 4 },
+    ],
     fourPokMinWidth: null, mimi: 30, noProdLimit: 625,
     bwExceptionList: '300,500,550', bwExceptionMaxWidth: 3410,
     description: '크라프트 / 중량지 / 특수지',
@@ -2444,6 +2448,7 @@ app.post('/klean-aps-api/machines', async (c) => {
     maxCutting3:  body.maxCutting3  != null ? Number(body.maxCutting3)  : 7,
     maxCutting6:  body.maxCutting6  != null ? Number(body.maxCutting6)  : 7,
     maxCutting12: body.maxCutting12 != null ? Number(body.maxCutting12) : 4,
+    cuttingExceptions: Array.isArray(body.cuttingExceptions) ? body.cuttingExceptions : [],
     fourPokMinWidth: body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null,
     mimi: Number(body.mimi) || 30,
     noProdLimit: Number(body.noProdLimit) || 625,
@@ -2481,6 +2486,7 @@ app.put('/klean-aps-api/machines/:id', async (c) => {
     maxCutting3:        body.maxCutting3        !== undefined ? Number(body.maxCutting3)           : (machines[idx].maxCutting3  ?? 7),
     maxCutting6:        body.maxCutting6        !== undefined ? Number(body.maxCutting6)           : (machines[idx].maxCutting6  ?? 7),
     maxCutting12:       body.maxCutting12       !== undefined ? Number(body.maxCutting12)          : (machines[idx].maxCutting12 ?? 4),
+    cuttingExceptions:  body.cuttingExceptions  !== undefined ? (Array.isArray(body.cuttingExceptions) ? body.cuttingExceptions : []) : (machines[idx].cuttingExceptions || []),
     fourPokMinWidth:    body.fourPokMinWidth     !== undefined ? (body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null) : machines[idx].fourPokMinWidth,
     mimi:               body.mimi               !== undefined ? Number(body.mimi)                  : machines[idx].mimi,
     noProdLimit:        body.noProdLimit        !== undefined ? Number(body.noProdLimit)            : machines[idx].noProdLimit,
@@ -5485,6 +5491,29 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
         </div>
       </div>
 
+      <!-- 평량별 커팅 횟수 예외 -->
+      <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px;">
+        평량별 커팅 횟수 예외
+        <span style="font-size:10px;font-weight:400;color:var(--text-faint);margin-left:6px;">특정 평량에서 코어인치별 커팅 횟수를 별도 설정</span>
+      </div>
+      <div style="margin-bottom:18px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;" id="mf-cuttingExc-table">
+          <thead>
+            <tr style="background:var(--bg-base);">
+              <th style="padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);color:var(--text-faint);font-weight:600;">평량 (g/m²)</th>
+              <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);color:#fbbf24;font-weight:600;">3인치 (회)</th>
+              <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);color:#fb923c;font-weight:600;">6인치 (회)</th>
+              <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);color:#f472b6;font-weight:600;">12인치 (회)</th>
+              <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);color:var(--text-faint);font-weight:600;">삭제</th>
+            </tr>
+          </thead>
+          <tbody id="mf-cuttingExc-tbody"></tbody>
+        </table>
+        <button type="button" onclick="addCuttingExcRow()" style="margin-top:8px;padding:5px 12px;background:rgba(96,165,250,.12);border:1px solid rgba(96,165,250,.3);border-radius:5px;color:#60a5fa;font-size:11px;font-weight:600;cursor:pointer;">
+          <i class="fas fa-plus" style="margin-right:4px;"></i>예외 행 추가
+        </button>
+      </div>
+
       <!-- 평량별 생산 길이 기준 — 탭 3종 -->
       <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px;">
         <i class="fas fa-ruler-combined" style="color:#a78bfa;margin-right:5px;"></i>평량별 생산 길이 기준 (m)
@@ -8360,6 +8389,17 @@ function renderMachineTable(data) {
     const bwExc   = m.bwExceptionList
       ? m.bwExceptionList + 'g/m² → 최대 ' + (m.bwExceptionMaxWidth ? m.bwExceptionMaxWidth.toLocaleString() + ' mm' : '-')
       : '<span style="color:var(--text-faint);">없음</span>'
+    const cuttingExcList = m.cuttingExceptions && m.cuttingExceptions.length > 0 ? m.cuttingExceptions : []
+    const cuttingExcHtml = cuttingExcList.length > 0
+      ? cuttingExcList.map(function(e) {
+          return '<span style="display:inline-block;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:4px;padding:2px 6px;font-size:10px;margin:1px 2px;">' +
+            '<b style="color:#fbbf24;">' + e.bw + 'g</b>' +
+            ' <span style="color:var(--text-faint);">3"</span>' + (e.cutting3||7) +
+            ' <span style="color:var(--text-faint);">6"</span>' + (e.cutting6||7) +
+            ' <span style="color:var(--text-faint);">12"</span>' + (e.cutting12||4) +
+          '</span>'
+        }).join('')
+      : '<span style="color:var(--text-faint);font-size:11px;">없음</span>'
     const noteHtml = m.note
       ? '<div style="display:flex;align-items:flex-start;gap:6px;margin-top:8px;padding:8px 10px;background:var(--bg-base);border-radius:6px;border:1px solid var(--border);font-size:11px;color:var(--text-muted);line-height:1.6;"><i class="fas fa-lightbulb" style="color:#f59e0b;flex-shrink:0;margin-top:1px;"></i>'+m.note+'</div>'
       : ''
@@ -8539,6 +8579,12 @@ function renderMachineTable(data) {
           '<div style="font-size:12px;font-weight:600;color:var(--text-muted);">'+bwExc+'</div>' +
         '</div>' +
       '</div>' +
+      (cuttingExcList.length > 0
+        ? '<div style="margin-top:8px;padding:8px 10px;background:rgba(251,191,36,.06);border:1px solid rgba(251,191,36,.2);border-radius:6px;">' +
+            '<div style="font-size:10px;font-weight:600;color:#fbbf24;margin-bottom:5px;"><i class="fas fa-scissors" style="margin-right:4px;"></i>커팅 횟수 예외</div>' +
+            '<div>' + cuttingExcHtml + '</div>' +
+          '</div>'
+        : '') +
       noteHtml +
       lengthLimitsHtml +
     '</div>' +
@@ -8792,6 +8838,7 @@ async function openMachineModal(id) {
     title.textContent  = '기계 추가'
     saveBtn.textContent = '저장'
     clear()
+    renderCuttingExcTable([])
     renderLengthLimitsTable([])
     renderSheetLimitsTable([])
     renderRollLimitsTable('roll3',  [])
@@ -8822,6 +8869,8 @@ async function openMachineModal(id) {
       document.getElementById('mf-bwExceptionList').value   = m.bwExceptionList    || ''
       document.getElementById('mf-bwExceptionMaxWidth').value = m.bwExceptionMaxWidth != null ? String(m.bwExceptionMaxWidth) : ''
       document.getElementById('mf-note').value              = m.note               || ''
+      // ▼ cuttingExceptions 테이블 로드
+      renderCuttingExcTable(m.cuttingExceptions || [])
       // ▼ 4종 길이 기준 테이블 로드
       renderLengthLimitsTable(m.lengthLimits  || [])
       renderSheetLimitsTable(m.sheetLimits    || [])
@@ -8837,6 +8886,59 @@ async function openMachineModal(id) {
 
 function closeMachineModal() {
   document.getElementById('modal-machine').style.display = 'none'
+}
+
+// ── cuttingExceptions 테이블 행 추가 ──
+function addCuttingExcRow(bw, cutting3, cutting6, cutting12) {
+  var tbody = document.getElementById('mf-cuttingExc-tbody')
+  if (!tbody) return
+  var inp = function(val, ph) {
+    return '<input type="number" min="1" max="20" placeholder="'+ph+'" value="'+(val != null ? val : '')+'" style="width:100%;padding:4px 6px;background:var(--bg-base);border:1px solid var(--border);border-radius:4px;color:var(--text-main);font-size:12px;text-align:center;">'
+  }
+  var tr = document.createElement('tr')
+  tr.innerHTML =
+    '<td style="padding:4px 6px;">' + inp(bw,      '예: 220') + '</td>' +
+    '<td style="padding:4px 6px;">' + inp(cutting3, '예: 6')   + '</td>' +
+    '<td style="padding:4px 6px;">' + inp(cutting6, '예: 6')   + '</td>' +
+    '<td style="padding:4px 6px;">' + inp(cutting12,'예: 4')   + '</td>' +
+    '<td style="padding:4px 6px;text-align:center;">' +
+      '<button type="button" onclick="this.closest(\'tr\').remove()" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:4px;color:#f87171;padding:3px 7px;font-size:11px;cursor:pointer;"><i class="fas fa-trash-alt"></i></button>' +
+    '</td>'
+  tbody.appendChild(tr)
+}
+
+// ── cuttingExceptions 테이블 수집 ──
+function collectCuttingExceptions() {
+  var tbody = document.getElementById('mf-cuttingExc-tbody')
+  if (!tbody) return []
+  var result = []
+  var rows = tbody.querySelectorAll('tr')
+  rows.forEach(function(tr) {
+    var inputs = tr.querySelectorAll('input')
+    if (inputs.length < 4) return
+    var bwV = inputs[0].value.trim()
+    var c3  = inputs[1].value.trim()
+    var c6  = inputs[2].value.trim()
+    var c12 = inputs[3].value.trim()
+    if (!bwV) return  // 평량 없으면 건너뜀
+    result.push({
+      bw:        Number(bwV),
+      cutting3:  c3  ? Number(c3)  : 7,
+      cutting6:  c6  ? Number(c6)  : 7,
+      cutting12: c12 ? Number(c12) : 4,
+    })
+  })
+  return result
+}
+
+// ── cuttingExceptions 테이블 렌더링 ──
+function renderCuttingExcTable(list) {
+  var tbody = document.getElementById('mf-cuttingExc-tbody')
+  if (!tbody) return
+  tbody.innerHTML = ''
+  ;(list || []).forEach(function(row) {
+    addCuttingExcRow(row.bw, row.cutting3, row.cutting6, row.cutting12)
+  })
 }
 
 async function saveMachine() {
@@ -8860,6 +8962,7 @@ async function saveMachine() {
     maxCutting3:         g('maxCutting3')         ? Number(g('maxCutting3'))         : 7,
     maxCutting6:         g('maxCutting6')         ? Number(g('maxCutting6'))         : 7,
     maxCutting12:        g('maxCutting12')        ? Number(g('maxCutting12'))        : 4,
+    cuttingExceptions:   collectCuttingExceptions(),
     fourPokMinWidth:     g('fourPokMinWidth')     ? Number(g('fourPokMinWidth'))     : null,
     mimi:                g('mimi')                ? Number(g('mimi'))                : 30,
     noProdLimit:         g('noProdLimit')         ? Number(g('noProdLimit'))         : 625,
@@ -10125,14 +10228,22 @@ function runCombinationAlgorithm(orders) {
         if (_machinesCache[mi2].machineNo === machineNo) { mObj = _machinesCache[mi2]; break }
       }
       // maxCutting: 기계 마스터 설정값, 미설정 시 기본값 7
-      // getMaxSets(coreInch): 코어인치별 maxCutting 반환 헬퍼
+      // getMaxSets(coreInch, bw): 코어인치 + 평량별 maxCutting 반환 헬퍼
+      //   평량 예외(cuttingExceptions)가 있으면 우선 적용, 없으면 기계 기본값
       //   3인치 → maxCutting3 (기본 7), 6인치 → maxCutting6 (기본 7), 12인치 → maxCutting12 (기본 4)
       //   그 외(시트 등) → maxCutting (기본 7)
-      function getMaxSets(coreInch) {
+      function getMaxSets(coreInch, bw) {
         if (!mObj) return 7
-        if (coreInch === 3)  return (mObj.maxCutting3  > 0 ? mObj.maxCutting3  : 7)
-        if (coreInch === 6)  return (mObj.maxCutting6  > 0 ? mObj.maxCutting6  : 7)
-        if (coreInch === 12) return (mObj.maxCutting12 > 0 ? mObj.maxCutting12 : 4)
+        // 평량별 커팅 예외 우선 조회
+        var exc = null
+        if (bw && Array.isArray(mObj.cuttingExceptions)) {
+          for (var _ei = 0; _ei < mObj.cuttingExceptions.length; _ei++) {
+            if (mObj.cuttingExceptions[_ei].bw === bw) { exc = mObj.cuttingExceptions[_ei]; break }
+          }
+        }
+        if (coreInch === 3)  return exc != null ? (exc.cutting3  > 0 ? exc.cutting3  : (mObj.maxCutting3  || 7)) : (mObj.maxCutting3  > 0 ? mObj.maxCutting3  : 7)
+        if (coreInch === 6)  return exc != null ? (exc.cutting6  > 0 ? exc.cutting6  : (mObj.maxCutting6  || 7)) : (mObj.maxCutting6  > 0 ? mObj.maxCutting6  : 7)
+        if (coreInch === 12) return exc != null ? (exc.cutting12 > 0 ? exc.cutting12 : (mObj.maxCutting12 || 4)) : (mObj.maxCutting12 > 0 ? mObj.maxCutting12 : 4)
         return (mObj.maxCutting > 0 ? mObj.maxCutting : 7)
       }
       var MAX_SETS = (mObj && mObj.maxCutting > 0) ? mObj.maxCutting : 7  // fallback (시트용)
@@ -10213,7 +10324,7 @@ function runCombinationAlgorithm(orders) {
         for (var _ci = 0; _ci < ordSlice.length; _ci++) {
           if (ordSlice[_ci].coreInch) { _coreInch = ordSlice[_ci].coreInch; break }
         }
-        var _maxSets = getMaxSets(_coreInch)
+        var _maxSets = getMaxSets(_coreInch, bw)
 
         var prodLen = calcProdLen(nWidth)
         if (!prodLen) return 1
@@ -10617,12 +10728,20 @@ function runCombinationAlgorithm(orders) {
         if (_machinesCache[miBFD].machineNo === machineNo) { mObjBFD = _machinesCache[miBFD]; break }
       }
       var MAX_BFD_SETS = (mObjBFD && mObjBFD.maxCutting > 0) ? mObjBFD.maxCutting : 7  // fallback
-      // coreInch별 maxCutting 헬퍼 (BFD용)
-      function getMaxBFDSets(coreInch) {
+      // coreInch + 평량별 maxCutting 헬퍼 (BFD용)
+      // 평량 예외(cuttingExceptions)가 있으면 우선 적용, 없으면 기계 기본값
+      function getMaxBFDSets(coreInch, bw) {
         if (!mObjBFD) return 7
-        if (coreInch === 3)  return (mObjBFD.maxCutting3  > 0 ? mObjBFD.maxCutting3  : 7)
-        if (coreInch === 6)  return (mObjBFD.maxCutting6  > 0 ? mObjBFD.maxCutting6  : 7)
-        if (coreInch === 12) return (mObjBFD.maxCutting12 > 0 ? mObjBFD.maxCutting12 : 4)
+        // 평량별 커팅 예외 우선 조회
+        var excBFD = null
+        if (bw && Array.isArray(mObjBFD.cuttingExceptions)) {
+          for (var _eBFD = 0; _eBFD < mObjBFD.cuttingExceptions.length; _eBFD++) {
+            if (mObjBFD.cuttingExceptions[_eBFD].bw === bw) { excBFD = mObjBFD.cuttingExceptions[_eBFD]; break }
+          }
+        }
+        if (coreInch === 3)  return excBFD != null ? (excBFD.cutting3  > 0 ? excBFD.cutting3  : (mObjBFD.maxCutting3  || 7)) : (mObjBFD.maxCutting3  > 0 ? mObjBFD.maxCutting3  : 7)
+        if (coreInch === 6)  return excBFD != null ? (excBFD.cutting6  > 0 ? excBFD.cutting6  : (mObjBFD.maxCutting6  || 7)) : (mObjBFD.maxCutting6  > 0 ? mObjBFD.maxCutting6  : 7)
+        if (coreInch === 12) return excBFD != null ? (excBFD.cutting12 > 0 ? excBFD.cutting12 : (mObjBFD.maxCutting12 || 4)) : (mObjBFD.maxCutting12 > 0 ? mObjBFD.maxCutting12 : 4)
         return (mObjBFD.maxCutting > 0 ? mObjBFD.maxCutting : 7)
       }
 
@@ -10672,8 +10791,8 @@ function runCombinationAlgorithm(orders) {
         for (var ki = 0; ki < ords.length; ki++) {
           if (ords[ki].coreInch) { sampleCoreInch = ords[ki].coreInch; break }
         }
-        // coreInch별 maxCutting 적용
-        var _bfdMaxSets = getMaxBFDSets(sampleCoreInch)
+        // coreInch + 평량별 maxCutting 적용
+        var _bfdMaxSets = getMaxBFDSets(sampleCoreInch, bw)
 
         var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObjBFD)
         if (!rl || !rl.maxLen) return 1
@@ -10730,7 +10849,7 @@ function runCombinationAlgorithm(orders) {
         for (var _rci = 0; _rci < _repBkt0.orders.length; _rci++) {
           if (_repBkt0.orders[_rci].coreInch) { _repCoreInch = _repBkt0.orders[_rci].coreInch; break }
         }
-        var _chunkSize = getMaxBFDSets(_repCoreInch)
+        var _chunkSize = getMaxBFDSets(_repCoreInch, bw)
         var chunks = []
         for (var ci = 0; ci < idxList.length; ci += _chunkSize) {
           chunks.push(idxList.slice(ci, ci + _chunkSize))
