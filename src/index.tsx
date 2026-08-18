@@ -33,6 +33,7 @@ const machines: any[] = [
   {
     machineId: 1, machineNo: '2', machineName: '2호기',
     maxWidth: 2520, minWidth: 2400, maxPok: 4, maxCutting: 7,
+    maxCutting3: 7, maxCutting6: 7, maxCutting12: 4,
     fourPokMinWidth: 630, mimi: 30, noProdLimit: 625,
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
@@ -86,6 +87,7 @@ const machines: any[] = [
   {
     machineId: 2, machineNo: '3', machineName: '3호기',
     maxWidth: 3420, minWidth: 3300, maxPok: 4, maxCutting: 7,
+    maxCutting3: 6, maxCutting6: 6, maxCutting12: 4,
     fourPokMinWidth: null, mimi: 30, noProdLimit: 625,
     bwExceptionList: '300,500,550', bwExceptionMaxWidth: 3410,
     description: '크라프트 / 중량지 / 특수지',
@@ -2439,6 +2441,9 @@ app.post('/klean-aps-api/machines', async (c) => {
     minWidth: Number(body.minWidth) || 0,
     maxPok: Number(body.maxPok) || 4,
     maxCutting: Number(body.maxCutting) || 7,
+    maxCutting3:  body.maxCutting3  != null ? Number(body.maxCutting3)  : 7,
+    maxCutting6:  body.maxCutting6  != null ? Number(body.maxCutting6)  : 7,
+    maxCutting12: body.maxCutting12 != null ? Number(body.maxCutting12) : 4,
     fourPokMinWidth: body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null,
     mimi: Number(body.mimi) || 30,
     noProdLimit: Number(body.noProdLimit) || 625,
@@ -2473,6 +2478,9 @@ app.put('/klean-aps-api/machines/:id', async (c) => {
     minWidth:           body.minWidth           !== undefined ? Number(body.minWidth)              : machines[idx].minWidth,
     maxPok:             body.maxPok             !== undefined ? Number(body.maxPok)                : machines[idx].maxPok,
     maxCutting:         body.maxCutting         !== undefined ? Number(body.maxCutting)            : (machines[idx].maxCutting || 7),
+    maxCutting3:        body.maxCutting3        !== undefined ? Number(body.maxCutting3)           : (machines[idx].maxCutting3  ?? 7),
+    maxCutting6:        body.maxCutting6        !== undefined ? Number(body.maxCutting6)           : (machines[idx].maxCutting6  ?? 7),
+    maxCutting12:       body.maxCutting12       !== undefined ? Number(body.maxCutting12)          : (machines[idx].maxCutting12 ?? 4),
     fourPokMinWidth:    body.fourPokMinWidth     !== undefined ? (body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null) : machines[idx].fourPokMinWidth,
     mimi:               body.mimi               !== undefined ? Number(body.mimi)                  : machines[idx].mimi,
     noProdLimit:        body.noProdLimit        !== undefined ? Number(body.noProdLimit)            : machines[idx].noProdLimit,
@@ -5435,9 +5443,19 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
           <span class="form-hint">점보롤→리와인드 동시 슬롯 수</span>
         </div>
         <div>
-          <label class="form-label">최대 컷팅 (회)</label>
-          <input id="mf-maxCutting" class="form-input" type="number" placeholder="예: 7" min="1" max="20">
-          <span class="form-hint">지장(길이) 방향 최대 커팅 수 — 최대 생산 밀롤 = 폭수 × 컷팅</span>
+          <label class="form-label">최대 컷팅 — 3인치 (회)</label>
+          <input id="mf-maxCutting3" class="form-input" type="number" placeholder="예: 7" min="1" max="20">
+          <span class="form-hint">3인치 코어 롤 — 지장 방향 최대 커팅 횟수</span>
+        </div>
+        <div>
+          <label class="form-label">최대 컷팅 — 6인치 (회)</label>
+          <input id="mf-maxCutting6" class="form-input" type="number" placeholder="예: 7" min="1" max="20">
+          <span class="form-hint">6인치 코어 롤 — 지장 방향 최대 커팅 횟수</span>
+        </div>
+        <div>
+          <label class="form-label">최대 컷팅 — 12인치 (회)</label>
+          <input id="mf-maxCutting12" class="form-input" type="number" placeholder="예: 4" min="1" max="20">
+          <span class="form-hint">12인치 코어 롤 — 지장 방향 최대 커팅 횟수</span>
         </div>
         <div>
           <label class="form-label">4폭 최소조건 (mm)</label>
@@ -8487,13 +8505,19 @@ function renderMachineTable(data) {
           '<div style="font-size:14px;font-weight:700;color:var(--text-main);">'+m.maxPok+'<span style="font-size:11px;font-weight:500;margin-left:2px;">폭</span></div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:10px 12px;">' +
-          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">최대 컷팅</div>' +
-          '<div style="font-size:14px;font-weight:700;color:#60a5fa;">'+(m.maxCutting||7)+'<span style="font-size:11px;font-weight:500;margin-left:2px;">회</span></div>' +
+          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">커팅 (3"/6"/12")</div>' +
+          '<div style="font-size:13px;font-weight:700;color:#60a5fa;line-height:1.6;">' +
+            '<span style="color:#fbbf24;">3"</span> '+(m.maxCutting3||7)+'회 &nbsp;' +
+            '<span style="color:#fb923c;">6"</span> '+(m.maxCutting6||7)+'회 &nbsp;' +
+            '<span style="color:#f472b6;">12"</span> '+(m.maxCutting12||4)+'회' +
+          '</div>' +
         '</div>' +
         '<div style="background:rgba(96,165,250,.08);border-radius:8px;border:1px solid rgba(96,165,250,.25);padding:10px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:#60a5fa;margin-bottom:4px;"><i class="fas fa-calculator" style="margin-right:3px;"></i>최대 밀롤</div>' +
-          '<div style="font-size:14px;font-weight:800;color:#38bdf8;">'+(m.maxPok * (m.maxCutting||7))+'<span style="font-size:11px;font-weight:500;margin-left:2px;">개</span>' +
-          '<span style="font-size:10px;color:var(--text-faint);margin-left:6px;">'+m.maxPok+'×'+(m.maxCutting||7)+'</span>' +
+          '<div style="font-size:13px;font-weight:800;color:#38bdf8;line-height:1.6;">' +
+            '<span style="color:#fbbf24;">3"</span> '+(m.maxPok*(m.maxCutting3||7))+'개 &nbsp;' +
+            '<span style="color:#fb923c;">6"</span> '+(m.maxPok*(m.maxCutting6||7))+'개 &nbsp;' +
+            '<span style="color:#f472b6;">12"</span> '+(m.maxPok*(m.maxCutting12||4))+'개' +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -8754,7 +8778,7 @@ async function openMachineModal(id) {
   const modal  = document.getElementById('modal-machine')
 
   const fields = ['id','machineNo','machineName','description','maxWidth','minWidth',
-                  'maxPok','maxCutting','fourPokMinWidth','mimi','noProdLimit','bwExceptionList','bwExceptionMaxWidth','note']
+                  'maxPok','maxCutting3','maxCutting6','maxCutting12','fourPokMinWidth','mimi','noProdLimit','bwExceptionList','bwExceptionMaxWidth','note']
   const clear = () => fields.forEach(f => {
     const el = document.getElementById('mf-' + f)
     if (el) el.value = ''
@@ -8789,7 +8813,9 @@ async function openMachineModal(id) {
       document.getElementById('mf-maxWidth').value          = m.maxWidth != null   ? String(m.maxWidth) : ''
       document.getElementById('mf-minWidth').value          = m.minWidth != null   ? String(m.minWidth) : ''
       document.getElementById('mf-maxPok').value            = m.maxPok      != null ? String(m.maxPok) : ''
-      document.getElementById('mf-maxCutting').value        = m.maxCutting  != null ? String(m.maxCutting) : ''
+      document.getElementById('mf-maxCutting3').value       = m.maxCutting3  != null ? String(m.maxCutting3)  : ''
+      document.getElementById('mf-maxCutting6').value       = m.maxCutting6  != null ? String(m.maxCutting6)  : ''
+      document.getElementById('mf-maxCutting12').value      = m.maxCutting12 != null ? String(m.maxCutting12) : ''
       document.getElementById('mf-fourPokMinWidth').value   = m.fourPokMinWidth != null ? String(m.fourPokMinWidth) : ''
       document.getElementById('mf-mimi').value              = m.mimi      != null   ? String(m.mimi) : ''
       document.getElementById('mf-noProdLimit').value       = m.noProdLimit != null ? String(m.noProdLimit) : ''
@@ -8830,7 +8856,10 @@ async function saveMachine() {
     maxWidth:            g('maxWidth')            ? Number(g('maxWidth'))            : 0,
     minWidth:            g('minWidth')            ? Number(g('minWidth'))            : 0,
     maxPok:              g('maxPok')              ? Number(g('maxPok'))              : 4,
-    maxCutting:          g('maxCutting')          ? Number(g('maxCutting'))          : 7,
+    maxCutting:          7,  // 하위 호환 fallback
+    maxCutting3:         g('maxCutting3')         ? Number(g('maxCutting3'))         : 7,
+    maxCutting6:         g('maxCutting6')         ? Number(g('maxCutting6'))         : 7,
+    maxCutting12:        g('maxCutting12')        ? Number(g('maxCutting12'))        : 4,
     fourPokMinWidth:     g('fourPokMinWidth')     ? Number(g('fourPokMinWidth'))     : null,
     mimi:                g('mimi')                ? Number(g('mimi'))                : 30,
     noProdLimit:         g('noProdLimit')         ? Number(g('noProdLimit'))         : 625,
@@ -10096,7 +10125,17 @@ function runCombinationAlgorithm(orders) {
         if (_machinesCache[mi2].machineNo === machineNo) { mObj = _machinesCache[mi2]; break }
       }
       // maxCutting: 기계 마스터 설정값, 미설정 시 기본값 7
-      var MAX_SETS = (mObj && mObj.maxCutting > 0) ? mObj.maxCutting : 7
+      // getMaxSets(coreInch): 코어인치별 maxCutting 반환 헬퍼
+      //   3인치 → maxCutting3 (기본 7), 6인치 → maxCutting6 (기본 7), 12인치 → maxCutting12 (기본 4)
+      //   그 외(시트 등) → maxCutting (기본 7)
+      function getMaxSets(coreInch) {
+        if (!mObj) return 7
+        if (coreInch === 3)  return (mObj.maxCutting3  > 0 ? mObj.maxCutting3  : 7)
+        if (coreInch === 6)  return (mObj.maxCutting6  > 0 ? mObj.maxCutting6  : 7)
+        if (coreInch === 12) return (mObj.maxCutting12 > 0 ? mObj.maxCutting12 : 4)
+        return (mObj.maxCutting > 0 ? mObj.maxCutting : 7)
+      }
+      var MAX_SETS = (mObj && mObj.maxCutting > 0) ? mObj.maxCutting : 7  // fallback (시트용)
 
       // ─────────────────────────────────────────────────────────
       // 배폭 생산 길이 계산 (신규 로직)
@@ -10169,11 +10208,17 @@ function runCombinationAlgorithm(orders) {
           // 시트 오더: 수량(장) 기반 커팅은 하지 않음 — 오더 수 == 1이므로 1커팅
           return 1
         }
+        // coreInch 추출 → 코어인치별 maxCutting 적용
+        var _coreInch = null
+        for (var _ci = 0; _ci < ordSlice.length; _ci++) {
+          if (ordSlice[_ci].coreInch) { _coreInch = ordSlice[_ci].coreInch; break }
+        }
+        var _maxSets = getMaxSets(_coreInch)
 
         var prodLen = calcProdLen(nWidth)
         if (!prodLen) return 1
 
-        var minNeeded = MAX_SETS  // 초기값: maxCutting
+        var minNeeded = _maxSets  // 초기값: coreInch별 maxCutting
         for (var oi = 0; oi < ordSlice.length; oi++) {
           var o = ordSlice[oi]
           var ton = o.orderQtyTon || 0
@@ -10187,7 +10232,7 @@ function runCombinationAlgorithm(orders) {
           if (needed < minNeeded) minNeeded = needed
         }
 
-        return Math.min(MAX_SETS, Math.max(1, minNeeded))
+        return Math.min(_maxSets, Math.max(1, minNeeded))
       }
 
       // 동일 지폭 서브그룹 구성
@@ -10571,7 +10616,15 @@ function runCombinationAlgorithm(orders) {
       for (var miBFD = 0; miBFD < (_machinesCache||[]).length; miBFD++) {
         if (_machinesCache[miBFD].machineNo === machineNo) { mObjBFD = _machinesCache[miBFD]; break }
       }
-      var MAX_BFD_SETS = (mObjBFD && mObjBFD.maxCutting > 0) ? mObjBFD.maxCutting : 7
+      var MAX_BFD_SETS = (mObjBFD && mObjBFD.maxCutting > 0) ? mObjBFD.maxCutting : 7  // fallback
+      // coreInch별 maxCutting 헬퍼 (BFD용)
+      function getMaxBFDSets(coreInch) {
+        if (!mObjBFD) return 7
+        if (coreInch === 3)  return (mObjBFD.maxCutting3  > 0 ? mObjBFD.maxCutting3  : 7)
+        if (coreInch === 6)  return (mObjBFD.maxCutting6  > 0 ? mObjBFD.maxCutting6  : 7)
+        if (coreInch === 12) return (mObjBFD.maxCutting12 > 0 ? mObjBFD.maxCutting12 : 4)
+        return (mObjBFD.maxCutting > 0 ? mObjBFD.maxCutting : 7)
+      }
 
       // widthSignature: 버킷 내 오더의 pw를 내림차순 정렬 후 '-' 연결
       function widthSig(bkt) {
@@ -10619,6 +10672,9 @@ function runCombinationAlgorithm(orders) {
         for (var ki = 0; ki < ords.length; ki++) {
           if (ords[ki].coreInch) { sampleCoreInch = ords[ki].coreInch; break }
         }
+        // coreInch별 maxCutting 적용
+        var _bfdMaxSets = getMaxBFDSets(sampleCoreInch)
+
         var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObjBFD)
         if (!rl || !rl.maxLen) return 1
 
@@ -10648,7 +10704,7 @@ function runCombinationAlgorithm(orders) {
           if (needed > maxNeeded) maxNeeded = needed
         }
 
-        return Math.min(MAX_BFD_SETS, Math.max(1, maxNeeded))
+        return Math.min(_bfdMaxSets, Math.max(1, maxNeeded))
       }
 
       // 각 signature 그룹 처리
@@ -10667,11 +10723,17 @@ function runCombinationAlgorithm(orders) {
           return
         }
 
-        // ── 버킷이 2개 이상: MAX_BFD_SETS 단위로 청크 분리 ──
-        // 예) 같은 sig 버킷 10개 → [7개 커팅1콤보] + [3개 커팅2콤보]
+        // ── 버킷이 2개 이상: coreInch별 maxCutting 단위로 청크 분리 ──
+        // 예) 3인치 롤, sig 같은 버킷 10개 → maxCutting3=6이면 [6개] + [4개]
+        var _repBkt0 = buckets[idxList[0]]
+        var _repCoreInch = null
+        for (var _rci = 0; _rci < _repBkt0.orders.length; _rci++) {
+          if (_repBkt0.orders[_rci].coreInch) { _repCoreInch = _repBkt0.orders[_rci].coreInch; break }
+        }
+        var _chunkSize = getMaxBFDSets(_repCoreInch)
         var chunks = []
-        for (var ci = 0; ci < idxList.length; ci += MAX_BFD_SETS) {
-          chunks.push(idxList.slice(ci, ci + MAX_BFD_SETS))
+        for (var ci = 0; ci < idxList.length; ci += _chunkSize) {
+          chunks.push(idxList.slice(ci, ci + _chunkSize))
         }
 
         chunks.forEach(function(chunk) {
