@@ -10380,14 +10380,11 @@ function runCombinationAlgorithm(orders) {
           if (newTotal < minW) return false
         } else {
           // 중간 슬롯: 남은 슬롯을 최대로 채워도 minW에 못 미치면 거부
-          // 남은 슬롯 * (슬롯당 최대 기여 = (maxW - newTotal) / 남은슬롯) 이 minW-newTotal 보다 작으면 불가
-          // 단순화: 남은 슬롯에 maxW/maxPok 크기 오더가 들어올 수 있다고 가정
+          // 남은 슬롯 * (슬롯당 최대 기여 = maxW/maxPok) 이 minW-newTotal 보다 작으면 불가
+          // BFD 혼폭 조합에서 미미는 없음 — rawWidth 합산만으로 판단
           var slotsLeft = maxPok - newPokCount
-          // 남은 슬롯에 최대로 들어올 수 있는 추가 폭: 각 슬롯마다 (maxW - newTotal - mimi*slotsLeft) 까지
-          // 가장 낙관적으로: 남은 슬롯 * 최대단폭(maxW/maxPok) + 미미
-          // 실용적 근사: 현재 totalW + 남은슬롯 * (maxW/maxPok + mimi) >= minW 이어야 계속 진행 가능
           var maxPerSlot = Math.floor(maxW / maxPok)
-          var bestCaseTotal = newTotal + slotsLeft * (maxPerSlot + mimi)
+          var bestCaseTotal = newTotal + slotsLeft * maxPerSlot
           if (bestCaseTotal < minW) return false
         }
       }
@@ -10441,9 +10438,8 @@ function runCombinationAlgorithm(orders) {
 
         // nPok >= 2: DP subset-sum
         if (!exactSubset && nPok >= 2 && nPok <= candidates.length) {
-          // target = maxW를 nPok 폭 + (nPok-1)개 mimi로 맞춰야 함
-          // rawWidth 합계 target = maxW - mimi*(nPok-1)
-          var rawTarget = maxW - mimi * (nPok - 1)
+          // BFD 혼폭 조합에서 미미는 없음 — rawWidth 합산 = maxW 가 Zero-loss 조건
+          var rawTarget = maxW
           if (rawTarget > 0) {
             // 조합 탐색 (재귀 → 스택 방식으로 구현, 상한 200번)
             var subsetResult = null
@@ -10492,7 +10488,8 @@ function runCombinationAlgorithm(orders) {
 
         if (exactSubset) {
           // Exact Fit 조합 발견 → locked 버킷으로 확정
-          lockedBuckets.push({ orders: exactSubset, rawWidth: maxW - mimi * (exactSubset.length - 1), locked: true })
+          // BFD Loss = maxW - rawWidth (미미 없음)
+          lockedBuckets.push({ orders: exactSubset, rawWidth: maxW, locked: true })
           // remaining에서 사용된 오더 제거
           exactSubset.forEach(function(usedOrd) {
             var ri = remaining.indexOf(usedOrd)
@@ -10886,7 +10883,7 @@ function runCombinationAlgorithm(orders) {
           var _pcIsRoll = pc.orders.some(function(o){ return !!o._isRoll })
           if (c.wjSeparate !== 'no' && _gcIsRoll !== _pcIsRoll) return
           if (gc.pokCount >= maxPok2) return
-          var newTotalW  = gc.widthSum + mimi2 + (order._pw || order.paperWidth)
+          var newTotalW  = gc.widthSum + (order._pw || order.paperWidth)
           var newPokCnt  = gc.pokCount + 1
           if (newTotalW > gc.maxWidth) return
           if (minW2 > 0) {
@@ -10895,7 +10892,7 @@ function runCombinationAlgorithm(orders) {
             } else {
               var slLeft = maxPok2 - newPokCnt
               var mps    = Math.floor(gc.maxWidth / maxPok2)
-              if (newTotalW + slLeft * (mps + mimi2) < minW2) return
+              if (newTotalW + slLeft * mps < minW2) return
             }
           }
           if (fp2 > 0 && newPokCnt === maxPok2) {
@@ -10914,7 +10911,7 @@ function runCombinationAlgorithm(orders) {
         if (bestGi >= 0) {
           var gc2 = combos[bestGi]
           gc2.orders.push(order)
-          gc2.widthSum  += mimi2 + (order._pw || order.paperWidth)
+          gc2.widthSum  += (order._pw || order.paperWidth)
           gc2.pokCount  += 1
           var nl = Math.max(0, gc2.maxWidth - gc2.widthSum)
           gc2.loss          = nl
@@ -10967,7 +10964,7 @@ function runCombinationAlgorithm(orders) {
       function canFit2(bkt, order) {
         if (bkt.orders.length >= maxPok2) return false
         var newPok2  = bkt.orders.length + 1
-        var newTotal = bkt.rawWidth + order._pw + mimi2 * bkt.orders.length
+        var newTotal = bkt.rawWidth + order._pw
         if (newTotal > maxW2) return false
         if (minW2 > 0) {
           if (newPok2 === maxPok2) {
@@ -10975,7 +10972,7 @@ function runCombinationAlgorithm(orders) {
           } else {
             var slotsLeft2 = maxPok2 - newPok2
             var maxPerSlot2 = Math.floor(maxW2 / maxPok2)
-            if (newTotal + slotsLeft2 * (maxPerSlot2 + mimi2) < minW2) return false
+            if (newTotal + slotsLeft2 * maxPerSlot2 < minW2) return false
           }
         }
         if (fp2 > 0 && newPok2 === maxPok2) {
@@ -10990,7 +10987,7 @@ function runCombinationAlgorithm(orders) {
         rBuckets.forEach(function(bkt, bi) {
           if (bkt.locked) return
           if (!canFit2(bkt, order)) return
-          var newTotal = bkt.rawWidth + order._pw + mimi2 * bkt.orders.length
+          var newTotal = bkt.rawWidth + order._pw
           var loss3 = maxW2 - newTotal
           var isExact3 = (loss3 === 0)
           if (isExact3 && !bestIsExact3) {
@@ -11003,7 +11000,7 @@ function runCombinationAlgorithm(orders) {
           rBuckets[bestBi].orders.push(order)
           rBuckets[bestBi].rawWidth += order._pw
           var bkt2 = rBuckets[bestBi]
-          var tot2 = bkt2.rawWidth + mimi2 * (bkt2.orders.length - 1)
+          var tot2 = bkt2.rawWidth
           if (tot2 === maxW2) bkt2.locked = true
         } else {
           rBuckets.push({ orders: [order], rawWidth: order._pw, locked: false })
@@ -11011,7 +11008,7 @@ function runCombinationAlgorithm(orders) {
       })
 
       rBuckets.forEach(function(bkt) {
-        var totalW3  = bkt.rawWidth + mimi2 * (bkt.orders.length - 1)
+        var totalW3  = bkt.rawWidth
 
         // repackPass에서도 minW 미달 버킷은 belowMinWidth 경고 표시 (더 이상 격리 불가 — 최후 보루)
         var below3   = minW2 > 0 && totalW3 < minW2
