@@ -8902,7 +8902,7 @@ function addCuttingExcRow(bw, cutting3, cutting6, cutting12) {
     '<td style="padding:4px 6px;">' + inp(cutting6, '예: 6')   + '</td>' +
     '<td style="padding:4px 6px;">' + inp(cutting12,'예: 4')   + '</td>' +
     '<td style="padding:4px 6px;text-align:center;">' +
-      '<button type="button" onclick="this.closest(\'tr\').remove()" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:4px;color:#f87171;padding:3px 7px;font-size:11px;cursor:pointer;"><i class="fas fa-trash-alt"></i></button>' +
+      '<button type="button" onclick="removeCuttingExcRow(this)" style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:4px;color:#f87171;padding:3px 7px;font-size:11px;cursor:pointer;"><i class="fas fa-trash-alt"></i></button>' +
     '</td>'
   tbody.appendChild(tr)
 }
@@ -8939,6 +8939,13 @@ function renderCuttingExcTable(list) {
   ;(list || []).forEach(function(row) {
     addCuttingExcRow(row.bw, row.cutting3, row.cutting6, row.cutting12)
   })
+}
+
+// ── cuttingExceptions 행 삭제 (onclick 전역 함수) ──
+function removeCuttingExcRow(btn) {
+  var el = btn
+  while (el && el.tagName !== 'TR') el = el.parentElement
+  if (el) el.remove()
 }
 
 async function saveMachine() {
