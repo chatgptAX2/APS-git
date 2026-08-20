@@ -5179,78 +5179,6 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
       </div>
     </div>
 
-    <!-- 원지(Roll) 길이 기준 -->
-    <div class="section-card" style="margin-top:14px;" id="roll-limit-card">
-      <div class="section-title">
-        <i class="fas fa-scroll" style="color:#38bdf8;"></i>
-        <span>원지(Roll) 생산 길이 기준</span>
-        <span style="margin-left:8px;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:700;background:#0c1a2e;color:#38bdf8;border:1px solid #1e3a5f;">관경(인치) × 평량</span>
-        <!-- 보기 모드 버튼 -->
-        <div id="roll-limit-view-btns" style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-          <span style="font-size:10px;color:var(--text-faint);">※ 인치 정보는 SAP 오더 연동 후 자동 매핑 예정</span>
-          <button onclick="rollLimitStartEdit()" style="padding:4px 14px;border-radius:6px;border:1px solid #38bdf8;background:transparent;color:#38bdf8;font-size:12px;font-weight:600;cursor:pointer;">
-            <i class="fas fa-pencil-alt" style="margin-right:4px;font-size:10px;"></i>수정
-          </button>
-        </div>
-        <!-- 편집 모드 버튼 -->
-        <div id="roll-limit-edit-btns" style="margin-left:auto;display:none;gap:8px;align-items:center;">
-          <span style="font-size:11px;color:#f59e0b;font-weight:600;"><i class="fas fa-exclamation-triangle" style="margin-right:4px;"></i>편집 중 — 저장 전 새로고침 시 초기화됩니다</span>
-          <button onclick="rollLimitCancelEdit()" style="padding:4px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:12px;font-weight:600;cursor:pointer;">취소</button>
-          <button onclick="rollLimitSave()" id="roll-limit-save-btn" style="padding:4px 14px;border-radius:6px;border:none;background:#38bdf8;color:#0c1a2e;font-size:12px;font-weight:700;cursor:pointer;">
-            <i class="fas fa-save" style="margin-right:4px;font-size:10px;"></i>저장
-          </button>
-        </div>
-      </div>
-      <div class="section-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-
-          <!-- 3인치 테이블 (동적) -->
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-              <span style="padding:3px 12px;border-radius:6px;font-size:12px;font-weight:700;background:#1c1917;color:#fb923c;border:1px solid #7c2d12;">3인치 (소관)</span>
-              <span style="font-size:10px;color:var(--text-faint);">Roll 오더 최대 권취 길이 기준</span>
-            </div>
-            <table class="data-table" style="font-size:12px;" id="roll-limit-tbl-3">
-              <thead>
-                <tr>
-                  <th style="text-align:center;">평량 (g/m²)</th>
-                  <th style="text-align:right;">최대 길이 (m)</th>
-                </tr>
-              </thead>
-              <tbody id="roll-limit-tbody-3"></tbody>
-            </table>
-          </div>
-
-          <!-- 12인치 테이블 (동적) -->
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-              <span style="padding:3px 12px;border-radius:6px;font-size:12px;font-weight:700;background:#0c1a2e;color:#60a5fa;border:1px solid #1e3a8a;">12인치 (대관)</span>
-              <span style="font-size:10px;color:var(--text-faint);">Roll 오더 최대 권취 길이 기준</span>
-            </div>
-            <table class="data-table" style="font-size:12px;" id="roll-limit-tbl-12">
-              <thead>
-                <tr>
-                  <th style="text-align:center;">평량 (g/m²)</th>
-                  <th style="text-align:right;">최대 길이 (m)</th>
-                </tr>
-              </thead>
-              <tbody id="roll-limit-tbody-12"></tbody>
-            </table>
-          </div>
-
-        </div>
-        <div style="margin-top:12px;padding:10px 14px;background:var(--bg-base);border-radius:8px;border:1px solid var(--border);font-size:11px;color:var(--text-faint);display:flex;align-items:flex-start;gap:8px;">
-          <i class="fas fa-info-circle" style="color:#38bdf8;margin-top:1px;flex-shrink:0;"></i>
-          <span>
-            3인치(소관)와 12인치(대관)는 <b style="color:var(--text-muted);">관경(코어 직경)</b> 기준입니다.
-            같은 평량이라도 관경이 클수록 더 긴 원지를 권취할 수 있습니다.
-            오더별 인치 정보는 추후 <b style="color:#38bdf8;">SAP API 오더 연동</b> 시 자동으로 매핑되어 시뮬레이션에 반영됩니다.
-            <span style="color:#f59e0b;"> 수정 내용은 서버 메모리에만 저장되며 서버 재시작 시 기본값으로 초기화됩니다.</span>
-          </span>
-        </div>
-      </div>
-    </div>
-
     <!-- 공통 규정 + 자재코드 2열 (고정) -->
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;">
 
@@ -8265,112 +8193,8 @@ async function loadMachine() {
   } catch(e) {
     toast('기계 데이터 로드 실패: ' + e.message, 'err')
   }
-  // 원지 길이 기준 + 공통규정 함께 초기화
-  await loadRollLimits()
+  // 공통규정 초기화
   loadCommonRuleDisplay()
-}
-
-/* ══════════════════════════════════════
-   원지(Roll) 생산 길이 기준 — 편집
-══════════════════════════════════════ */
-var _rollLimitSnapshot = null  // 편집 전 스냅샷 (취소 복원용)
-var _rollLimitEditing  = false // 편집 모드 상태
-
-async function loadRollLimits() {
-  try {
-    var res  = await fetch('/klean-aps-api/roll-length-limits')
-    var json = await res.json()
-    if (json.success) {
-      _rollLengthCache = json.data || []
-      renderRollLimitTables(_rollLengthCache, false)
-    }
-  } catch(e) { /* 무시 */ }
-}
-
-function renderRollLimitTables(data, editMode) {
-  var tbody3  = document.getElementById('roll-limit-tbody-3')
-  var tbody12 = document.getElementById('roll-limit-tbody-12')
-  if (!tbody3 || !tbody12) return
-
-  function makeRow(item, em) {
-    var maxVal = item.maxLen
-    var tdVal = em
-      ? '<input type="number" step="50" min="100" max="20000"' +
-        ' id="rl-input-' + item.coreInch + '-' + item.basisWeight + '"' +
-        ' value="' + maxVal + '"' +
-        ' style="width:80px;font-size:12px;font-weight:700;color:#34d399;background:var(--bg-base);border:1px solid #34d399;border-radius:5px;padding:2px 6px;text-align:right;" />'
-      : '<span style="color:#34d399;font-weight:700;">' + maxVal.toLocaleString() + '</span>'
-    return '<tr>' +
-      '<td style="text-align:center;font-weight:700;">' + item.basisWeight + '</td>' +
-      '<td style="text-align:right;">' + tdVal + '</td>' +
-      '</tr>'
-  }
-
-  var rows3  = data.filter(function(r){ return r.coreInch === 3  }).map(function(r){ return makeRow(r, editMode) }).join('')
-  var rows12 = data.filter(function(r){ return r.coreInch === 12 }).map(function(r){ return makeRow(r, editMode) }).join('')
-  tbody3.innerHTML  = rows3  || '<tr><td colspan="2" style="color:var(--text-faint);text-align:center;">데이터 없음</td></tr>'
-  tbody12.innerHTML = rows12 || '<tr><td colspan="2" style="color:var(--text-faint);text-align:center;">데이터 없음</td></tr>'
-}
-
-function rollLimitStartEdit() {
-  _rollLimitEditing  = true
-  _rollLimitSnapshot = JSON.parse(JSON.stringify(_rollLengthCache))
-  renderRollLimitTables(_rollLengthCache, true)
-  var viewBtns = document.getElementById('roll-limit-view-btns')
-  var editBtns = document.getElementById('roll-limit-edit-btns')
-  if (viewBtns) viewBtns.style.display = 'none'
-  if (editBtns) editBtns.style.display = 'flex'
-  toast('원지 길이 기준 수정 모드 — 값 변경 후 저장 버튼을 누르세요.', 'info')
-}
-
-function rollLimitCancelEdit() {
-  _rollLimitEditing = false
-  if (_rollLimitSnapshot) {
-    _rollLengthCache    = _rollLimitSnapshot
-    _rollLimitSnapshot  = null
-  }
-  renderRollLimitTables(_rollLengthCache, false)
-  var viewBtns = document.getElementById('roll-limit-view-btns')
-  var editBtns = document.getElementById('roll-limit-edit-btns')
-  if (viewBtns) viewBtns.style.display = 'flex'
-  if (editBtns) editBtns.style.display = 'none'
-  toast('변경이 취소되었습니다.', 'warn')
-}
-
-async function rollLimitSave() {
-  // 입력값 수집
-  var updated = _rollLengthCache.map(function(item) {
-    var inputEl = document.getElementById('rl-input-' + item.coreInch + '-' + item.basisWeight)
-    var newMax  = inputEl ? Number(inputEl.value) : item.maxLen
-    if (isNaN(newMax) || newMax < 100) newMax = item.maxLen  // 유효하지 않으면 원래값 유지
-    return { coreInch: item.coreInch, basisWeight: item.basisWeight, maxLen: newMax }
-  })
-
-  var saveBtn = document.getElementById('roll-limit-save-btn')
-  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '저장 중…' }
-
-  try {
-    var res  = await fetch('/klean-aps-api/roll-length-limits', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: updated })
-    })
-    var json = await res.json()
-    if (!json.success) throw new Error(json.message || 'API 오류')
-    _rollLengthCache   = json.data || updated
-    _rollLimitSnapshot = null
-    _rollLimitEditing  = false
-    renderRollLimitTables(_rollLengthCache, false)
-    var viewBtns = document.getElementById('roll-limit-view-btns')
-    var editBtns = document.getElementById('roll-limit-edit-btns')
-    if (viewBtns) viewBtns.style.display = 'flex'
-    if (editBtns) editBtns.style.display = 'none'
-    toast('원지 길이 기준이 저장되었습니다. (서버 메모리 갱신)', 'ok')
-  } catch(e) {
-    toast('저장 실패: ' + e.message, 'err')
-  } finally {
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '<i class="fas fa-save" style="margin-right:4px;font-size:10px;"></i>저장' }
-  }
 }
 
 function renderMachineTable(data) {
@@ -9891,11 +9715,6 @@ async function loadSimulation() {
     const mr = await fetch('/klean-aps-api/machines')
     const mj = await mr.json()
     if (mj.success) _machinesCache = mj.data || []
-  } catch(e) { /* 무시 */ }
-  try {
-    const rr = await fetch('/klean-aps-api/roll-length-limits')
-    const rj = await rr.json()
-    if (rj.success) _rollLengthCache = rj.data || []
   } catch(e) { /* 무시 */ }
 
   // DB 저장 상태 확인 + allOrders 갱신
