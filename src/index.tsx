@@ -10177,14 +10177,24 @@ function runCombinationAlgorithm(orders) {
         var maxNeeded = 1  // 초기값: 최소 1커팅
         for (var oi = 0; oi < ordSlice.length; oi++) {
           var o = ordSlice[oi]
-          var ton = o.orderQtyTon || 0
-          if (ton <= 0) continue  // 수량 없으면 건너뜀
+          var needed = 1
 
-          // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
-          var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
-          if (tonPerRoll <= 0) continue
+          // ① R 단위 오더: 1커팅 = 1R이므로 orderQtyR 이 곧 필요 커팅 수
+          var qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
+          if (qR > 0) {
+            needed = Math.ceil(qR)  // 판매오더 전량 생산 보장
+          } else {
+            // ② TON 단위 오더: 밀롤 1개 무게로 나눠 필요 커팅 수 산출
+            var ton = o.orderQtyTon || 0
+            if (ton <= 0) continue
 
-          var needed = Math.ceil(ton / tonPerRoll)
+            // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
+            var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
+            if (tonPerRoll <= 0) continue
+
+            needed = Math.ceil(ton / tonPerRoll)
+          }
+
           if (needed > maxNeeded) maxNeeded = needed  // MAX 방식: 가장 많이 필요한 오더 기준
         }
 
@@ -10666,15 +10676,24 @@ function runCombinationAlgorithm(orders) {
           var o = ords[oi]
           var pw = o._pw || o.paperWidth || 0
           if (!pw) continue
-          var ton = o.orderQtyTon || 0
-          if (ton <= 0) continue  // 수량 없으면 건너뜀
+          var needed = 1
 
-          // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
-          var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
-          if (tonPerRoll <= 0) continue
+          // ① R 단위 오더: 1커팅 = 1R이므로 orderQtyR 이 곧 필요 커팅 수
+          var qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
+          if (qR > 0) {
+            needed = Math.ceil(qR)  // 판매오더 전량 생산 보장
+          } else {
+            // ② TON 단위 오더: 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
+            var ton = o.orderQtyTon || 0
+            if (ton <= 0) continue
 
-          // 이 오더에 필요한 밀롤 수
-          var needed = Math.ceil(ton / tonPerRoll)
+            var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
+            if (tonPerRoll <= 0) continue
+
+            // 이 오더에 필요한 밀롤 수
+            needed = Math.ceil(ton / tonPerRoll)
+          }
+
           if (needed > maxNeeded) maxNeeded = needed
         }
 
