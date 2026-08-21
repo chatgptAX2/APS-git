@@ -9638,7 +9638,7 @@ async function applyAiRecombine() {
 
   await new Promise(function(r) { setTimeout(r, 50) })
 
-  var newResult = runCombinationAlgorithm(filtered2)
+  var newResult = runCombinationAlgorithm(filtered2, _simCurrentTab || 'loss')
 
   // ── 5. 제약 원복 ─────────────────────────────────────────────
   if (prevOverride !== null) {
@@ -9920,8 +9920,10 @@ function applyMoqFilter(orders) {
 //  [제약 조건]
 //  • maxWidth / mimi / maxPok / minWidth / fourPokMin / noProdLimit
 // ═══════════════════════════════════════════════════════════════
-function runCombinationAlgorithm(orders) {
+function runCombinationAlgorithm(orders, mode) {
   var c   = getConstraints()
+  // mode: 'loss'(로스율 우선) | 'productivity'(생산성 우선, 기본값)
+  var _mode = mode || 'loss'
 
   // ── 지폭 파싱 보완: paperWidth 없으면 matCode에서 추출 ───────
   function getEffectivePaperWidth(o) {
@@ -10526,8 +10528,8 @@ function runCombinationAlgorithm(orders) {
     lockedBuckets.forEach(function(lb) { buckets.push(lb) })
 
     // 남은 오더 BFD 배치
-    // 우선순위: ① Exact Fit(loss=0) ② 폭수 많은 버킷 우선(생산성) ③ loss 최소
-    // 폭수가 많을수록(maxPok에 가까울수록) 생산성이 높으므로 꽉 찬 버킷을 먼저 채움
+    // [로스율 우선] ① Exact Fit → ② Loss 최소 (폭수는 부차)
+    // [생산성 우선] ① Exact Fit → ② 폭수 많은 버킷 → ③ Loss 최소
     remaining.forEach(function(order) {
       var bestIdx     = -1
       var bestLoss    = Infinity
@@ -10542,18 +10544,27 @@ function runCombinationAlgorithm(orders) {
         var loss      = maxW - newTotal
         var isExact   = (loss === 0)
         var curPokCnt = bkt.orders.length  // 추가 전 폭수
-        // ① Exact Fit 최우선
+        // ① Exact Fit 최우선 (모든 모드 공통)
         if (isExact && !bestIsExact) {
           bestIsExact = true; bestLoss = 0; bestPokCnt = curPokCnt; bestIdx = idx
         } else if (isExact && bestIsExact) {
           // 둘 다 exact: 폭수 많은 쪽 우선 (생산성)
           if (curPokCnt > bestPokCnt) { bestPokCnt = curPokCnt; bestIdx = idx }
         } else if (!isExact && !bestIsExact) {
-          // ② 폭수 많은 버킷 우선 (같은 폭수면 loss 최소)
-          if (curPokCnt > bestPokCnt) {
-            bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
-          } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
-            bestLoss = loss; bestIdx = idx
+          if (_mode === 'loss') {
+            // ② [로스율 우선] Loss 최소 우선 (같은 loss면 폭수 많은 쪽)
+            if (loss < bestLoss) {
+              bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
+            } else if (loss === bestLoss && curPokCnt > bestPokCnt) {
+              bestPokCnt = curPokCnt; bestIdx = idx
+            }
+          } else {
+            // ② [생산성 우선] 폭수 많은 버킷 우선 (같은 폭수면 loss 최소)
+            if (curPokCnt > bestPokCnt) {
+              bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
+            } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
+              bestLoss = loss; bestIdx = idx
+            }
           }
         }
       })
@@ -10568,6 +10579,20 @@ function runCombinationAlgorithm(orders) {
       } else {
         buckets.push({ orders: [order], rawWidth: order._pw, locked: false })
       }
+    })
+    // 로스율 우선 모드: BFD 후 버킷을 Loss 오름차순으로 재정렬
+    // → 이후 repackPass가 Loss 낮은 버킷을 우선 처리하도록 유도
+    if (_mode === 'loss') {
+      var nonLocked = buckets.filter(function(b) { return !b.locked })
+      nonLocked.sort(function(a, b) {
+        var aLoss = maxW - calcTotalW(a.rawWidth, a.orders.length)
+        var bLoss = maxW - calcTotalW(b.rawWidth, b.orders.length)
+        return aLoss - bLoss
+      })
+      var lockedB = buckets.filter(function(b) { return b.locked })
+      buckets.length = 0
+      lockedB.forEach(function(b) { buckets.push(b) })
+      nonLocked.forEach(function(b) { buckets.push(b) })
     })
 
     // ════════════════════════════════════════════════════════════
@@ -11364,7 +11389,7 @@ async function simGenerate() {
 
   var algoResult
   try {
-    algoResult = runCombinationAlgorithm(simOrders)
+    algoResult = runCombinationAlgorithm(simOrders, _simCurrentTab || 'loss')
   } catch(algoErr) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
@@ -11969,8 +11994,62 @@ function switchSimTab(mode) {
   })
   // 통계 카드 강조 스타일 탭별 갱신
   _applySimTabStatHighlight(mode)
+  // 탭별 재실행 안내 배너 표시
+  _updateSimTabRerunBanner(mode)
   // 콤보 리스트만 재렌더 (통계 패널은 그대로)
   renderSimComboList(simCombos)
+}
+
+// ── _updateSimTabRerunBanner: 탭 전환 시 재실행 안내 배너 ──────────────────
+function _updateSimTabRerunBanner(mode) {
+  var bannerId = 'sim-tab-rerun-banner'
+  var existing = document.getElementById(bannerId)
+  // 배너 삽입 위치: sim-sort-tabs 바로 아래
+  var tabsEl = document.getElementById('sim-sort-tabs')
+  if (!tabsEl) return
+
+  var msgMap = {
+    loss: {
+      icon: 'fa-bullseye',
+      color: '#f87171',
+      bg: 'rgba(248,113,113,0.07)',
+      border: 'rgba(248,113,113,0.3)',
+      text: '로스율 최소화 기준으로 재실행하면 Zero Loss 조합이 늘어납니다.',
+      label: '로스율 우선 재실행'
+    },
+    productivity: {
+      icon: 'fa-tachometer-alt',
+      color: '#34d399',
+      bg: 'rgba(52,211,153,0.07)',
+      border: 'rgba(52,211,153,0.3)',
+      text: '생산성 최대화 기준으로 재실행하면 폭활용률이 높은 조합이 늘어납니다.',
+      label: '생산성 우선 재실행'
+    }
+  }
+  var m = msgMap[mode] || msgMap.loss
+
+  var html = '<div id="' + bannerId + '" style="' +
+    'display:flex;align-items:center;gap:10px;' +
+    'margin:6px 16px 0;padding:8px 12px;' +
+    'background:' + m.bg + ';' +
+    'border:1px solid ' + m.border + ';' +
+    'border-radius:8px;font-size:12px;color:' + m.color + ';' +
+    '">' +
+    '<i class="fas ' + m.icon + '" style="font-size:13px;flex-shrink:0;"></i>' +
+    '<span style="flex:1;">' + m.text + '</span>' +
+    '<button onclick="runSimulation()" style="' +
+      'padding:3px 10px;border-radius:5px;border:1px solid ' + m.color + ';' +
+      'background:' + m.color + ';color:#fff;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;' +
+    '">' +
+      '<i class="fas fa-redo" style="margin-right:4px;font-size:10px;"></i>' + m.label +
+    '</button>' +
+  '</div>'
+
+  if (existing) {
+    existing.outerHTML = html
+  } else {
+    tabsEl.insertAdjacentHTML('afterend', html)
+  }
 }
 
 // ── _applySimTabStatHighlight: 탭에 맞게 stat card 강조 스타일 적용 ────────
@@ -12014,6 +12093,9 @@ function renderSimResult(combos, unassigned) {
   if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
   // 통계 카드 초기 강조 (loss 탭)
   _applySimTabStatHighlight('loss')
+  // 재실행 안내 배너 제거 (신규 실행 시 초기화)
+  var oldBanner = document.getElementById('sim-tab-rerun-banner')
+  if (oldBanner) oldBanner.remove()
   // 새로 생성 시 모든 카드 HTML 캐시 초기화
   combos.forEach(function(cb) { cb._cachedCardHtml = null })
 
