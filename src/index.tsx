@@ -6042,6 +6042,19 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
               전체선택
             </label>
           </div>
+          <!-- ── 정렬 탭 ── -->
+          <div id="sim-sort-tabs" style="display:flex;gap:0;border-bottom:2px solid var(--border);margin:0 16px 0;padding-top:2px;">
+            <button id="sim-tab-loss" onclick="switchSimTab('loss')"
+              style="padding:8px 20px;font-size:13px;font-weight:700;border:none;background:none;cursor:pointer;
+                     border-bottom:3px solid #f87171;margin-bottom:-2px;color:#f87171;transition:all .15s;">
+              <i class="fas fa-chart-line" style="margin-right:6px;"></i>로스율 우선
+            </button>
+            <button id="sim-tab-prod" onclick="switchSimTab('productivity')"
+              style="padding:8px 20px;font-size:13px;font-weight:700;border:none;background:none;cursor:pointer;
+                     border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--text-muted);transition:all .15s;">
+              <i class="fas fa-tachometer-alt" style="margin-right:6px;"></i>생산성 우선
+            </button>
+          </div>
           <div class="section-body" style="padding-bottom:6px;">
             <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:12px;">
               <div class="stat-mini"><div class="sv" id="sr-total"      style="color:#a78bfa;">-</div><div class="sl">조합 수</div></div>
@@ -11071,35 +11084,13 @@ function runCombinationAlgorithm(orders) {
   // ── repackPass v3 종료 ──────────────────────────────────────
 
   // ── 각 콤보에 productivityScore 부여 ────────────────────────
-  // 생산성 점수: pokCount가 높을수록 설비 가동 효율이 높음
-  // 정렬 우선순위:
-  //   1순위: N배폭(DWIDTH) — 설비 폭 방향 최대 활용
-  //   2순위: pokCount 내림차순 — 폭수 많을수록 생산성 높음 (같은 폭수끼리 묶음)
-  //   3순위: Loss율 낮은 순 — 동일 폭수 내에서 손실 최소화
   combos.forEach(function(cb) {
-    // pokCount: 1커팅당 폭 수 (기록 없으면 orders.length fallback)
     var pc = cb.pokCount || (cb.orders ? cb.orders.length : 1)
-    cb._productivityScore = pc  // 폭수 = 생산성 지표
+    cb._productivityScore = pc
   })
 
-  combos.sort(function(a, b) {
-    // ① N배폭(DWIDTH) 최우선
-    var aDW = a._isDWidth ? 1 : 0
-    var bDW = b._isDWidth ? 1 : 0
-    if (bDW !== aDW) return bDW - aDW
-
-    // ② 폭수 내림차순 (많은 폭수 = 높은 생산성)
-    var aPok = a._productivityScore || 1
-    var bPok = b._productivityScore || 1
-    if (bPok !== aPok) return bPok - aPok
-
-    // ③ 동일 폭수 내: Zero-loss 우선
-    if (a.isZeroLoss && !b.isZeroLoss) return -1
-    if (!a.isZeroLoss && b.isZeroLoss) return 1
-
-    // ④ Loss율 낮은 순
-    return parseFloat(a.lossRate) - parseFloat(b.lossRate)
-  })
+  // 기본 정렬: 현재 활성 탭 기준 (초기값 'loss')
+  sortCombos(combos, _simCurrentTab || 'loss')
   combos.forEach(function(cb, i) { cb.comboId = i + 1 })
 
   // ── 미배치 오더 계산 ─────────────────────────────────────────
@@ -11893,7 +11884,76 @@ function calcOrderActualProduction(combo, o) {
   }
 }
 
+// ── 현재 활성 탭 상태 ('loss' | 'productivity') ─────────────
+var _simCurrentTab = 'loss'
+
+// ── sortCombos: 탭 기준에 따른 콤보 정렬 ───────────────────────
+function sortCombos(combos, mode) {
+  if (mode === 'loss') {
+    // 로스율 우선 정렬
+    // ① Zero-loss 최우선 ② Loss율 낮은 순 ③ 동일 Loss → 폭수 내림차순
+    combos.sort(function(a, b) {
+      var aLoss = parseFloat(a.lossRate) || 0
+      var bLoss = parseFloat(b.lossRate) || 0
+      if (aLoss !== bLoss) return aLoss - bLoss
+      // 동일 Loss → 폭수 많은 순
+      var aPok = a._productivityScore || 1
+      var bPok = b._productivityScore || 1
+      return bPok - aPok
+    })
+  } else {
+    // 생산성 우선 정렬
+    // ① N배폭(DWIDTH) 최우선 ② 폭수 내림차순 ③ Zero-loss 우선 ④ Loss율 낮은 순
+    combos.sort(function(a, b) {
+      var aDW = a._isDWidth ? 1 : 0
+      var bDW = b._isDWidth ? 1 : 0
+      if (bDW !== aDW) return bDW - aDW
+      var aPok = a._productivityScore || 1
+      var bPok = b._productivityScore || 1
+      if (bPok !== aPok) return bPok - aPok
+      if (a.isZeroLoss && !b.isZeroLoss) return -1
+      if (!a.isZeroLoss && b.isZeroLoss) return 1
+      return parseFloat(a.lossRate) - parseFloat(b.lossRate)
+    })
+  }
+}
+
+// ── switchSimTab: 탭 전환 + 재렌더 ────────────────────────────
+function switchSimTab(mode) {
+  _simCurrentTab = mode
+  // 탭 버튼 스타일 전환
+  var tabLoss = document.getElementById('sim-tab-loss')
+  var tabProd = document.getElementById('sim-tab-prod')
+  if (tabLoss && tabProd) {
+    if (mode === 'loss') {
+      tabLoss.style.borderBottomColor = '#f87171'
+      tabLoss.style.color = '#f87171'
+      tabProd.style.borderBottomColor = 'transparent'
+      tabProd.style.color = 'var(--text-muted)'
+    } else {
+      tabProd.style.borderBottomColor = '#34d399'
+      tabProd.style.color = '#34d399'
+      tabLoss.style.borderBottomColor = 'transparent'
+      tabLoss.style.color = 'var(--text-muted)'
+    }
+  }
+  // simCombos가 없으면 패스
+  if (!simCombos || !simCombos.length) return
+  // 정렬 후 comboId 재부여
+  sortCombos(simCombos, mode)
+  simCombos.forEach(function(cb, i) { cb.comboId = i + 1 })
+  // 콤보 리스트만 재렌더 (통계 패널은 그대로)
+  renderSimComboList(simCombos)
+}
+
 function renderSimResult(combos, unassigned) {
+  // 탭 상태 초기화: 새로 생성 시 '로스율 우선' 탭으로 리셋
+  _simCurrentTab = 'loss'
+  var tabLoss = document.getElementById('sim-tab-loss')
+  var tabProd = document.getElementById('sim-tab-prod')
+  if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
+  if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
+
   const totalTon  = combos.reduce((s,c) => s + Number(c.totalTon), 0)
   const totalOrds = combos.reduce((s,c) => s + c.orders.length, 0)
   const avgLoss   = combos.length ? (combos.reduce((s,c) => s + Number(c.lossRate), 0) / combos.length).toFixed(1) : '0.0'
@@ -11981,6 +12041,11 @@ function renderSimResult(combos, unassigned) {
   const cnt = document.getElementById('sim-result-count')
   if (cnt) cnt.textContent = combos.length + '개 조합'
 
+  renderSimComboList(combos)
+}
+
+// ── renderSimComboList: 콤보 카드 리스트만 렌더 (탭 전환용 분리) ──
+function renderSimComboList(combos) {
   const list = document.getElementById('sim-combo-list')
   if (!list) return
   if (!combos.length) {
