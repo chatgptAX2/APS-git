@@ -11939,9 +11939,15 @@ function switchSimTab(mode) {
   }
   // simCombos가 없으면 패스
   if (!simCombos || !simCombos.length) return
-  // 정렬 후 comboId 재부여
+  // 정렬 후 comboId 재부여 + 캐시 초기화 (comboId 변경으로 #번호 갱신 필요)
   sortCombos(simCombos, mode)
-  simCombos.forEach(function(cb, i) { cb.comboId = i + 1 })
+  simCombos.forEach(function(cb, i) {
+    var newId = i + 1
+    if (cb.comboId !== newId) {
+      cb.comboId = newId
+      cb._cachedCardHtml = null  // comboId 바뀌면 캐시 무효
+    }
+  })
   // 콤보 리스트만 재렌더 (통계 패널은 그대로)
   renderSimComboList(simCombos)
 }
@@ -11953,6 +11959,8 @@ function renderSimResult(combos, unassigned) {
   var tabProd = document.getElementById('sim-tab-prod')
   if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
   if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
+  // 새로 생성 시 모든 카드 HTML 캐시 초기화
+  combos.forEach(function(cb) { cb._cachedCardHtml = null })
 
   const totalTon  = combos.reduce((s,c) => s + Number(c.totalTon), 0)
   const totalOrds = combos.reduce((s,c) => s + c.orders.length, 0)
@@ -12051,7 +12059,30 @@ function renderSimComboList(combos) {
   if (!combos.length) {
     list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-faint);">조합 결과가 없습니다.</div>'; return
   }
-  list.innerHTML = combos.map(combo => {
+
+  // ── 캐시 전략: comboId 기준으로 카드 HTML 캐시 ──────────────
+  // 탭 전환 시에는 정렬 후 캐시된 HTML만 조립 → heavy 연산 생략
+  // 캐시가 없는 콤보만 새로 생성 (첫 렌더 or comboId 변경 시)
+  combos.forEach(combo => {
+    if (!combo._cachedCardHtml) {
+      combo._cachedCardHtml = _buildComboCardHtml(combo)
+    }
+  })
+
+  list.innerHTML = combos.map(combo => combo._cachedCardHtml).join('')
+
+  // 체크박스 초기 상태 반영
+  combos.forEach(combo => onComboCheckChange(combo.comboId))
+  // 전체선택 체크박스 초기 상태 동기화
+  const allChk = document.getElementById('combo-chk-all')
+  if (allChk) {
+    allChk.checked = true
+    allChk.indeterminate = false
+  }
+}
+
+// ── _buildComboCardHtml: 콤보 1개 카드 HTML 생성 (캐시 소스) ──
+function _buildComboCardHtml(combo) {
     const lossColor = Number(combo.lossRate) === 0 ? '#34d399'
                     : Number(combo.lossRate) < 2   ? '#f59e0b' : '#f87171'
     // ── widthBars: N폭 배폭 조합 감지 + 시각화 ─────────────────
@@ -12639,15 +12670,6 @@ function renderSimComboList(combos) {
         '</table>'+
       '</div>'+
     '</div>'
-  }).join('')
-  // 체크박스 초기 상태 반영
-  combos.forEach(combo => onComboCheckChange(combo.comboId))
-  // 전체선택 체크박스 초기 상태 동기화 (최초 렌더 시 전체 체크 → checked=true)
-  const allChk = document.getElementById('combo-chk-all')
-  if (allChk) {
-    allChk.checked = true
-    allChk.indeterminate = false
-  }
 }
 
 function renderSimExcluded(list) {
