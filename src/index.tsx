@@ -6062,8 +6062,8 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
               <div class="stat-mini"><div class="sv" id="sr-ton"        style="color:#34d399;">-</div><div class="sl">합계 TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-roll-ton"   style="color:#38bdf8;">-<span id="sr-roll-pct" style="font-size:11px;font-weight:400;color:#7dd3fc;margin-left:4px;"></span></div><div class="sl">Roll TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-sheet-ton"  style="color:#c084fc;">-<span id="sr-sheet-pct" style="font-size:11px;font-weight:400;color:#d8b4fe;margin-left:4px;"></span></div><div class="sl">Sheet TON</div></div>
-              <div class="stat-mini"><div class="sv" id="sr-loss"       style="color:#f87171;">-</div><div class="sl">평균 Loss</div></div>
-              <div class="stat-mini"><div class="sv" id="sr-avg-pok"    style="color:#34d399;">-</div><div class="sl">평균 폭활용</div></div>
+              <div class="stat-mini" id="sr-card-loss"><div class="sv" id="sr-loss"       style="color:#f87171;">-</div><div class="sl">평균 Loss</div></div>
+              <div class="stat-mini" id="sr-card-pok"><div class="sv" id="sr-avg-pok"    style="color:#34d399;">-</div><div class="sl">평균 폭활용</div></div>
             </div>
             <!-- Roll vs Sheet 비율 바 -->
             <div id="sr-ratio-bar-wrap" style="display:none;margin-bottom:14px;padding:10px 14px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border);">
@@ -11967,8 +11967,42 @@ function switchSimTab(mode) {
       cb._cachedCardHtml = null  // comboId 바뀌면 캐시 무효
     }
   })
+  // 통계 카드 강조 스타일 탭별 갱신
+  _applySimTabStatHighlight(mode)
   // 콤보 리스트만 재렌더 (통계 패널은 그대로)
   renderSimComboList(simCombos)
+}
+
+// ── _applySimTabStatHighlight: 탭에 맞게 stat card 강조 스타일 적용 ────────
+function _applySimTabStatHighlight(mode) {
+  var cardLoss = document.getElementById('sr-card-loss')
+  var cardPok  = document.getElementById('sr-card-pok')
+  if (!cardLoss || !cardPok) return
+
+  // 공통 기본 스타일 초기화
+  var baseStyle = 'transition:box-shadow .25s,border-color .25s,background .25s;'
+  cardLoss.style.cssText = baseStyle
+  cardPok.style.cssText  = baseStyle
+
+  if (mode === 'loss') {
+    // 로스율 우선: Loss 카드 강조 (빨간 테두리 + 연한 빨간 배경)
+    cardLoss.style.border      = '2px solid #f87171'
+    cardLoss.style.boxShadow   = '0 0 8px rgba(248,113,113,0.4)'
+    cardLoss.style.background  = 'rgba(248,113,113,0.08)'
+    cardLoss.style.borderRadius = '8px'
+    // 폭활용 카드는 기본 스타일
+    cardPok.style.border      = '2px solid transparent'
+    cardPok.style.borderRadius = '8px'
+  } else {
+    // 생산성 우선: 폭활용 카드 강조 (초록 테두리 + 연한 초록 배경)
+    cardPok.style.border      = '2px solid #34d399'
+    cardPok.style.boxShadow   = '0 0 8px rgba(52,211,153,0.4)'
+    cardPok.style.background  = 'rgba(52,211,153,0.08)'
+    cardPok.style.borderRadius = '8px'
+    // Loss 카드는 기본 스타일
+    cardLoss.style.border      = '2px solid transparent'
+    cardLoss.style.borderRadius = '8px'
+  }
 }
 
 function renderSimResult(combos, unassigned) {
@@ -11978,6 +12012,8 @@ function renderSimResult(combos, unassigned) {
   var tabProd = document.getElementById('sim-tab-prod')
   if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
   if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
+  // 통계 카드 초기 강조 (loss 탭)
+  _applySimTabStatHighlight('loss')
   // 새로 생성 시 모든 카드 HTML 캐시 초기화
   combos.forEach(function(cb) { cb._cachedCardHtml = null })
 
