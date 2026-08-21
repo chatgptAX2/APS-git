@@ -6043,13 +6043,14 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
             </label>
           </div>
           <div class="section-body" style="padding-bottom:6px;">
-            <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:12px;">
+            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:12px;">
               <div class="stat-mini"><div class="sv" id="sr-total"      style="color:#a78bfa;">-</div><div class="sl">조합 수</div></div>
               <div class="stat-mini"><div class="sv" id="sr-orders"     style="color:#60a5fa;">-</div><div class="sl">포함 오더</div></div>
               <div class="stat-mini"><div class="sv" id="sr-ton"        style="color:#34d399;">-</div><div class="sl">합계 TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-roll-ton"   style="color:#38bdf8;">-<span id="sr-roll-pct" style="font-size:11px;font-weight:400;color:#7dd3fc;margin-left:4px;"></span></div><div class="sl">Roll TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-sheet-ton"  style="color:#c084fc;">-<span id="sr-sheet-pct" style="font-size:11px;font-weight:400;color:#d8b4fe;margin-left:4px;"></span></div><div class="sl">Sheet TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-loss"       style="color:#f87171;">-</div><div class="sl">평균 Loss</div></div>
+              <div class="stat-mini"><div class="sv" id="sr-avg-pok"    style="color:#34d399;">-</div><div class="sl">평균 폭활용</div></div>
             </div>
             <!-- Roll vs Sheet 비율 바 -->
             <div id="sr-ratio-bar-wrap" style="display:none;margin-bottom:14px;padding:10px 14px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border);">
@@ -10155,21 +10156,26 @@ function runCombinationAlgorithm(orders) {
         var prodLen = calcProdLen(nWidth)
         if (!prodLen) return 1
 
-        var minNeeded = _maxSets  // 초기값: coreInch별 maxCutting
+        // ★ N배폭 커팅 횟수 = 가장 많이 필요한 오더(MAX) 기준
+        //   같은 점보롤에서 동시 생산되는 N개 오더는 모두 같은 횟수로 커팅됨.
+        //   수량이 가장 많은 오더를 기준으로 커팅 횟수를 결정해야
+        //   모든 오더의 필요 수량(오더량 + 추가 생산 허용)을 충족할 수 있음.
+        //   (수량이 적은 오더는 초과 생산되어 재고가 생기지만, 부족하면 미납 발생)
+        var maxNeeded = 1  // 초기값: 최소 1커팅
         for (var oi = 0; oi < ordSlice.length; oi++) {
           var o = ordSlice[oi]
           var ton = o.orderQtyTon || 0
-          if (ton <= 0) continue  // 수량 없으면 건너뜀 (maxCutting 유지)
+          if (ton <= 0) continue  // 수량 없으면 건너뜀
 
           // 밀롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
           var tonPerRoll = (pw / 1000) * prodLen * bw / 1000000
           if (tonPerRoll <= 0) continue
 
           var needed = Math.ceil(ton / tonPerRoll)
-          if (needed < minNeeded) minNeeded = needed
+          if (needed > maxNeeded) maxNeeded = needed  // MAX 방식: 가장 많이 필요한 오더 기준
         }
 
-        return Math.min(_maxSets, Math.max(1, minNeeded))
+        return Math.min(_maxSets, Math.max(1, maxNeeded))
       }
 
       // 동일 지폭 서브그룹 구성
@@ -10497,25 +10503,35 @@ function runCombinationAlgorithm(orders) {
     lockedBuckets.forEach(function(lb) { buckets.push(lb) })
 
     // 남은 오더 BFD 배치
+    // 우선순위: ① Exact Fit(loss=0) ② 폭수 많은 버킷 우선(생산성) ③ loss 최소
+    // 폭수가 많을수록(maxPok에 가까울수록) 생산성이 높으므로 꽉 찬 버킷을 먼저 채움
     remaining.forEach(function(order) {
-      var bestIdx  = -1
-      var bestLoss = Infinity
+      var bestIdx     = -1
+      var bestLoss    = Infinity
       var bestIsExact = false
+      var bestPokCnt  = -1  // 버킷의 현재 폭수 (높을수록 우선)
 
       buckets.forEach(function(bkt, idx) {
         if (bkt.locked) return  // Zero-loss 잠금 버킷엔 추가 안 함
         if (!checkConstraints(bkt.orders, bkt.rawWidth, order)) return
-        var newRaw   = bkt.rawWidth + order._pw
-        var newTotal = calcTotalW(newRaw, bkt.orders.length + 1)
-        var loss     = maxW - newTotal
-        var isExact  = (loss === 0)
-        // Exact Fit(loss=0) 우선, 그 다음 loss 최소
+        var newRaw    = bkt.rawWidth + order._pw
+        var newTotal  = calcTotalW(newRaw, bkt.orders.length + 1)
+        var loss      = maxW - newTotal
+        var isExact   = (loss === 0)
+        var curPokCnt = bkt.orders.length  // 추가 전 폭수
+        // ① Exact Fit 최우선
         if (isExact && !bestIsExact) {
-          bestIsExact = true; bestLoss = 0; bestIdx = idx
+          bestIsExact = true; bestLoss = 0; bestPokCnt = curPokCnt; bestIdx = idx
         } else if (isExact && bestIsExact) {
-          // 둘 다 exact면 첫 번째 선택 유지
-        } else if (!isExact && !bestIsExact && loss < bestLoss) {
-          bestLoss = loss; bestIdx = idx
+          // 둘 다 exact: 폭수 많은 쪽 우선 (생산성)
+          if (curPokCnt > bestPokCnt) { bestPokCnt = curPokCnt; bestIdx = idx }
+        } else if (!isExact && !bestIsExact) {
+          // ② 폭수 많은 버킷 우선 (같은 폭수면 loss 최소)
+          if (curPokCnt > bestPokCnt) {
+            bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
+          } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
+            bestLoss = loss; bestIdx = idx
+          }
         }
       })
 
@@ -11054,10 +11070,34 @@ function runCombinationAlgorithm(orders) {
   })()
   // ── repackPass v3 종료 ──────────────────────────────────────
 
-  // ── 최종 정렬: Zero-loss 최상단 → Loss 낮은 순 ──────────────
+  // ── 각 콤보에 productivityScore 부여 ────────────────────────
+  // 생산성 점수: pokCount가 높을수록 설비 가동 효율이 높음
+  // 정렬 우선순위:
+  //   1순위: N배폭(DWIDTH) — 설비 폭 방향 최대 활용
+  //   2순위: pokCount 내림차순 — 폭수 많을수록 생산성 높음 (같은 폭수끼리 묶음)
+  //   3순위: Loss율 낮은 순 — 동일 폭수 내에서 손실 최소화
+  combos.forEach(function(cb) {
+    // pokCount: 1커팅당 폭 수 (기록 없으면 orders.length fallback)
+    var pc = cb.pokCount || (cb.orders ? cb.orders.length : 1)
+    cb._productivityScore = pc  // 폭수 = 생산성 지표
+  })
+
   combos.sort(function(a, b) {
+    // ① N배폭(DWIDTH) 최우선
+    var aDW = a._isDWidth ? 1 : 0
+    var bDW = b._isDWidth ? 1 : 0
+    if (bDW !== aDW) return bDW - aDW
+
+    // ② 폭수 내림차순 (많은 폭수 = 높은 생산성)
+    var aPok = a._productivityScore || 1
+    var bPok = b._productivityScore || 1
+    if (bPok !== aPok) return bPok - aPok
+
+    // ③ 동일 폭수 내: Zero-loss 우선
     if (a.isZeroLoss && !b.isZeroLoss) return -1
     if (!a.isZeroLoss && b.isZeroLoss) return 1
+
+    // ④ Loss율 낮은 순
     return parseFloat(a.lossRate) - parseFloat(b.lossRate)
   })
   combos.forEach(function(cb, i) { cb.comboId = i + 1 })
@@ -11806,6 +11846,21 @@ function renderSimResult(combos, unassigned) {
   if (elLoss)       elLoss.textContent       = avgLoss + '%'
   if (elUnassigned) elUnassigned.textContent = unassignedCnt > 0 ? unassignedCnt + '건' : '없음'
 
+  // 평균 폭 활용률 업데이트
+  var elAvgPok = document.getElementById('sr-avg-pok')
+  if (elAvgPok && combos.length > 0) {
+    var _c = getConstraints()
+    var totalPokUtil = 0
+    combos.forEach(function(cb) {
+      var mxPok = cb.machineNo === '2' ? (_c.m2MaxPok || 4) : (_c.m3MaxPok || 4)
+      var pok   = cb.pokCount || 1
+      totalPokUtil += mxPok > 0 ? (pok / mxPok * 100) : 0
+    })
+    var avgPokUtil = Math.round(totalPokUtil / combos.length)
+    elAvgPok.textContent = avgPokUtil + '%'
+    elAvgPok.style.color = avgPokUtil >= 90 ? '#34d399' : avgPokUtil >= 70 ? '#f59e0b' : '#f87171'
+  }
+
   // Roll TON 카드 — 값 + 비율
   var elRollTon = document.getElementById('sr-roll-ton')
   var elRollPct = document.getElementById('sr-roll-pct')
@@ -11937,10 +11992,28 @@ function renderSimResult(combos, unassigned) {
     const cardBorderColor = combo.belowMinWidth  ? '#ef4444'
                           : combo._isDWidth      ? 'var(--badge-dwidth-brd)'
                           : combo.isZeroLoss     ? '#166534'
-                          : 'var(--border)'    // ── Zero-loss 배지 ───────────────────────────────────────
+                          : 'var(--border)'
+    // ── Zero-loss 배지 ───────────────────────────────────────
     const zeroLossBadge = combo.isZeroLoss
       ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:#052e16;color:#86efac;letter-spacing:.4px;border:1px solid #166534;">✓ ZERO LOSS</span>'
       : ''
+
+    // ── 생산성 지표 계산 ─────────────────────────────────────
+    // pokCount / maxPok = 폭 활용률 (높을수록 생산성 높음)
+    var _comboPok = combo.pokCount || 1
+    var _comboMaxPok = combo.machineNo === '2'
+      ? (getConstraints().m2MaxPok || 4)
+      : (getConstraints().m3MaxPok || 4)
+    var _pokUtil = _comboMaxPok > 0 ? Math.round((_comboPok / _comboMaxPok) * 100) : 0
+    // 생산성 색상: 100% → 초록, 75%+ → 노랑, 50%+ → 주황, ~50% → 빨강
+    var _pokColor = _pokUtil >= 100 ? '#34d399'
+                  : _pokUtil >= 75  ? '#86efac'
+                  : _pokUtil >= 50  ? '#f59e0b'
+                  : '#f87171'
+    var _pokBg    = _pokUtil >= 100 ? '#052e16'
+                  : _pokUtil >= 75  ? '#052e16'
+                  : _pokUtil >= 50  ? '#1c1403'
+                  : '#1e0909'
 
     // ── 배폭생산 뱃지 ─────────────────────────────────────────
     var _dwidthProdLen = combo._prodLen
@@ -12166,6 +12239,13 @@ function renderSimResult(combos, unassigned) {
           '<div style="text-align:center;min-width:70px;flex-shrink:0;">'+
             '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;letter-spacing:.04em;">Loss</div>'+
             '<div style="font-size:16px;font-weight:900;white-space:nowrap;color:'+lossColor+';">'+combo.lossRate+'<span style="font-size:11px;">%</span></div>'+
+          '</div>'+
+          '<div style="text-align:center;min-width:72px;flex-shrink:0;">'+
+            '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;letter-spacing:.04em;">폭 활용률</div>'+
+            '<div style="font-size:15px;font-weight:900;white-space:nowrap;color:'+_pokColor+';">'+_comboPok+'/'+_comboMaxPok+'<span style="font-size:11px;">폭</span></div>'+
+            '<div style="width:100%;height:4px;border-radius:2px;background:var(--bg-base);margin-top:3px;overflow:hidden;">'+
+              '<div style="height:100%;width:'+_pokUtil+'%;background:'+_pokColor+';border-radius:2px;transition:width .3s;"></div>'+
+            '</div>'+
           '</div>'+
           '<div style="text-align:center;min-width:100px;padding-left:10px;border-left:1px solid var(--border);flex-shrink:0;">'+
             '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;letter-spacing:.04em;">합계 톤</div>'+
