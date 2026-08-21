@@ -11813,6 +11813,86 @@ function enrichNWidthGroupInfo(orders, allMachines, constraints, hints) {
   }
 }
 
+// ── 오더별 실생산량 및 추가생산량 계산 ──────────────────────────────
+// combo와 오더(o)를 받아 { actualR, actualTon, extraR, extraTon, hasExtra } 반환
+//
+// [계산 방법]
+//   setCount = 이 콤보의 커팅 횟수 (combo._setCount || 1)
+//   실생산 밀롤 수(R) = setCount  ← 1커팅 = 1R 생산
+//   실생산 TON       = (pw/1000) × prodLen(m) × bw(g/m²) / 1,000,000 × setCount
+//   추가생산(R)      = actualR - orderQtyR   (orderQtyR 있을 때)
+//   추가생산(T)      = actualTon - orderQtyTon (orderQtyTon 있을 때)
+//
+// [N배폭/BFD SET 주의]
+//   N배폭(DWIDTH): 1커팅에 N슬롯 동시 생산 → 각 슬롯(오더)이 setCount번 커팅됨
+//   BFD SET: 1커팅 widthSignature 반복 → 동일 구조
+//   → setCount = combo._setCount, prodLen = combo._prodLen 또는 rollLengthCache에서 조회
+//
+// [생산길이 결정 우선순위]
+//   1. combo._prodLen (DWIDTH에서 직접 계산된 값)
+//   2. rollLengthCache 조회 (BFD SET / 단독 Roll)
+//   3. 없으면 null → 계산 불가 → null 반환
+//
+function calcOrderActualProduction(combo, o) {
+  var setCount = combo._setCount || 1
+  if (setCount < 1) setCount = 1
+
+  var pw  = o._pw || o.paperWidth || 0
+  var bw2 = Number(combo.basisWeight) || 0
+
+  // 생산 길이 결정
+  var prodLen = null
+  if (combo._prodLen) {
+    prodLen = combo._prodLen
+  } else if (combo._isDWidth && combo._nWidth) {
+    // DWIDTH인데 _prodLen 없으면 rollLengthCache에서 조회
+    var _ci2 = o.coreInch || 12
+    var _rl  = getRollLengthLimit(_ci2, bw2, _rollLengthCache)
+    if (_rl && _rl.maxLen) prodLen = _rl.maxLen
+  } else if (o._isRoll) {
+    // BFD Roll: rollLengthCache에서 조회
+    var _ci3 = o.coreInch || 12
+    var _rl3 = getRollLengthLimit(_ci3, bw2, _rollLengthCache)
+    if (_rl3 && _rl3.maxLen) prodLen = _rl3.maxLen
+  }
+
+  if (!prodLen || !pw || !bw2) return null  // 계산 불가
+
+  // 실생산 TON
+  var tonPerRoll = (pw / 1000) * prodLen * bw2 / 1000000
+  var actualTon  = tonPerRoll * setCount
+
+  // Roll 오더(R 단위)
+  var orderR   = o.orderQtyR   != null ? Number(o.orderQtyR)   : null
+  var orderTon = o.orderQtyTon != null ? Number(o.orderQtyTon) : null
+
+  var extraR   = null
+  var extraTon = null
+
+  if (orderR != null && orderR > 0) {
+    // R 단위 오더: actualR = setCount (1커팅 = 1R)
+    var actualR = setCount
+    extraR = actualR - orderR
+  }
+  if (orderTon != null && orderTon > 0) {
+    extraTon = actualTon - orderTon
+  }
+
+  // 추가생산 여부: 양수(초과)일 때만 표기 (음수는 계산 오류 가능성 — 표기 안 함)
+  var hasExtra = (extraR != null && extraR > 0.001) ||
+                 (extraTon != null && extraTon > 0.0005)
+
+  return {
+    setCount  : setCount,
+    prodLen   : prodLen,
+    tonPerRoll: tonPerRoll,
+    actualTon : actualTon,
+    extraR    : extraR,
+    extraTon  : extraTon,
+    hasExtra  : hasExtra
+  }
+}
+
 function renderSimResult(combos, unassigned) {
   const totalTon  = combos.reduce((s,c) => s + Number(c.totalTon), 0)
   const totalOrds = combos.reduce((s,c) => s + c.orders.length, 0)
@@ -11996,6 +12076,21 @@ function renderSimResult(combos, unassigned) {
     // ── Zero-loss 배지 ───────────────────────────────────────
     const zeroLossBadge = combo.isZeroLoss
       ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:#052e16;color:#86efac;letter-spacing:.4px;border:1px solid #166534;">✓ ZERO LOSS</span>'
+      : ''
+
+    // ── 추가생산 여부 사전 계산 (카드 헤더 배지용) ────────────────
+    var _comboHasExtra = false
+    var _comboExtraCount = 0  // 추가생산 오더 수
+    combo.orders.forEach(function(o2) {
+      var ap = calcOrderActualProduction(combo, o2)
+      if (ap && ap.hasExtra) { _comboHasExtra = true; _comboExtraCount++ }
+    })
+    const extraProdBadge = _comboHasExtra
+      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;'+
+          'background:#1c1403;color:#fbbf24;letter-spacing:.3px;border:1px solid #d97706;" '+
+          'title="지폭조합 맞춤을 위해 '+_comboExtraCount+'개 오더 추가생산">'+
+          '⊕ 추가생산 '+_comboExtraCount+'건'+
+        '</span>'
       : ''
 
     // ── 생산성 지표 계산 ─────────────────────────────────────
@@ -12215,6 +12310,7 @@ function renderSimResult(combos, unassigned) {
           zeroLossBadge+
           dwidthBadge+
           bfdSetBadge+
+          extraProdBadge+
           narrowWarn+
           minWidthWarn+
           '<span class="machine-badge" style="font-size:13px;padding:4px 13px;font-weight:700;">'+combo.machineNo+'호기</span>'+
@@ -12265,10 +12361,10 @@ function renderSimResult(combos, unassigned) {
             '<tr style="background:var(--th-bg);border-bottom:2px solid var(--border-strong);">'+
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;letter-spacing:.04em;">오더번호</th>'+
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;letter-spacing:.04em;">항목</th>'+
-
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">납품처</th>'+
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">지폭</th>'+
-              '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">수량</th>'+
+              '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">오더수량</th>'+
+              '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">실생산</th>'+
               '<th style="padding:8px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:12px;">포장</th>'+
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">자재코드</th>'+
             '</tr>'+
@@ -12408,6 +12504,58 @@ function renderSimResult(combos, unassigned) {
               var itemColor     = isNwidthRow ? 'var(--sim-nw-item)'     : 'var(--text-muted)'
 
               var _itemDisp = o.sapItemNo ? String(o.sapItemNo) : '-'
+
+              // ── 추가생산량 계산 ──────────────────────────────────
+              // isSingleBucket(복제행) 모드에서는 displayIdx 기준으로
+              // 첫 번째 커팅분(0~nWidth-1)만 계산 — 나머지는 동일 커팅이므로 중복 표기 안 함
+              var _aprod = null
+              var _isFirstSlot = true  // 이 행이 실생산 계산 표시 대상인지 여부
+              if (isSingleBucket && combo._nWidth >= 1) {
+                // 복제행: _displayIdx % nWidth === 0 인 첫 번째 커팅분 행에만 표시
+                _isFirstSlot = (_displayIdx % combo._nWidth === 0)
+                if (_isFirstSlot) _aprod = calcOrderActualProduction(combo, o)
+              } else {
+                _aprod = calcOrderActualProduction(combo, o)
+              }
+
+              // 실생산 셀 HTML
+              var actualProdCell = ''
+              if (_aprod && (_aprod.setCount > 1 || _aprod.hasExtra)) {
+                var _actTonStr  = _aprod.actualTon.toFixed(3) + 'T'
+                var _actRStr    = _aprod.setCount + 'R'
+                // 추가생산 배지
+                var _extraBadge = ''
+                if (_aprod.hasExtra) {
+                  var _extraStr = ''
+                  if (_aprod.extraR != null && _aprod.extraR > 0.001) {
+                    _extraStr = '+' + Math.round(_aprod.extraR) + 'R'
+                  } else if (_aprod.extraTon != null && _aprod.extraTon > 0.0005) {
+                    _extraStr = '+' + _aprod.extraTon.toFixed(3) + 'T'
+                  }
+                  if (_extraStr) {
+                    _extraBadge =
+                      '<div style="margin-top:3px;">' +
+                        '<span style="display:inline-block;padding:2px 7px;border-radius:4px;' +
+                          'font-size:11px;font-weight:800;background:#1c1403;color:#fbbf24;' +
+                          'border:1px solid #d97706;letter-spacing:.02em;" title="지폭조합 맞춤을 위한 추가생산">' +
+                          '⊕ 추가생산 ' + _extraStr +
+                        '</span>' +
+                      '</div>'
+                  }
+                }
+                actualProdCell =
+                  '<div style="font-size:13px;font-weight:800;color:#34d399;white-space:nowrap;">' +
+                    (o.orderQtyR != null ? _actRStr : _actTonStr) +
+                  '</div>' +
+                  _extraBadge
+              } else if (_aprod) {
+                // setCount=1이고 추가생산 없음 → 오더량과 동일 → '=' 표시
+                actualProdCell =
+                  '<div style="font-size:12px;color:var(--text-faint);">= 오더량</div>'
+              } else {
+                actualProdCell = '<span style="color:var(--text-faint);font-size:12px;">-</span>'
+              }
+
               return '<tr style="'+orderRowBg+'border-bottom:1px solid var(--border);">'+
                 '<td style="padding:8px 8px;white-space:nowrap;">'+
                   '<div style="font-family:monospace;font-size:14px;font-weight:800;color:'+orderNoColor+';letter-spacing:0.06em;">'+o.sapOrderNo+'</div>'+
@@ -12416,9 +12564,9 @@ function renderSimResult(combos, unassigned) {
                 '<td style="padding:8px 8px;font-size:13px;'+customerColor+'">'+o.customerName+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+widthCellHtml+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;font-size:14px;font-weight:800;color:var(--sim-qty-txt);">'+q+'</td>'+
+                '<td style="padding:8px 8px;text-align:right;">'+actualProdCell+'</td>'+
                 '<td style="padding:8px 8px;text-align:center;">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>'+
                 '<td style="padding:8px 8px;font-family:monospace;font-size:14px;font-weight:700;color:'+matcodeColor+';white-space:nowrap;letter-spacing:0.07em;">'+(o.matCode||'-')+'</td>'+
-
                 '</tr>'
             }).join('')
               })() +
