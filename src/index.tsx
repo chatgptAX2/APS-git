@@ -10593,7 +10593,7 @@ function runCombinationAlgorithm(orders, mode) {
       buckets.length = 0
       lockedB.forEach(function(b) { buckets.push(b) })
       nonLocked.forEach(function(b) { buckets.push(b) })
-    })
+    }
 
     // ════════════════════════════════════════════════════════════
     //  BFD 세트 묶음 (2.5단계)
