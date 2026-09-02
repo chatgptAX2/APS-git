@@ -9165,6 +9165,15 @@ function resetConstraints() {
 function getConstraints() {
   const saved = JSON.parse(localStorage.getItem('klean-aps-constraints')||'{}')
   const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
+
+  // 시뮬레이션 탭의 sim-exc-* 체크박스가 DOM에 존재하면 그 값을 우선 사용
+  // (시뮬레이션 탭에서 실시간으로 켜고 끄는 것이 즉시 반영되도록)
+  function simChk(simId, fallbackKey) {
+    const el = document.getElementById(simId)
+    if (el) return el.checked          // DOM 체크박스 우선
+    return g(fallbackKey) !== false && g(fallbackKey) !== 'false'
+  }
+
   return {
     m2Max:Number(g('m2-max')), m2Min:Number(g('m2-min')),
     m2MaxPok:Number(g('m2-maxpok')), m2FourPokMin:Number(g('m2-4pok-min')),
@@ -9177,8 +9186,10 @@ function getConstraints() {
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
     wjSeparate: g('wj-separate'),
-    excJapan:g('exc-japan'), excSpecial:g('exc-special'),
-    excFlagged:g('exc-flagged'), excPhil:g('exc-phil'),
+    excJapan:   simChk('sim-exc-japan',    'exc-japan'),
+    excSpecial: simChk('sim-exc-special',  'exc-special'),
+    excFlagged: simChk('sim-exc-flagged',  'exc-flagged'),
+    excPhil:    g('exc-phil') !== false && g('exc-phil') !== 'false',
     excCustomers:(g('exc-customers')+'').split(',').map(s=>s.trim()).filter(Boolean),
     stockMillroll: g('stock-millroll') !== false && g('stock-millroll') !== 'false',
     stockSheet   : g('stock-sheet')    !== false && g('stock-sheet')    !== 'false',
