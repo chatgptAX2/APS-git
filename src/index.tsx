@@ -11981,22 +11981,58 @@ function switchSimTab(mode) {
       tabLoss.style.color = 'var(--text-muted)'
     }
   }
-  // simCombos가 없으면 패스
-  if (!simCombos || !simCombos.length) return
-  // 정렬 후 comboId 재부여 + 캐시 초기화 (comboId 변경으로 #번호 갱신 필요)
+  // 통계 카드 강조 스타일 탭별 갱신
+  _applySimTabStatHighlight(mode)
+  // 재실행 배너 제거 (탭 전환 시 자동 재실행하므로 불필요)
+  var oldBanner = document.getElementById('sim-tab-rerun-banner')
+  if (oldBanner) oldBanner.remove()
+  // simOrders가 없으면 패스
+  if (!simOrders || !simOrders.length) return
+  // ── 탭 기준으로 알고리즘 재실행 (DB 재조회 없이 기존 simOrders 사용) ──
+  _rerunAlgoWithMode(mode)
+}
+
+// ── _rerunAlgoWithMode: 현재 simOrders로 알고리즘만 재실행 ──────────────────
+function _rerunAlgoWithMode(mode) {
+  simSetProgress(80, (mode === 'loss' ? '🎯 로스율 우선' : '⚡ 생산성 우선') + ' 기준으로 재조합 중...')
+  setTimeout(function() {
+    var algoResult
+    try {
+      algoResult = runCombinationAlgorithm(simOrders, mode)
+    } catch(e) {
+      simSetProgress(null, '')
+      toast('재조합 오류: ' + (e && e.message ? e.message : String(e)), 'err')
+      return
+    }
+    simCombos    = algoResult.combos
+    simUnassigned = algoResult.unassigned || []
+    simSetProgress(null, '')
+    renderSimResult(simCombos, simUnassigned)
+    // renderSimResult가 탭을 loss로 초기화하므로 현재 mode로 복원
+    if (mode !== 'loss') switchSimTabStyleOnly(mode)
+  }, 50)
+}
+
+// ── switchSimTabStyleOnly: 알고리즘 재실행 없이 탭 스타일만 전환 ────────────
+function switchSimTabStyleOnly(mode) {
+  _simCurrentTab = mode
+  var tabLoss = document.getElementById('sim-tab-loss')
+  var tabProd = document.getElementById('sim-tab-prod')
+  if (tabLoss && tabProd) {
+    if (mode === 'loss') {
+      tabLoss.style.borderBottomColor = '#f87171'; tabLoss.style.color = '#f87171'
+      tabProd.style.borderBottomColor = 'transparent'; tabProd.style.color = 'var(--text-muted)'
+    } else {
+      tabProd.style.borderBottomColor = '#34d399'; tabProd.style.color = '#34d399'
+      tabLoss.style.borderBottomColor = 'transparent'; tabLoss.style.color = 'var(--text-muted)'
+    }
+  }
+  _applySimTabStatHighlight(mode)
   sortCombos(simCombos, mode)
   simCombos.forEach(function(cb, i) {
     var newId = i + 1
-    if (cb.comboId !== newId) {
-      cb.comboId = newId
-      cb._cachedCardHtml = null  // comboId 바뀌면 캐시 무효
-    }
+    if (cb.comboId !== newId) { cb.comboId = newId; cb._cachedCardHtml = null }
   })
-  // 통계 카드 강조 스타일 탭별 갱신
-  _applySimTabStatHighlight(mode)
-  // 탭별 재실행 안내 배너 표시
-  _updateSimTabRerunBanner(mode)
-  // 콤보 리스트만 재렌더 (통계 패널은 그대로)
   renderSimComboList(simCombos)
 }
 
