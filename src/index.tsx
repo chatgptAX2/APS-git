@@ -9639,6 +9639,8 @@ async function applyAiRecombine() {
   await new Promise(function(r) { setTimeout(r, 50) })
 
   var newResult = runCombinationAlgorithm(filtered2, _simCurrentTab || 'loss')
+  // AI 재조합 시 캐시 무효화 (재조합 결과가 달라졌으므로)
+  _simResultCache = { loss: null, productivity: null }
 
   // ── 5. 제약 원복 ─────────────────────────────────────────────
   if (prevOverride !== null) {
@@ -9710,9 +9712,11 @@ function aiInputResize(el) {
 // 시뮬레이션 상태: 'idle' | 'generated' | 'confirmed' | 'ordered'
 let simState = 'idle'
 let simOrders = []      // 현재 시뮬레이션 대상 오더
-let simCombos = []      // 생성된 조합 결과
+let simCombos = []      // 생성된 조합 결과 (현재 탭 기준)
 let simExcluded = []    // 분리된 예외 오더
 let simUnassigned = []  // 미배치 오더 (조합에 포함되지 못한 오더)
+// 탭별 결과 캐시: 최초 생성 시 두 mode 모두 계산해서 저장 → 탭 전환은 캐시 교체만
+var _simResultCache = { loss: null, productivity: null }  // { combos, unassigned }
 let currentSimCode = '' // 현재 세션 코드 (S-YYYY-MM-DD-0001)
 var _machinesCache = []          // 기계 마스터 전역 캐시 (loadMachine 시 갱신)
 var _rollLengthCache = []        // 원지(Roll) 길이 기준 캐시 (coreInch × basisWeight)
@@ -11383,24 +11387,45 @@ async function simGenerate() {
 
   renderSimOrderTable(simOrders)
 
-  // ── 4단계: 지폭조합 알고리즘 실행 (80%)
-  simSetProgress(80, '④ 지폭조합 알고리즘 실행 중... ('+simOrders.length+'건)')
+  // ── 4단계: 지폭조합 알고리즘 실행 — loss/productivity 두 mode 모두 계산 (80~90%)
+  simSetProgress(80, '④ 지폭조합 알고리즘 실행 중 [로스율 우선]... ('+simOrders.length+'건)')
   await new Promise(r => setTimeout(r, 200))
 
-  var algoResult
+  // ① 로스율 우선 계산
+  var algoLoss
   try {
-    algoResult = runCombinationAlgorithm(simOrders, _simCurrentTab || 'loss')
+    algoLoss = runCombinationAlgorithm(simOrders, 'loss')
   } catch(algoErr) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    console.error('[runCombinationAlgorithm 오류]', algoErr)
-    console.error('[스택]', algoErr && algoErr.stack ? algoErr.stack : '스택 없음')
-    console.error('[simOrders 샘플]', simOrders.slice(0,3))
+    console.error('[runCombinationAlgorithm loss 오류]', algoErr)
     toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
     return
   }
-  simCombos     = algoResult.combos
-  simUnassigned = algoResult.unassigned
+
+  simSetProgress(90, '④ 지폭조합 알고리즘 실행 중 [생산성 우선]... ('+simOrders.length+'건)')
+  await new Promise(r => setTimeout(r, 200))
+
+  // ② 생산성 우선 계산
+  var algoProd
+  try {
+    algoProd = runCombinationAlgorithm(simOrders, 'productivity')
+  } catch(algoErr) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    console.error('[runCombinationAlgorithm productivity 오류]', algoErr)
+    toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
+    return
+  }
+
+  // 두 결과 캐시 저장
+  _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
+  _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
+
+  // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
+  var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
+  simCombos     = activeCache.combos
+  simUnassigned = activeCache.unassigned
 
   // ── 5단계: 결과 렌더링 (100%)
   simSetProgress(100, '⑤ 결과 렌더링 완료')
@@ -11970,47 +11995,23 @@ function switchSimTab(mode) {
   var tabProd = document.getElementById('sim-tab-prod')
   if (tabLoss && tabProd) {
     if (mode === 'loss') {
-      tabLoss.style.borderBottomColor = '#f87171'
-      tabLoss.style.color = '#f87171'
-      tabProd.style.borderBottomColor = 'transparent'
-      tabProd.style.color = 'var(--text-muted)'
+      tabLoss.style.borderBottomColor = '#f87171'; tabLoss.style.color = '#f87171'
+      tabProd.style.borderBottomColor = 'transparent'; tabProd.style.color = 'var(--text-muted)'
     } else {
-      tabProd.style.borderBottomColor = '#34d399'
-      tabProd.style.color = '#34d399'
-      tabLoss.style.borderBottomColor = 'transparent'
-      tabLoss.style.color = 'var(--text-muted)'
+      tabProd.style.borderBottomColor = '#34d399'; tabProd.style.color = '#34d399'
+      tabLoss.style.borderBottomColor = 'transparent'; tabLoss.style.color = 'var(--text-muted)'
     }
   }
-  // 통계 카드 강조 스타일 탭별 갱신
+  // 캐시가 없으면 (아직 생성 전) 패스
+  var cached = _simResultCache[mode]
+  if (!cached || !cached.combos) return
+  // 캐시된 결과로 즉시 교체 → 재계산 없음
+  simCombos     = cached.combos
+  simUnassigned = cached.unassigned || []
+  // 통계 카드 강조 갱신
   _applySimTabStatHighlight(mode)
-  // 재실행 배너 제거 (탭 전환 시 자동 재실행하므로 불필요)
-  var oldBanner = document.getElementById('sim-tab-rerun-banner')
-  if (oldBanner) oldBanner.remove()
-  // simOrders가 없으면 패스
-  if (!simOrders || !simOrders.length) return
-  // ── 탭 기준으로 알고리즘 재실행 (DB 재조회 없이 기존 simOrders 사용) ──
-  _rerunAlgoWithMode(mode)
-}
-
-// ── _rerunAlgoWithMode: 현재 simOrders로 알고리즘만 재실행 ──────────────────
-function _rerunAlgoWithMode(mode) {
-  simSetProgress(80, (mode === 'loss' ? '🎯 로스율 우선' : '⚡ 생산성 우선') + ' 기준으로 재조합 중...')
-  setTimeout(function() {
-    var algoResult
-    try {
-      algoResult = runCombinationAlgorithm(simOrders, mode)
-    } catch(e) {
-      simSetProgress(null, '')
-      toast('재조합 오류: ' + (e && e.message ? e.message : String(e)), 'err')
-      return
-    }
-    simCombos    = algoResult.combos
-    simUnassigned = algoResult.unassigned || []
-    simSetProgress(null, '')
-    renderSimResult(simCombos, simUnassigned)
-    // renderSimResult가 탭을 loss로 초기화하므로 현재 mode로 복원
-    if (mode !== 'loss') switchSimTabStyleOnly(mode)
-  }, 50)
+  // 결과 전체 재렌더 — _keepTab=true 로 탭 상태 초기화 방지
+  renderSimResult(simCombos, simUnassigned, true)
 }
 
 // ── switchSimTabStyleOnly: 알고리즘 재실행 없이 탭 스타일만 전환 ────────────
@@ -12120,15 +12121,16 @@ function _applySimTabStatHighlight(mode) {
   }
 }
 
-function renderSimResult(combos, unassigned) {
-  // 탭 상태 초기화: 새로 생성 시 '로스율 우선' 탭으로 리셋
-  _simCurrentTab = 'loss'
-  var tabLoss = document.getElementById('sim-tab-loss')
-  var tabProd = document.getElementById('sim-tab-prod')
-  if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
-  if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
-  // 통계 카드 초기 강조 (loss 탭)
-  _applySimTabStatHighlight('loss')
+function renderSimResult(combos, unassigned, _keepTab) {
+  // 탭 상태 초기화: 새로 생성 시 '로스율 우선' 탭으로 리셋 (_keepTab=true 이면 유지)
+  if (!_keepTab) {
+    _simCurrentTab = 'loss'
+    var tabLoss = document.getElementById('sim-tab-loss')
+    var tabProd = document.getElementById('sim-tab-prod')
+    if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
+    if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
+    _applySimTabStatHighlight('loss')
+  }
   // 재실행 안내 배너 제거 (신규 실행 시 초기화)
   var oldBanner = document.getElementById('sim-tab-rerun-banner')
   if (oldBanner) oldBanner.remove()
