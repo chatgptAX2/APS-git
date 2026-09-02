@@ -10423,6 +10423,12 @@ function runCombinationAlgorithm(orders, mode) {
     // ════════════════════════════════════════════════════════════
     var remaining = sorted.slice()  // 아직 배치되지 않은 오더
     var lockedBuckets = []          // Zero-loss 확정 버킷
+    // [디버그] 그룹별 remaining/dwidthLocked 상황 출력
+    if (typeof console !== 'undefined') {
+      console.log('[BFD-DEBUG]['+_mode+'] key='+key+' sorted='+sorted.length+' remaining='+remaining.length+' dwidthLocked='+dwidthLocked.length+' maxW='+maxW+' maxPok='+maxPok)
+      var _pwList = remaining.slice(0,10).map(function(o){ return o._pw }).join(',')
+      console.log('[BFD-DEBUG]['+_mode+'] remaining 지폭 (앞10개): ['+_pwList+']')
+    }
 
     // Exact Fit 탐색 반복 (남은 오더로 계속 시도)
     var MAX_EXACT_ITER = 50   // 무한루프 방지
@@ -10534,6 +10540,8 @@ function runCombinationAlgorithm(orders, mode) {
     // 남은 오더 BFD 배치
     // [로스율 우선] ① Exact Fit → ② Loss 최소 (폭수는 부차)
     // [생산성 우선] ① Exact Fit → ② 폭수 많은 버킷 → ③ Loss 최소
+    var _bfdMergeCnt = 0  // [디버그] 기존 버킷에 합류한 횟수
+    var _bfdNewCnt   = 0  // [디버그] 새 버킷 생성 횟수
     remaining.forEach(function(order) {
       var bestIdx     = -1
       var bestLoss    = Infinity
@@ -10574,6 +10582,7 @@ function runCombinationAlgorithm(orders, mode) {
       })
 
       if (bestIdx >= 0) {
+        _bfdMergeCnt++
         buckets[bestIdx].orders.push(order)
         buckets[bestIdx].rawWidth += order._pw
         // Exact Fit 달성 시 잠금 처리
@@ -10581,9 +10590,14 @@ function runCombinationAlgorithm(orders, mode) {
         var total = calcTotalW(bkt.rawWidth, bkt.orders.length)
         if (total === maxW) bkt.locked = true
       } else {
+        _bfdNewCnt++
         buckets.push({ orders: [order], rawWidth: order._pw, locked: false })
       }
     })
+    // [디버그] BFD 결과 요약
+    if (typeof console !== 'undefined') {
+      console.log('[BFD-DEBUG]['+_mode+'] key='+key+' → 합류='+_bfdMergeCnt+' 새버킷='+_bfdNewCnt+' 최종버킷수='+buckets.length)
+    }
     // 로스율 우선 모드: BFD 후 버킷을 Loss 오름차순으로 재정렬
     // → 이후 repackPass가 Loss 낮은 버킷을 우선 처리하도록 유도
     if (_mode === 'loss') {
