@@ -9929,6 +9929,21 @@ function runCombinationAlgorithm(orders, mode) {
   // mode: 'loss'(로스율 우선) | 'productivity'(생산성 우선, 기본값)
   var _mode = mode || 'loss'
 
+  // ── 이전 실행 잔존 임시 속성 클리어 ─────────────────────────
+  // 동일 오더 객체 배열을 loss/productivity 두 모드로 순차 실행하므로
+  // 첫 번째 실행에서 오더 객체에 쓴 _unassignedReason 등이 두 번째 실행에
+  // 영향을 주는 오염 방지: 매 실행 시작 시 초기화
+  orders.forEach(function(o) {
+    delete o._unassignedReason
+    // 아래 캐시 속성은 두 모드에서 동일한 값으로 계산되므로 재계산해도 무방하지만
+    // 명시적으로 클리어하여 stale 상태 방지
+    delete o._pw
+    delete o._pl
+    delete o._isRoll
+    delete o._machineNoResolved
+    delete o._machineNoFromMatCode
+  })
+
   // ── 지폭 파싱 보완: paperWidth 없으면 matCode에서 추출 ───────
   function getEffectivePaperWidth(o) {
     if (o.paperWidth && o.paperWidth > 0) return o.paperWidth
@@ -11447,32 +11462,6 @@ async function simGenerate() {
   _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
   _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
 
-  // [디버그] 두 mode 결과 상세 비교
-  ;(function dbgCompare() {
-    function summarize(combos, label) {
-      var avgLoss = combos.length
-        ? (combos.reduce(function(s,c){ return s + (c.maxWidth>0 ? c.loss/c.maxWidth*100 : Number(c.lossRate)) },0)/combos.length).toFixed(2)
-        : '0.0'
-      var pokDist = {}
-      combos.forEach(function(c){ var p = c.pokCount||1; pokDist[p] = (pokDist[p]||0)+1 })
-      var poorCnt = combos.filter(function(c){ return parseFloat(c.lossRate)>15 }).length
-      console.log('[DBG]['+label+'] 조합='+combos.length+' avgLoss='+avgLoss+'% poor(>15%)='+poorCnt+' pokDist='+JSON.stringify(pokDist))
-    }
-    summarize(algoLoss.combos, 'loss')
-    summarize(algoProd.combos, 'prod')
-    // 조합별 차이 찾기 (콤보 수가 같을 때)
-    if (algoLoss.combos.length === algoProd.combos.length) {
-      var diffCnt = 0
-      for (var _di = 0; _di < algoLoss.combos.length; _di++) {
-        var lc = algoLoss.combos[_di], pc = algoProd.combos[_di]
-        if (lc.pokCount !== pc.pokCount || lc.lossRate !== pc.lossRate) {
-          diffCnt++
-          if (diffCnt <= 3) console.log('[DBG] diff#'+_di+' loss:(pok='+lc.pokCount+',loss='+lc.lossRate+'%) prod:(pok='+pc.pokCount+',loss='+pc.lossRate+'%)')
-        }
-      }
-      console.log('[DBG] 총 차이='+diffCnt+'건 / '+algoLoss.combos.length+'건')
-    }
-  })()
   // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
   var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
   simCombos     = activeCache.combos
