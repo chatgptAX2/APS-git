@@ -11137,8 +11137,8 @@ function runCombinationAlgorithm(orders, mode) {
     cb._productivityScore = pc
   })
 
-  // 기본 정렬: 현재 활성 탭 기준 (초기값 'loss')
-  sortCombos(combos, _simCurrentTab || 'loss')
+  // 기본 정렬: mode 파라미터 기준 (_simCurrentTab 전역 변수 사용 금지 — 두 mode 동시 계산 시 오염)
+  sortCombos(combos, _mode)
   combos.forEach(function(cb, i) { cb.comboId = i + 1 })
 
   // ── 미배치 오더 계산 ─────────────────────────────────────────
@@ -11421,6 +11421,14 @@ async function simGenerate() {
   // 두 결과 캐시 저장
   _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
   _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
+
+  // [디버그] 두 mode 결과 비교 로그
+  var _lossAvg  = algoLoss.combos.length  ? (algoLoss.combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/algoLoss.combos.length).toFixed(1)  : '0.0'
+  var _prodAvg  = algoProd.combos.length  ? (algoProd.combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/algoProd.combos.length).toFixed(1)  : '0.0'
+  var _lossPok  = algoLoss.combos.length  ? Math.round(algoLoss.combos.reduce(function(s,c){ return s+(c.pokCount||1) },0)/algoLoss.combos.length) : 0
+  var _prodPok  = algoProd.combos.length  ? Math.round(algoProd.combos.reduce(function(s,c){ return s+(c.pokCount||1) },0)/algoProd.combos.length) : 0
+  console.log('[SimCache] loss모드: 조합'+algoLoss.combos.length+'건, 평균Loss='+_lossAvg+'%, 평균폭수='+_lossPok)
+  console.log('[SimCache] prod모드: 조합'+algoProd.combos.length+'건, 평균Loss='+_prodAvg+'%, 평균폭수='+_prodPok)
 
   // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
   var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
