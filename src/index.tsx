@@ -10423,12 +10423,6 @@ function runCombinationAlgorithm(orders, mode) {
     // ════════════════════════════════════════════════════════════
     var remaining = sorted.slice()  // 아직 배치되지 않은 오더
     var lockedBuckets = []          // Zero-loss 확정 버킷
-    // [디버그] 그룹별 remaining/dwidthLocked 상황 출력
-    if (typeof console !== 'undefined') {
-      console.log('[BFD-DEBUG]['+_mode+'] key='+key+' sorted='+sorted.length+' remaining='+remaining.length+' dwidthLocked='+dwidthLocked.length+' maxW='+maxW+' maxPok='+maxPok)
-      var _pwList = remaining.slice(0,10).map(function(o){ return o._pw }).join(',')
-      console.log('[BFD-DEBUG]['+_mode+'] remaining 지폭 (앞10개): ['+_pwList+']')
-    }
 
     // Exact Fit 탐색 반복 (남은 오더로 계속 시도)
     var MAX_EXACT_ITER = 50   // 무한루프 방지
@@ -10540,8 +10534,6 @@ function runCombinationAlgorithm(orders, mode) {
     // 남은 오더 BFD 배치
     // [로스율 우선] ① Exact Fit → ② Loss 최소 (폭수는 부차)
     // [생산성 우선] ① Exact Fit → ② 폭수 많은 버킷 → ③ Loss 최소
-    var _bfdMergeCnt = 0  // [디버그] 기존 버킷에 합류한 횟수
-    var _bfdNewCnt   = 0  // [디버그] 새 버킷 생성 횟수
     remaining.forEach(function(order) {
       var bestIdx     = -1
       var bestLoss    = Infinity
@@ -10582,7 +10574,6 @@ function runCombinationAlgorithm(orders, mode) {
       })
 
       if (bestIdx >= 0) {
-        _bfdMergeCnt++
         buckets[bestIdx].orders.push(order)
         buckets[bestIdx].rawWidth += order._pw
         // Exact Fit 달성 시 잠금 처리
@@ -10590,14 +10581,9 @@ function runCombinationAlgorithm(orders, mode) {
         var total = calcTotalW(bkt.rawWidth, bkt.orders.length)
         if (total === maxW) bkt.locked = true
       } else {
-        _bfdNewCnt++
         buckets.push({ orders: [order], rawWidth: order._pw, locked: false })
       }
     })
-    // [디버그] BFD 결과 요약
-    if (typeof console !== 'undefined') {
-      console.log('[BFD-DEBUG]['+_mode+'] key='+key+' → 합류='+_bfdMergeCnt+' 새버킷='+_bfdNewCnt+' 최종버킷수='+buckets.length)
-    }
     // 로스율 우선 모드: BFD 후 버킷을 Loss 오름차순으로 재정렬
     // → 이후 repackPass가 Loss 낮은 버킷을 우선 처리하도록 유도
     if (_mode === 'loss') {
@@ -10961,8 +10947,10 @@ function runCombinationAlgorithm(orders, mode) {
       }
 
       pc.orders.forEach(function(order) {
-        // goodCombo에 편입 시도 (Best Fit, Exact Fit 우선)
-        var bestGi = -1, bestLoss2 = Infinity, bestIsExact2 = false
+        // goodCombo에 편입 시도
+        // [로스율 우선] Exact Fit → Loss 최소
+        // [생산성 우선] Exact Fit → 폭수 많은 goodCombo 우선 → Loss 최소
+        var bestGi = -1, bestLoss2 = Infinity, bestIsExact2 = false, bestPok2 = -1
         goodIdx.forEach(function(gi) {
           var gc = combos[gi]
           if (gc.isZeroLoss) return  // Zero-loss 잠금 조합엔 추가 불가
@@ -10999,10 +10987,21 @@ function runCombinationAlgorithm(orders, mode) {
           }
           var newLoss2 = gc.maxWidth - newTotalW
           var isExact2 = (newLoss2 === 0)
+          var curPok2  = gc.pokCount  // 현재 폭수 (편입 전)
           if (isExact2 && !bestIsExact2) {
-            bestIsExact2 = true; bestLoss2 = 0; bestGi = gi
-          } else if (!isExact2 && !bestIsExact2 && newLoss2 < bestLoss2) {
-            bestLoss2 = newLoss2; bestGi = gi
+            bestIsExact2 = true; bestLoss2 = 0; bestPok2 = curPok2; bestGi = gi
+          } else if (isExact2 && bestIsExact2) {
+            if (curPok2 > bestPok2) { bestPok2 = curPok2; bestGi = gi }
+          } else if (!isExact2 && !bestIsExact2) {
+            if (_mode === 'loss') {
+              // [로스율 우선] Loss 최소 → 동일 loss면 폭수 많은 쪽
+              if (newLoss2 < bestLoss2) { bestLoss2 = newLoss2; bestPok2 = curPok2; bestGi = gi }
+              else if (newLoss2 === bestLoss2 && curPok2 > bestPok2) { bestPok2 = curPok2; bestGi = gi }
+            } else {
+              // [생산성 우선] 폭수 많은 goodCombo 우선 → 동일 폭수면 Loss 최소
+              if (curPok2 > bestPok2) { bestPok2 = curPok2; bestLoss2 = newLoss2; bestGi = gi }
+              else if (curPok2 === bestPok2 && newLoss2 < bestLoss2) { bestLoss2 = newLoss2; bestGi = gi }
+            }
           }
         })
 
@@ -11081,17 +11080,29 @@ function runCombinationAlgorithm(orders, mode) {
       }
 
       orders2.forEach(function(order) {
-        var bestBi = -1, bestLoss3 = Infinity, bestIsExact3 = false
+        // repackPool 내 재조합도 mode 분기
+        // [로스율 우선] Exact Fit → Loss 최소
+        // [생산성 우선] Exact Fit → 폭수 많은 버킷 → Loss 최소
+        var bestBi = -1, bestLoss3 = Infinity, bestIsExact3 = false, bestPok3 = -1
         rBuckets.forEach(function(bkt, bi) {
           if (bkt.locked) return
           if (!canFit2(bkt, order)) return
           var newTotal = bkt.rawWidth + order._pw
           var loss3 = maxW2 - newTotal
           var isExact3 = (loss3 === 0)
+          var curPok3 = bkt.orders.length
           if (isExact3 && !bestIsExact3) {
-            bestIsExact3 = true; bestLoss3 = 0; bestBi = bi
-          } else if (!isExact3 && !bestIsExact3 && loss3 < bestLoss3) {
-            bestLoss3 = loss3; bestBi = bi
+            bestIsExact3 = true; bestLoss3 = 0; bestPok3 = curPok3; bestBi = bi
+          } else if (isExact3 && bestIsExact3) {
+            if (curPok3 > bestPok3) { bestPok3 = curPok3; bestBi = bi }
+          } else if (!isExact3 && !bestIsExact3) {
+            if (_mode === 'loss') {
+              if (loss3 < bestLoss3) { bestLoss3 = loss3; bestPok3 = curPok3; bestBi = bi }
+              else if (loss3 === bestLoss3 && curPok3 > bestPok3) { bestPok3 = curPok3; bestBi = bi }
+            } else {
+              if (curPok3 > bestPok3) { bestPok3 = curPok3; bestLoss3 = loss3; bestBi = bi }
+              else if (curPok3 === bestPok3 && loss3 < bestLoss3) { bestLoss3 = loss3; bestBi = bi }
+            }
           }
         })
         if (bestBi >= 0) {
@@ -11437,13 +11448,6 @@ async function simGenerate() {
   _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
 
   // [디버그] 두 mode 결과 비교 로그
-  var _lossAvg  = algoLoss.combos.length  ? (algoLoss.combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/algoLoss.combos.length).toFixed(1)  : '0.0'
-  var _prodAvg  = algoProd.combos.length  ? (algoProd.combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/algoProd.combos.length).toFixed(1)  : '0.0'
-  var _lossPok  = algoLoss.combos.length  ? Math.round(algoLoss.combos.reduce(function(s,c){ return s+(c.pokCount||1) },0)/algoLoss.combos.length) : 0
-  var _prodPok  = algoProd.combos.length  ? Math.round(algoProd.combos.reduce(function(s,c){ return s+(c.pokCount||1) },0)/algoProd.combos.length) : 0
-  console.log('[SimCache] loss모드: 조합'+algoLoss.combos.length+'건, 평균Loss='+_lossAvg+'%, 평균폭수='+_lossPok)
-  console.log('[SimCache] prod모드: 조합'+algoProd.combos.length+'건, 평균Loss='+_prodAvg+'%, 평균폭수='+_prodPok)
-
   // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
   var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
   simCombos     = activeCache.combos
