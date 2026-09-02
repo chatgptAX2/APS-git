@@ -9847,8 +9847,9 @@ function setSimState(state) {
 // 예외 오더 판별 — 제약조건 설정(localStorage)을 우선, 시뮬레이션 UI는 보조
 function isExcludedOrder(o) {
   const c = getConstraints()
-  // ① SAP 상태가 EXCLUDED인 오더 — 무조건 분리 (제약조건 설정과 무관)
-  if (o.status === 'EXCLUDED')                                             return '예외처리 오더 (상태)'
+  // ① SAP 상태가 EXCLUDED인 오더 — c.excFlagged 설정에 따라 제어
+  //    "예외처리 플래그 오더" 체크박스를 해제하면 EXCLUDED 상태여도 배치에 포함
+  if (o.status === 'EXCLUDED' && c.excFlagged)                            return '예외처리 오더 (상태)'
   // ② 사용자가 수동으로 설정한 예외 플래그(isExcluded) — c.excFlagged 설정에 따라 제어
   //    "예외처리 플래그 오더" 체크박스를 해제하면 isExcluded=true여도 제외하지 않음
   if (c.excFlagged  && o.isExcluded)                                       return '예외 플래그'
@@ -11403,8 +11404,13 @@ async function simGenerate() {
   const basisWeight = (document.getElementById('sim-basisWeight')||{}).value||''
   const orderStatus = (document.getElementById('sim-orderStatus')||{}).value||''
 
-  // DB저장 오더 중 OPEN 상태만 기본 선적용
-  let filtered = allOrders.filter(o => o.status === 'OPEN')
+  // DB저장 오더 중 OPEN 상태 기본 선적용
+  // sim-exc-flagged 체크박스가 해제된 경우 EXCLUDED 상태 오더도 포함 (예외처리 무시 원칙)
+  const excFlaggedChk = document.getElementById('sim-exc-flagged') as HTMLInputElement
+  const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
+  let filtered = allOrders.filter(o =>
+    o.status === 'OPEN' || (!excFlaggedOn && o.status === 'EXCLUDED')
+  )
   if (plant)       filtered = filtered.filter(o => o.plant       === plant)
   if (machineNo)   filtered = filtered.filter(o => o.machineNo   === machineNo)
   if (basisWeight) filtered = filtered.filter(o => o.basisWeight === Number(basisWeight))
