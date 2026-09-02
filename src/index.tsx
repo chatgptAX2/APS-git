@@ -11447,7 +11447,30 @@ async function simGenerate() {
   _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
   _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
 
-  // [디버그] 두 mode 결과 비교 로그
+  // [디버그] 두 mode 결과 상세 비교
+  ;(function dbgCompare() {
+    function summarize(combos, label) {
+      var avgLoss = combos.length ? (combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/combos.length).toFixed(1) : '0.0'
+      var pokDist = {}
+      combos.forEach(function(c){ var p = c.pokCount||1; pokDist[p] = (pokDist[p]||0)+1 })
+      var poorCnt = combos.filter(function(c){ return parseFloat(c.lossRate)>15 }).length
+      console.log('[DBG]['+label+'] 조합='+combos.length+' avgLoss='+avgLoss+'% poor(>15%)='+poorCnt+' pokDist='+JSON.stringify(pokDist))
+    }
+    summarize(algoLoss.combos, 'loss')
+    summarize(algoProd.combos, 'prod')
+    // 조합별 차이 찾기 (콤보 수가 같을 때)
+    if (algoLoss.combos.length === algoProd.combos.length) {
+      var diffCnt = 0
+      for (var _di = 0; _di < algoLoss.combos.length; _di++) {
+        var lc = algoLoss.combos[_di], pc = algoProd.combos[_di]
+        if (lc.pokCount !== pc.pokCount || lc.lossRate !== pc.lossRate) {
+          diffCnt++
+          if (diffCnt <= 3) console.log('[DBG] diff#'+_di+' loss:(pok='+lc.pokCount+',loss='+lc.lossRate+'%) prod:(pok='+pc.pokCount+',loss='+pc.lossRate+'%)')
+        }
+      }
+      console.log('[DBG] 총 차이='+diffCnt+'건 / '+algoLoss.combos.length+'건')
+    }
+  })()
   // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
   var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
   simCombos     = activeCache.combos
