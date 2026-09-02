@@ -9836,11 +9836,13 @@ function setSimState(state) {
 // 예외 오더 판별 — 제약조건 설정(localStorage)을 우선, 시뮬레이션 UI는 보조
 function isExcludedOrder(o) {
   const c = getConstraints()
-  // 예외처리(EXCLUDED) 오더는 항상 지폭조합 제외
-  if (o.isExcluded || o.status === 'EXCLUDED')                            return '예외처리 오더'
+  // ① SAP 상태가 EXCLUDED인 오더 — 무조건 분리 (제약조건 설정과 무관)
+  if (o.status === 'EXCLUDED')                                             return '예외처리 오더 (상태)'
+  // ② 사용자가 수동으로 설정한 예외 플래그(isExcluded) — c.excFlagged 설정에 따라 제어
+  //    "예외처리 플래그 오더" 체크박스를 해제하면 isExcluded=true여도 제외하지 않음
+  if (c.excFlagged  && o.isExcluded)                                       return '예외 플래그'
   if (c.excJapan    && o.orderType === '일본수출')                         return '일본수출 분리'
   if (c.excSpecial  && o.orderType === '특수지')                           return '특수지 분리'
-  if (c.excFlagged  && o.isExcluded)                                       return '예외 플래그'
   if (c.excPhil     && o.basisWeight === 450
       && (o.paperTypeCode === 'PHL' || (o.matCode||'').includes('PHL')))   return '필리핀 450G 분리'
   if (c.excCustomers.length > 0 && c.excCustomers.includes(o.customerCode)) return '고객코드 분리 ('+o.customerCode+')'
