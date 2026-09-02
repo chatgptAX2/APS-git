@@ -11450,7 +11450,9 @@ async function simGenerate() {
   // [디버그] 두 mode 결과 상세 비교
   ;(function dbgCompare() {
     function summarize(combos, label) {
-      var avgLoss = combos.length ? (combos.reduce(function(s,c){ return s+Number(c.lossRate) },0)/combos.length).toFixed(1) : '0.0'
+      var avgLoss = combos.length
+        ? (combos.reduce(function(s,c){ return s + (c.maxWidth>0 ? c.loss/c.maxWidth*100 : Number(c.lossRate)) },0)/combos.length).toFixed(2)
+        : '0.0'
       var pokDist = {}
       combos.forEach(function(c){ var p = c.pokCount||1; pokDist[p] = (pokDist[p]||0)+1 })
       var poorCnt = combos.filter(function(c){ return parseFloat(c.lossRate)>15 }).length
@@ -12188,7 +12190,10 @@ function renderSimResult(combos, unassigned, _keepTab) {
 
   const totalTon  = combos.reduce((s,c) => s + Number(c.totalTon), 0)
   const totalOrds = combos.reduce((s,c) => s + c.orders.length, 0)
-  const avgLoss   = combos.length ? (combos.reduce((s,c) => s + Number(c.lossRate), 0) / combos.length).toFixed(1) : '0.0'
+  // avgLoss: lossRate는 toFixed(1) 문자열이라 정밀도 손실 발생 → loss/maxWidth 원본값으로 계산
+  const avgLoss   = combos.length
+    ? (combos.reduce((s,c) => s + (c.maxWidth > 0 ? (c.loss / c.maxWidth * 100) : Number(c.lossRate)), 0) / combos.length).toFixed(2)
+    : '0.0'
   const unassignedCnt = unassigned ? unassigned.length : 0
 
   // Roll / Sheet TON 집계 (isRollOrder + getOrderTon 사용)
@@ -12215,7 +12220,7 @@ function renderSimResult(combos, unassigned, _keepTab) {
   if (elTotal)      elTotal.textContent      = combos.length
   if (elOrders)     elOrders.textContent     = totalOrds
   if (elTon)        elTon.textContent        = totalTon.toFixed(3)
-  if (elLoss)       elLoss.textContent       = avgLoss + '%'
+  if (elLoss)       elLoss.textContent       = avgLoss + '%'  // 소수점 2자리
   if (elUnassigned) elUnassigned.textContent = unassignedCnt > 0 ? unassignedCnt + '건' : '없음'
 
   // 평균 폭 활용률 업데이트
