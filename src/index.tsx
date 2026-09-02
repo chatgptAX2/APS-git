@@ -6058,7 +6058,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
           <div class="section-body" style="padding-bottom:6px;">
             <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:12px;">
               <div class="stat-mini"><div class="sv" id="sr-total"      style="color:#a78bfa;">-</div><div class="sl">조합 수</div></div>
-              <div class="stat-mini"><div class="sv" id="sr-orders"     style="color:#60a5fa;">-</div><div class="sl">포함 오더</div></div>
+              <div class="stat-mini"><div class="sv" id="sr-orders"     style="color:#60a5fa;">-</div><div class="sl">포함 오더<span id="sr-orders-sub" style="display:block;font-size:10px;font-weight:400;color:#94a3b8;margin-top:1px;"></span></div></div>
               <div class="stat-mini"><div class="sv" id="sr-ton"        style="color:#34d399;">-</div><div class="sl">합계 TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-roll-ton"   style="color:#38bdf8;">-<span id="sr-roll-pct" style="font-size:11px;font-weight:400;color:#7dd3fc;margin-left:4px;"></span></div><div class="sl">Roll TON</div></div>
               <div class="stat-mini"><div class="sv" id="sr-sheet-ton"  style="color:#c084fc;">-<span id="sr-sheet-pct" style="font-size:11px;font-weight:400;color:#d8b4fe;margin-left:4px;"></span></div><div class="sl">Sheet TON</div></div>
@@ -12178,12 +12178,14 @@ function renderSimResult(combos, unassigned, _keepTab) {
   combos.forEach(function(cb) { cb._cachedCardHtml = null })
 
   const totalTon  = combos.reduce((s,c) => s + Number(c.totalTon), 0)
-  const totalOrds = combos.reduce((s,c) => s + c.orders.length, 0)
+  const assignedOrds  = combos.reduce((s,c) => s + c.orders.length, 0)
+  const unassignedCnt = unassigned ? unassigned.length : 0
+  // "포함 오더" = 배치된 오더 + 미배치 오더 (시뮬레이션 대상 전체)
+  const totalOrds = assignedOrds + unassignedCnt
   // avgLoss: lossRate는 toFixed(1) 문자열이라 정밀도 손실 발생 → loss/maxWidth 원본값으로 계산
   const avgLoss   = combos.length
     ? (combos.reduce((s,c) => s + (c.maxWidth > 0 ? (c.loss / c.maxWidth * 100) : Number(c.lossRate)), 0) / combos.length).toFixed(2)
     : '0.0'
-  const unassignedCnt = unassigned ? unassigned.length : 0
 
   // Roll / Sheet TON 집계 (isRollOrder + getOrderTon 사용)
   var rollTon  = 0
@@ -12203,11 +12205,22 @@ function renderSimResult(combos, unassigned, _keepTab) {
 
   const elTotal      = document.getElementById('sr-total')
   const elOrders     = document.getElementById('sr-orders')
+  const elOrdersSub  = document.getElementById('sr-orders-sub')
   const elTon        = document.getElementById('sr-ton')
   const elLoss       = document.getElementById('sr-loss')
   const elUnassigned = document.getElementById('sr-unassigned')
   if (elTotal)      elTotal.textContent      = combos.length
   if (elOrders)     elOrders.textContent     = totalOrds
+  // 하위 텍스트: 배치 수 / 미배치 수 분리 표시
+  if (elOrdersSub) {
+    if (unassignedCnt > 0) {
+      elOrdersSub.textContent = '배치 ' + assignedOrds + ' / 미배치 ' + unassignedCnt
+      elOrdersSub.style.color = '#f87171'
+    } else {
+      elOrdersSub.textContent = '전체 배치 완료'
+      elOrdersSub.style.color = '#34d399'
+    }
+  }
   if (elTon)        elTon.textContent        = totalTon.toFixed(3)
   if (elLoss)       elLoss.textContent       = avgLoss + '%'  // 소수점 2자리
   if (elUnassigned) elUnassigned.textContent = unassignedCnt > 0 ? unassignedCnt + '건' : '없음'
