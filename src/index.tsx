@@ -9071,7 +9071,7 @@ function loadConstraintValues() {
   // sim-exc-* 체크박스도 동기화 (시뮬레이션 탭과 제약조건 탭 연동)
   const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
   ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
-    const el = document.getElementById(simId) as HTMLInputElement
+    const el = document.getElementById(simId)
     if (el) el.checked = g(cKey) !== false && g(cKey) !== 'false'
   })
   // 강조 수치 카드 업데이트
@@ -9147,7 +9147,7 @@ function saveConstraints() {
   _constraintSnapshot = null
   // sim-exc-* 체크박스 즉시 동기화
   ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
-    const el = document.getElementById(simId) as HTMLInputElement
+    const el = document.getElementById(simId)
     if (el) el.checked = data[cKey] !== false && data[cKey] !== 'false'
   })
   // 강조 수치 카드 갱신
@@ -11416,7 +11416,7 @@ async function simGenerate() {
 
   // DB저장 오더 중 OPEN 상태 기본 선적용
   // sim-exc-flagged 체크박스가 해제된 경우 EXCLUDED 상태 오더도 포함 (예외처리 무시 원칙)
-  const excFlaggedChk = document.getElementById('sim-exc-flagged') as HTMLInputElement
+  const excFlaggedChk = document.getElementById('sim-exc-flagged')
   const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
   let filtered = allOrders.filter(o =>
     o.status === 'OPEN' || (!excFlaggedOn && o.status === 'EXCLUDED')
