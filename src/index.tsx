@@ -5991,9 +5991,9 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
               <div style="display:flex;flex-direction:column;gap:5px;">
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-japan" checked> 일본수출 분리</label>
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-special" checked> 특수지 분리</label>
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-flagged" checked> 예외 플래그 분리</label>
+                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-japan"> 일본수출 분리</label>
+                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-special"> 특수지 분리</label>
+                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-flagged"> 예외 플래그 분리</label>
               </div>
             </div>
           </div>
@@ -9068,8 +9068,13 @@ function loadConstraintValues() {
     if (el.type === 'checkbox') el.checked = val
     else el.value = val
   })
-  // 강조 수치 카드 업데이트
+  // sim-exc-* 체크박스도 동기화 (시뮬레이션 탭과 제약조건 탭 연동)
   const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
+  ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
+    const el = document.getElementById(simId) as HTMLInputElement
+    if (el) el.checked = g(cKey) !== false && g(cKey) !== 'false'
+  })
+  // 강조 수치 카드 업데이트
   const mimiDisp    = document.getElementById('cst-mimi-disp')
   const noprodDisp  = document.getElementById('cst-noprod-disp')
   const limit889Disp= document.getElementById('cst-889limit-disp')
@@ -9140,6 +9145,11 @@ function saveConstraints() {
   })
   localStorage.setItem('klean-aps-constraints', JSON.stringify(data))
   _constraintSnapshot = null
+  // sim-exc-* 체크박스 즉시 동기화
+  ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
+    const el = document.getElementById(simId) as HTMLInputElement
+    if (el) el.checked = data[cKey] !== false && data[cKey] !== 'false'
+  })
   // 강조 수치 카드 갱신
   const mimiDisp    = document.getElementById('cst-mimi-disp')
   const noprodDisp  = document.getElementById('cst-noprod-disp')
