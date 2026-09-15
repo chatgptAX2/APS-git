@@ -3649,9 +3649,9 @@ body{
 }
 
 /* ── 메인 ── */
-#main-area{flex:1;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+#main-area{flex:1;height:100vh;overflow:hidden;display:flex;flex-direction:column;min-width:0;}
 #page-content-wrap{flex:1;overflow:hidden;position:relative;}
-.page-scroll{height:100%;overflow-y:auto;padding:16px 28px 24px;}
+.page-scroll{height:100%;overflow-y:auto;padding:16px 20px 24px;}
 
 /* ── 카드 ── */
 .section-card{
@@ -4319,9 +4319,122 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 /* 재조합 바 */
 #ai-recombine-bar { transition:opacity .25s; }
 #ai-recombine-bar[style*="flex"] { animation: fadeInUp .25s ease; }
+/* 시뮬레이션 스크롤 하단 AI 패널 여유 */
+.sim-page-scroll { padding-bottom: 72px; }
+/* AI 패널 left 기본값 (사이드바 230px + 여유 30px) */
+:root { --ai-panel-left: 244px; }
+/* 사이드바 collapsed 시 */
+#sidebar-wrap.collapsed ~ * #sim-ai-panel,
+body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
+
+/* ═══════════════════════════════════════════════
+   반응형 레이아웃
+═══════════════════════════════════════════════ */
+
+/* ── 시뮬레이션 2단 그리드 클래스 ── */
+.sim-body-grid {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+/* ── 시뮬레이션 통계 그리드 ── */
+.sim-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+/* ── 시뮬레이션 헤더 버튼 그룹 ── */
+.sim-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sim-header-title { min-width: 0; }
+.sim-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* ── 사이드바 오버레이 backdrop ── */
+#sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.45);
+  z-index: 199;
+}
+#sidebar-overlay.show { display: block; }
+
+/* ── 1280px 이하: 필터 패널 약간 좁힘 ── */
+@media (max-width: 1280px) {
+  .sim-body-grid { grid-template-columns: 220px 1fr; }
+  .page-scroll { padding: 12px 16px 72px; }
+}
+
+/* ── 1024px 이하: 사이드바 오버레이, 필터 접기 ── */
+@media (max-width: 1024px) {
+  /* AI 패널 full width */
+  :root { --ai-panel-left: 0px; }
+  /* 사이드바 → 오버레이 모드 */
+  #sidebar-wrap {
+    position: fixed;
+    top: 0; left: 0;
+    height: 100vh;
+    z-index: 200;
+  }
+  #sidebar {
+    box-shadow: 4px 0 24px rgba(0,0,0,.35);
+  }
+  /* 기본 숨김 (collapsed) */
+  #sidebar-wrap:not(.overlay-open) #sidebar { width: 0 !important; border-right: none !important; }
+  #sidebar-wrap.overlay-open #sidebar { width: 230px !important; }
+  /* 토글 버튼 항상 노출 */
+  #sidebar-toggle-btn { right: -14px; width: 14px; }
+
+  /* 메인 영역 full width */
+  #main-area { margin-left: 0 !important; }
+
+  /* 시뮬레이션 그리드 1단 */
+  .sim-body-grid { grid-template-columns: 1fr; }
+
+  /* 시뮬레이션 통계 4열 */
+  .sim-stat-grid { grid-template-columns: repeat(4, 1fr); }
+
+  .page-scroll { padding: 10px 12px 72px; }
+}
+
+/* ── 768px 이하: 더 촘촘한 레이아웃 ── */
+@media (max-width: 768px) {
+  .sim-stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .sim-action-btn { padding: 6px 10px; font-size: 11px; }
+  .page-scroll { padding: 8px 8px 72px; }
+  .page-header { padding: 12px 12px 0; }
+  /* 대시보드 그리드 */
+  .dash-grid { grid-template-columns: repeat(2, 1fr) !important; }
+  /* 필터 그리드 */
+  .fg-8 { grid-template-columns: repeat(2, 1fr) !important; }
+}
+
+/* ── 480px 이하 ── */
+@media (max-width: 480px) {
+  .sim-stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .sim-header-btns { gap: 4px; }
+  .sim-action-btn { padding: 5px 8px; font-size: 11px; gap: 4px; }
+  .page-scroll { padding: 6px 6px 72px; }
+}
 </style>
 </head>
 <body>
+<div id="sidebar-overlay" onclick="closeSidebarOverlay()"></div>
 <div style="display:flex;height:100vh;">
 
 <!-- ══════════ 사이드바 ══════════ -->
@@ -5891,23 +6004,23 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 <div id="page-simulation" style="display:none;height:100%;flex-direction:column;">
   <!-- 헤더: 타이틀 + 4버튼 -->
   <div class="page-header" style="padding-bottom:14px;border-bottom:1px solid var(--border);">
-    <div style="display:flex;align-items:center;justify-content:space-between;">
-      <div>
+    <div class="sim-header-row">
+      <div class="sim-header-title">
         <div class="page-title"><i class="fas fa-layer-group" style="color:#a78bfa;"></i>지폭조합 시뮬레이션</div>
         <div class="page-sub">오더를 선택하여 지폭조합을 생성하고 SAP 생산오더로 전달합니다</div>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;">
+      <div class="sim-header-btns">
         <button class="sim-action-btn sab-generate" id="btn-sim-generate" onclick="simGenerate()">
           <i class="fas fa-magic"></i> 생성
         </button>
-        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;flex-shrink:0;"></div>
         <button class="sim-action-btn sab-confirm"   id="btn-sim-confirm"   onclick="simConfirm()"   disabled>
           <i class="fas fa-check-double"></i> 확정
         </button>
         <button class="sim-action-btn sab-unconfirm" id="btn-sim-unconfirm" onclick="simUnconfirm()" disabled>
           <i class="fas fa-undo-alt"></i> 확정취소
         </button>
-        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;flex-shrink:0;"></div>
         <button class="sim-action-btn sab-order"     id="btn-sim-order"     onclick="simSendOrder()" disabled>
           <i class="fas fa-paper-plane"></i> 오더생성
         </button>
@@ -5948,8 +6061,8 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
     </div>
   </div>
 
-  <div class="page-scroll" style="padding-bottom:72px;">
-    <div style="display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start;">
+  <div class="page-scroll sim-page-scroll">
+    <div class="sim-body-grid">
 
       <!-- 좌: 조회 조건 패널 -->
       <div style="display:flex;flex-direction:column;gap:12px;">
@@ -6064,7 +6177,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
             </button>
           </div>
           <div class="section-body" style="padding-bottom:6px;">
-            <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px;margin-bottom:12px;">
+            <div class="sim-stat-grid">
               <div class="stat-mini"><div class="sv" id="sr-total"      style="color:#a78bfa;">-</div><div class="sl">조합 수</div></div>
               <div class="stat-mini"><div class="sv" id="sr-orders"     style="color:#60a5fa;">-</div><div class="sl">포함 오더<span id="sr-orders-sub" style="display:block;font-size:10px;font-weight:400;color:#94a3b8;margin-top:1px;"></span></div></div>
               <div class="stat-mini"><div class="sv" id="sr-ton"        style="color:#34d399;">-</div><div class="sl">합계 TON</div></div>
@@ -6290,7 +6403,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 </div>
 
 <!-- ══ AI 분석 어시스턴트 슬라이드업 패널 (전체 앱 고정 우하단) ══ -->
-<div id="sim-ai-panel" style="position:fixed;bottom:0;left:260px;right:0;z-index:200;display:none;flex-direction:column;background:var(--bg-card,#0f172a);border-top:2px solid #7c3aed;box-shadow:0 -6px 32px rgba(0,0,0,.45),0 -2px 8px rgba(124,58,237,.3);height:52px;overflow:hidden;transition:height .3s cubic-bezier(.4,0,.2,1);">
+<div id="sim-ai-panel" style="position:fixed;bottom:0;left:var(--ai-panel-left,260px);right:0;z-index:200;display:none;flex-direction:column;background:var(--bg-card,#0f172a);border-top:2px solid #7c3aed;box-shadow:0 -6px 32px rgba(0,0,0,.45),0 -2px 8px rgba(124,58,237,.3);height:52px;overflow:hidden;transition:height .3s cubic-bezier(.4,0,.2,1),left .25s ease;">
 
   <!-- 탭 핸들 (항상 표시) -->
   <div onclick="toggleAiPanel()" style="display:flex;align-items:center;gap:10px;padding:0 20px;height:52px;cursor:pointer;flex-shrink:0;background:linear-gradient(90deg,rgba(99,102,241,.15) 0%,transparent 60%);user-select:none;">
@@ -7208,19 +7321,44 @@ function toggleTheme() {
 
 /* ── 사이드바 토글 ── */
 function toggleSidebar() {
-  const wrap = document.getElementById('sidebar-wrap')
-  const btn  = document.getElementById('sidebar-toggle-btn')
+  const wrap     = document.getElementById('sidebar-wrap')
+  const overlay  = document.getElementById('sidebar-overlay')
+  const btn      = document.getElementById('sidebar-toggle-btn')
   if (!wrap) return
-  const collapsed = wrap.classList.toggle('collapsed')
-  if (btn) {
-    btn.innerHTML = collapsed ? '▶' : '◀'
-    btn.title     = collapsed ? '사이드바 열기' : '사이드바 접기'
+  const isMobile = window.innerWidth <= 1024
+  if (isMobile) {
+    // 오버레이 모드
+    const open = wrap.classList.toggle('overlay-open')
+    if (overlay) overlay.classList.toggle('show', open)
+    if (btn) { btn.innerHTML = open ? '◀' : '▶'; btn.title = open ? '사이드바 접기' : '사이드바 열기' }
+  } else {
+    // 데스크탑 collapsed 모드
+    const collapsed = wrap.classList.toggle('collapsed')
+    if (btn) { btn.innerHTML = collapsed ? '▶' : '◀'; btn.title = collapsed ? '사이드바 열기' : '사이드바 접기' }
+    try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
   }
-  try { localStorage.setItem('sidebarCollapsed', collapsed ? '1' : '0') } catch(e){}
+}
+
+function closeSidebarOverlay() {
+  const wrap    = document.getElementById('sidebar-wrap')
+  const overlay = document.getElementById('sidebar-overlay')
+  const btn     = document.getElementById('sidebar-toggle-btn')
+  if (wrap)    { wrap.classList.remove('overlay-open') }
+  if (overlay) { overlay.classList.remove('show') }
+  if (btn)     { btn.innerHTML = '▶'; btn.title = '사이드바 열기' }
 }
 
 /* ── 사이드바 초기 상태 복원 ── */
 function initSidebar() {
+  const isMobile = window.innerWidth <= 1024
+  if (isMobile) {
+    // 모바일: 기본 숨김 상태
+    const wrap = document.getElementById('sidebar-wrap')
+    const btn  = document.getElementById('sidebar-toggle-btn')
+    if (wrap)  wrap.classList.remove('overlay-open', 'collapsed')
+    if (btn)   { btn.innerHTML = '▶'; btn.title = '사이드바 열기' }
+    return
+  }
   try {
     const saved = localStorage.getItem('sidebarCollapsed')
     const wrap  = document.getElementById('sidebar-wrap')
@@ -13965,6 +14103,18 @@ document.addEventListener('keydown', function(e) {
   if (e.key === 'Escape') {
     const modal = document.getElementById('modal-exclude')
     if (modal && modal.style.display === 'flex') closeExcludeModal()
+    // 사이드바 오버레이 닫기 (모바일)
+    closeSidebarOverlay()
+  }
+})
+// 창 크기 변경 시 사이드바 상태 재조정
+window.addEventListener('resize', function() {
+  if (window.innerWidth > 1024) {
+    // 데스크탑으로 전환 시 오버레이 정리
+    const wrap    = document.getElementById('sidebar-wrap')
+    const overlay = document.getElementById('sidebar-overlay')
+    if (wrap)    wrap.classList.remove('overlay-open')
+    if (overlay) overlay.classList.remove('show')
   }
 })
 </script>
