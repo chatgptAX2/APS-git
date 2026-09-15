@@ -5996,6 +5996,14 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
                 <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-flagged"> 예외 플래그 분리</label>
               </div>
             </div>
+            <!-- 확정 오더 제외 옵션 -->
+            <div style="padding-top:10px;border-top:1px solid var(--border);">
+              <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</div>
+              <div id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);margin-bottom:6px;">확정된 오더: 0건</div>
+              <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed" style="width:100%;padding:6px 10px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;display:none;">
+                <i class="fas fa-undo"></i> 확정 제외 초기화 (전부 재포함)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -6115,6 +6123,10 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
           <div class="section-title" style="color:#fb923c;">
             <i class="fas fa-exclamation-circle" style="color:#fb923c;"></i>미배치 오더
             <span id="sim-unassigned-count" class="count-badge" style="margin-left:8px;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);"></span>
+            <!-- 수기 조합 버튼 -->
+            <button onclick="openManualComboModal()" style="margin-left:auto;padding:5px 14px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #fb923c55;background:#1a0e00;color:#fb923c;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all .15s;" title="미배치 오더를 직접 선택해 수기 조합을 생성합니다">
+              <i class="fas fa-hand-pointer"></i> 수기 조합 만들기
+            </button>
           </div>
           <!-- 요약 스탯 -->
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 16px 14px;">
@@ -6126,6 +6138,7 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
             <table class="data-table" style="font-size:12px;">
               <thead>
                 <tr>
+                  <th style="width:36px;"><input type="checkbox" id="unassigned-chk-all" onchange="unassignedSelectAll(this.checked)" title="전체 선택" style="cursor:pointer;accent-color:#fb923c;"></th>
                   <th>오더번호</th><th>납품처</th><th>호기</th><th>지종</th>
                   <th>평량</th><th>지폭</th><th>수량</th><th>자재코드</th>
                   <th>미배치 사유</th>
@@ -6133,6 +6146,16 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
               </thead>
               <tbody id="sim-unassigned-tbody"></tbody>
             </table>
+          </div>
+          <!-- 선택 후 액션 바 -->
+          <div id="unassigned-action-bar" style="display:none;padding:10px 16px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span id="unassigned-sel-count" style="font-size:12px;font-weight:700;color:#fb923c;"></span>
+            <button onclick="addSelectedToManualCombo()" style="padding:6px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #fb923c55;background:#1a0e00;color:#fb923c;cursor:pointer;">
+              <i class="fas fa-plus-circle"></i> 선택 오더로 수기 조합 생성
+            </button>
+            <button onclick="clearUnassignedSelection()" style="padding:6px 12px;font-size:12px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
+              선택 해제
+            </button>
           </div>
         </div>
 
@@ -6214,6 +6237,57 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 
   </div>
 </div><!-- /page-simulation -->
+
+<!-- ══ 수기 조합 생성/편집 모달 ══ -->
+<div id="manual-combo-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);overflow:auto;">
+  <div style="max-width:900px;margin:40px auto;padding:0 16px;">
+    <div style="background:var(--bg-card);border-radius:14px;border:1.5px solid var(--border);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);">
+      <!-- 모달 헤더 -->
+      <div style="padding:18px 22px;border-bottom:1px solid var(--border);background:var(--bg-input);display:flex;align-items:center;gap:12px;">
+        <div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#f97316,#fb923c);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+          <i class="fas fa-hand-pointer" style="color:#fff;font-size:14px;"></i>
+        </div>
+        <div>
+          <div style="font-size:16px;font-weight:800;color:var(--text);" id="manual-combo-modal-title">수기 조합 생성</div>
+          <div style="font-size:12px;color:var(--text-muted);">오더를 직접 선택하여 지폭조합을 수동으로 구성합니다</div>
+        </div>
+        <button onclick="closeManualComboModal()" style="margin-left:auto;width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">×</button>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;min-height:400px;">
+        <!-- 좌: 선택 가능한 오더 목록 -->
+        <div style="border-right:1px solid var(--border);padding:16px;">
+          <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-list" style="color:#60a5fa;"></i>선택 가능한 오더
+            <span id="mc-available-count" style="font-size:11px;color:var(--text-faint);font-weight:400;"></span>
+          </div>
+          <input type="text" id="mc-search" placeholder="오더번호/납품처/지폭 검색..." oninput="renderMcAvailable()" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;margin-bottom:10px;box-sizing:border-box;">
+          <div id="mc-available-list" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
+        </div>
+
+        <!-- 우: 선택된 조합 오더 -->
+        <div style="padding:16px;display:flex;flex-direction:column;">
+          <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;">
+            <i class="fas fa-layer-group" style="color:#a78bfa;"></i>조합 구성
+            <span id="mc-selected-count" style="font-size:11px;color:var(--text-faint);font-weight:400;"></span>
+          </div>
+          <div id="mc-selected-list" style="flex:1;max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
+          <!-- 조합 미리보기 -->
+          <div id="mc-preview" style="margin-top:12px;padding:12px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border);min-height:70px;font-size:12px;"></div>
+        </div>
+      </div>
+
+      <!-- 모달 푸터 -->
+      <div style="padding:14px 22px;border-top:1px solid var(--border);background:var(--bg-input);display:flex;align-items:center;justify-content:flex-end;gap:10px;">
+        <span id="mc-warning" style="font-size:12px;color:#f87171;flex:1;"></span>
+        <button onclick="closeManualComboModal()" style="padding:8px 20px;font-size:13px;font-weight:600;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
+        <button onclick="saveManualCombo()" style="padding:8px 22px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:linear-gradient(135deg,#f97316,#fb923c);color:#fff;cursor:pointer;">
+          <i class="fas fa-check"></i> <span id="mc-save-label">조합 추가</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- ══ AI 분석 어시스턴트 슬라이드업 패널 (전체 앱 고정 우하단) ══ -->
 <div id="sim-ai-panel" style="position:fixed;bottom:0;left:260px;right:0;z-index:200;display:none;flex-direction:column;background:var(--bg-card,#0f172a);border-top:2px solid #7c3aed;box-shadow:0 -6px 32px rgba(0,0,0,.45),0 -2px 8px rgba(124,58,237,.3);height:52px;overflow:hidden;transition:height .3s cubic-bezier(.4,0,.2,1);">
@@ -9742,12 +9816,22 @@ let currentSimCode = '' // 현재 세션 코드 (S-YYYY-MM-DD-0001)
 var _machinesCache = []          // 기계 마스터 전역 캐시 (loadMachine 시 갱신)
 var _rollLengthCache = []        // 원지(Roll) 길이 기준 캐시 (coreInch × basisWeight)
 
+// ── 수기 조합 관련 전역 변수 ─────────────────────────────────────
+var _manualComboSeq  = 9000       // 수기 조합 comboId 시작값 (시스템 조합과 충돌 방지)
+var _confirmedOrderIds = new Set() // 확정 완료된 오더 orderId/sapOrderNo 집합 (재불러오기 필터용)
+var _editComboId     = null        // 현재 수정 중인 comboId (null = 수기 신규)
+var _editComboOrders = []          // 수정 모달에 임시 보관 중인 오더 목록
+
 async function loadSimulation() {
   updateSimConstraintSummary()
   setSimState('idle')
   currentSimCode = ''
   const codeEl = document.getElementById('sim-session-code')
   if (codeEl) { codeEl.textContent = ''; codeEl.style.display = 'none' }
+
+  // 확정 오더 ID 로드 및 UI 갱신
+  loadConfirmedOrderIds()
+  updateConfirmedIdsStatus()
 
   // 기계 마스터 + Roll 길이 기준 캐시 갱신
   try {
@@ -11427,6 +11511,21 @@ async function simGenerate() {
   if (orderStatus && orderStatus !== 'OPEN')
                    filtered = filtered.filter(o => o.status    === orderStatus)
 
+  // ── 확정 오더 제외 필터 ────────────────────────────────────────
+  // 이전 확정에서 저장된 오더는 재불러오기 시 자동 제외 (옵션)
+  loadConfirmedOrderIds()  // localStorage 동기화
+  if (_confirmedOrderIds.size > 0) {
+    var beforeExclCount = filtered.length
+    filtered = filtered.filter(function(o) {
+      var id = o.sapOrderNo || o.orderId
+      return !_confirmedOrderIds.has(id)
+    })
+    var excludedByConfirm = beforeExclCount - filtered.length
+    if (excludedByConfirm > 0) {
+      toast('확정 완료 오더 ' + excludedByConfirm + '건 제외됨 (재불러오기)', 'info')
+    }
+  }
+
   // ── 3단계: 예외 오더 분리 (55%)
   simSetProgress(55, '③ 예외 오더 분리 중...')
   await new Promise(r => setTimeout(r, 120))
@@ -12497,6 +12596,11 @@ function _buildComboCardHtml(combo) {
       ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#450a0a;color:#fca5a5;letter-spacing:.3px;">⛔ 최소지폭미달 ('+(combo.minWidth||0).toLocaleString()+'mm)</span>'
       : ''
 
+    // ── 수기 조합 뱃지 ────────────────────────────────────────
+    const manualBadge = combo._isManual
+      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:#1a0e00;color:#fb923c;letter-spacing:.3px;border:1px solid #fb923c55;">✍ 수기조합</span>'
+      : ''
+
     // ── 생산 길이 정보 바 ────────────────────────────────────
     var lengthInfoHtml = ''
     ;(function() {
@@ -12667,6 +12771,7 @@ function _buildComboCardHtml(combo) {
           dwidthBadge+
           bfdSetBadge+
           extraProdBadge+
+          manualBadge+
           narrowWarn+
           minWidthWarn+
           '<span class="machine-badge" style="font-size:13px;padding:4px 13px;font-weight:700;">'+combo.machineNo+'호기</span>'+
@@ -12702,6 +12807,15 @@ function _buildComboCardHtml(combo) {
           '<div style="text-align:center;min-width:100px;padding-left:10px;border-left:1px solid var(--border);flex-shrink:0;">'+
             '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;letter-spacing:.04em;">합계 톤</div>'+
             '<div style="font-size:16px;font-weight:900;color:#34d399;white-space:nowrap;">'+combo.totalTon+'<span style="font-size:11px;font-weight:500;">T</span></div>'+
+          '</div>'+
+          // ── 수기 수정 버튼 ──────────────────────────────────────
+          '<div style="padding-left:10px;border-left:1px solid var(--border);flex-shrink:0;display:flex;flex-direction:column;gap:4px;">'+
+            '<button onclick="openEditComboModal('+combo.comboId+')" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:5px;border:1.5px solid #a78bfa55;background:#13092e;color:#a78bfa;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:4px;" title="이 조합의 오더를 직접 추가/제거합니다">'+
+              '<i class="fas fa-edit"></i> 수정'+
+            '</button>'+
+            '<button onclick="deleteCombo('+combo.comboId+')" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:5px;border:1.5px solid #f8717155;background:#1e0909;color:#f87171;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:4px;" title="이 조합을 삭제합니다">'+
+              '<i class="fas fa-trash"></i> 삭제'+
+            '</button>'+
           '</div>'+
         '</div>'+
       '</div>'+
@@ -13032,7 +13146,9 @@ function renderSimUnassigned(list) {
               ? '<span title="matCode에서 호기 보완" style="font-size:9px;color:#fbbf24;margin-left:2px;vertical-align:super;">*</span>'
               : ''))
       : '<span style="color:var(--text-muted);">-</span>'
-    return '<tr>'+
+    var oid = o.sapOrderNo || o.orderId || ''
+    return '<tr id="unassigned-row-'+oid+'">'+
+      '<td style="text-align:center;"><input type="checkbox" class="unassigned-chk" value="'+oid+'" onchange="onUnassignedChkChange()" style="cursor:pointer;accent-color:#fb923c;"></td>'+
       '<td style="font-family:monospace;font-size:11px;font-weight:600;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</td>'+
       '<td style="font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+o.customerName+'">'+o.customerName+'</td>'+
       '<td class="center">'+mnCell+'</td>'+
@@ -13044,9 +13160,54 @@ function renderSimUnassigned(list) {
       '<td><span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;'+reasonBadgeStyle(reason)+'">'+reason+'</span></td>'+
       '</tr>'
   }).join('')
+
+  // 액션 바 초기화
+  var bar = document.getElementById('unassigned-action-bar')
+  if (bar) bar.style.display = 'none'
 }
 
-// 지폭조합 결과 전체선택 / 전체해제
+// 미배치 오더 전체선택
+function unassignedSelectAll(checked) {
+  var chks = document.querySelectorAll('.unassigned-chk')
+  chks.forEach(function(c) { c.checked = checked })
+  onUnassignedChkChange()
+}
+
+// 미배치 오더 체크박스 변경 → 액션 바 갱신
+function onUnassignedChkChange() {
+  var chks = document.querySelectorAll('.unassigned-chk:checked')
+  var bar  = document.getElementById('unassigned-action-bar')
+  var selCount = document.getElementById('unassigned-sel-count')
+  if (!bar) return
+  if (chks.length > 0) {
+    bar.style.display = 'flex'
+    if (selCount) selCount.textContent = chks.length + '건 선택됨'
+  } else {
+    bar.style.display = 'none'
+  }
+  // 전체선택 체크박스 상태 동기화
+  var allChk  = document.getElementById('unassigned-chk-all')
+  var total   = document.querySelectorAll('.unassigned-chk').length
+  if (allChk) {
+    allChk.checked = (chks.length === total && total > 0)
+    allChk.indeterminate = (chks.length > 0 && chks.length < total)
+  }
+}
+
+// 미배치 선택 해제
+function clearUnassignedSelection() {
+  document.querySelectorAll('.unassigned-chk').forEach(function(c) { c.checked = false })
+  onUnassignedChkChange()
+}
+
+// 선택된 미배치 오더로 수기 조합 모달 열기
+function addSelectedToManualCombo() {
+  var chks = document.querySelectorAll('.unassigned-chk:checked')
+  if (!chks.length) { toast('오더를 선택하세요.', 'info'); return }
+  var selectedIds = []
+  chks.forEach(function(c) { selectedIds.push(c.value) })
+  openManualComboModal(null, selectedIds)
+}
 function comboSelectAll(checked) {
   simCombos.forEach(c => {
     const cb = document.getElementById('combo-check-' + c.comboId)
@@ -13099,6 +13260,404 @@ function getCheckedComboIds() {
     .map(c => c.comboId)
 }
 
+// ═══════════════════════════════════════════════════════════════
+// ── 수기 조합 기능 ──────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════
+
+// 수기 조합용 오더 소스: 미배치 + 이미 조합에 들어간 오더 모두 포함
+function getMcSourceOrders() {
+  // 시뮬레이션 미배치 목록
+  var fromUnassigned = simUnassigned ? simUnassigned.slice() : []
+  // 현재 조합에 들어간 오더도 포함 (수정 시 재배치 가능)
+  var fromCombos = []
+  simCombos.forEach(function(cb) {
+    if (cb.orders) cb.orders.forEach(function(o) { fromCombos.push(o) })
+  })
+  return { unassigned: fromUnassigned, inCombos: fromCombos }
+}
+
+// 수기 조합 모달 열기
+// comboId: null = 신규, number = 기존 조합 편집
+// preSelected: 미리 선택할 오더 ID 배열 (미배치 행에서 선택 후 클릭 시)
+function openManualComboModal(comboId, preSelected) {
+  _editComboId = comboId != null ? comboId : null
+
+  var modal = document.getElementById('manual-combo-modal')
+  if (!modal) return
+
+  // 편집 vs 신규 레이블
+  var title = document.getElementById('manual-combo-modal-title')
+  var saveLabel = document.getElementById('mc-save-label')
+  if (_editComboId != null) {
+    if (title) title.textContent = '조합 수정 (#' + _editComboId + ')'
+    if (saveLabel) saveLabel.textContent = '저장'
+    // 기존 조합 오더 로드
+    var existing = simCombos.find(function(c) { return c.comboId === _editComboId })
+    _editComboOrders = existing ? existing.orders.slice() : []
+  } else {
+    if (title) title.textContent = '수기 조합 생성'
+    if (saveLabel) saveLabel.textContent = '조합 추가'
+    // 미배치에서 선택된 오더 미리 로드
+    _editComboOrders = []
+    if (preSelected && preSelected.length) {
+      preSelected.forEach(function(id) {
+        var o = simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === id })
+        if (o) _editComboOrders.push(o)
+      })
+    }
+  }
+
+  // 검색 초기화
+  var search = document.getElementById('mc-search')
+  if (search) search.value = ''
+
+  modal.style.display = 'block'
+  renderMcAvailable()
+  renderMcSelected()
+}
+
+// 수기 조합 모달 닫기
+function closeManualComboModal() {
+  var modal = document.getElementById('manual-combo-modal')
+  if (modal) modal.style.display = 'none'
+  _editComboId = null
+  _editComboOrders = []
+}
+
+// 모달 — 사용 가능한 오더 목록 렌더
+function renderMcAvailable() {
+  var list = document.getElementById('mc-available-list')
+  var cntEl = document.getElementById('mc-available-count')
+  if (!list) return
+
+  var search = (document.getElementById('mc-search') || {}).value || ''
+  var sq = search.toLowerCase().trim()
+
+  // 소스: 미배치 오더 + (편집 시) 기존 조합에 있던 오더
+  var src = simUnassigned ? simUnassigned.slice() : []
+  // 편집 모드: 다른 조합의 오더도 사용 가능
+  if (_editComboId != null) {
+    simCombos.forEach(function(cb) {
+      if (cb.comboId !== _editComboId && cb.orders) {
+        cb.orders.forEach(function(o) { src.push(o) })
+      }
+    })
+  }
+
+  // 이미 _editComboOrders에 있는 오더 제외
+  var selIds = _editComboOrders.map(function(o) { return o.sapOrderNo || o.orderId })
+  var filtered = src.filter(function(o) {
+    var id = o.sapOrderNo || o.orderId
+    if (selIds.indexOf(id) >= 0) return false // 이미 선택됨
+    if (!sq) return true
+    var hay = [o.sapOrderNo, o.customerName, String(o.paperWidth||''), String(o.basisWeight||'')].join(' ').toLowerCase()
+    return hay.indexOf(sq) >= 0
+  })
+
+  if (cntEl) cntEl.textContent = '(' + filtered.length + '건)'
+
+  list.innerHTML = filtered.length === 0
+    ? '<div style="padding:16px;text-align:center;color:var(--text-faint);font-size:12px;">오더가 없습니다.</div>'
+    : filtered.map(function(o) {
+        var pw = o._pw || o.paperWidth || 0
+        var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+        var id = o.sapOrderNo || o.orderId
+        return '<div onclick="mcAddOrder(\''+id+'\')" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;" '+
+          'onmouseover="this.style.borderColor=\'#fb923c\'" onmouseout="this.style.borderColor=\'var(--border)\'">'+
+          '<i class="fas fa-plus-circle" style="color:#fb923c;font-size:14px;flex-shrink:0;"></i>'+
+          '<div style="flex:1;min-width:0;">'+
+            '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</div>'+
+            '<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+o.customerName+' · '+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
+          '</div>'+
+        '</div>'
+      }).join('')
+}
+
+// 모달 — 선택된 오더 목록 렌더 + 미리보기
+function renderMcSelected() {
+  var list = document.getElementById('mc-selected-list')
+  var cntEl = document.getElementById('mc-selected-count')
+  if (!list) return
+
+  if (cntEl) cntEl.textContent = '(' + _editComboOrders.length + '건)'
+
+  if (!_editComboOrders.length) {
+    list.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-faint);font-size:12px;border:2px dashed var(--border);border-radius:8px;">왼쪽에서 오더를 클릭해 추가하세요.</div>'
+  } else {
+    list.innerHTML = _editComboOrders.map(function(o, idx) {
+      var pw = o._pw || o.paperWidth || 0
+      var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+      return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:center;gap:10px;">'+
+        '<div style="flex:1;min-width:0;">'+
+          '<div style="font-size:12px;font-weight:700;font-family:monospace;color:#fb923c;">'+o.sapOrderNo+'</div>'+
+          '<div style="font-size:11px;color:var(--text-muted);">'+o.customerName+' · '+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
+        '</div>'+
+        '<button onclick="mcRemoveOrder('+idx+')" style="width:24px;height:24px;border-radius:5px;border:1px solid #f8717155;background:#1e0909;color:#f87171;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">×</button>'+
+      '</div>'
+    }).join('')
+  }
+
+  // 미리보기 갱신
+  renderMcPreview()
+}
+
+// 오더 추가 (Available → Selected)
+function mcAddOrder(orderId) {
+  var src = simUnassigned ? simUnassigned.slice() : []
+  simCombos.forEach(function(cb) {
+    if (cb.comboId !== _editComboId && cb.orders) cb.orders.forEach(function(o) { src.push(o) })
+  })
+  var o = src.find(function(x) { return (x.sapOrderNo || x.orderId) === orderId })
+  if (!o) return
+  _editComboOrders.push(o)
+  renderMcAvailable()
+  renderMcSelected()
+}
+
+// 오더 제거 (Selected에서 제거)
+function mcRemoveOrder(idx) {
+  _editComboOrders.splice(idx, 1)
+  renderMcAvailable()
+  renderMcSelected()
+}
+
+// 수기 조합 미리보기 계산
+function renderMcPreview() {
+  var prev = document.getElementById('mc-preview')
+  var warn = document.getElementById('mc-warning')
+  if (!prev) return
+
+  if (!_editComboOrders.length) {
+    prev.innerHTML = '<span style="color:var(--text-faint);">조합이 비어있습니다.</span>'
+    if (warn) warn.textContent = ''
+    return
+  }
+
+  var cc = getConstraints()
+  var mimi   = cc.mimi || 30
+  var orders = _editComboOrders
+  var widths = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
+  var widthSum = widths.reduce(function(s,w) { return s+w }, 0) + (widths.length > 1 ? mimi * (widths.length - 1) : 0)
+  var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
+
+  // 호기 (다수면 첫 번째 기준)
+  var machineNo = (orders[0]._machineNoResolved || orders[0].machineNo || '?')
+  var maxW = machineNo === '2' ? (cc.m2MaxWidth || 2520) : (cc.m3MaxWidth || 3420)
+  var minW = machineNo === '2' ? (cc.m2MinWidth || 2400) : (cc.m3MinWidth || 3300)
+  var loss = maxW > 0 ? Math.max(0, maxW - widthSum) : 0
+  var lossRate = maxW > 0 ? (loss / maxW * 100).toFixed(1) : '-'
+  var lossColor = loss === 0 ? '#34d399' : (loss / maxW * 100) < 2 ? '#f59e0b' : '#f87171'
+
+  var ok = widthSum >= minW && widthSum <= maxW
+  var statusColor = ok ? '#34d399' : '#f87171'
+  var statusText  = ok ? '✓ 유효한 조합' : (widthSum < minW ? '⛔ 최소지폭 미달' : '⛔ 최대지폭 초과')
+
+  prev.innerHTML =
+    '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'+
+      '<span style="font-size:13px;font-weight:700;color:'+statusColor+';">'+statusText+'</span>'+
+      '<span style="font-size:12px;color:var(--text-muted);">'+machineNo+'호기</span>'+
+      '<span style="font-size:13px;font-weight:700;color:var(--text-main);">합계 지폭: <b>'+widthSum.toLocaleString()+'mm</b></span>'+
+      '<span style="font-size:12px;color:'+lossColor+';">Loss: '+lossRate+'%</span>'+
+      '<span style="font-size:12px;color:#34d399;">'+totalTon.toFixed(3)+'T</span>'+
+      '<span style="font-size:11px;color:var(--text-faint);">(기준 '+minW.toLocaleString()+'~'+maxW.toLocaleString()+'mm)</span>'+
+    '</div>'+
+    '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">'+
+      widths.map(function(w) {
+        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;background:var(--bg-input);border:1px solid var(--border);color:var(--text-main);">'+w.toLocaleString()+'mm</span>'
+      }).join('<span style="color:var(--text-faint);font-size:11px;align-self:center;"> + 미미'+mimi+'+ </span>')+
+    '</div>'
+
+  if (warn) warn.textContent = ok ? '' : (widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' : '최대 지폭 초과입니다.')
+}
+
+// 수기 조합 저장 (신규 추가 or 기존 수정)
+function saveManualCombo() {
+  if (!_editComboOrders.length) { toast('오더를 최소 1건 이상 선택하세요.', 'warn'); return }
+
+  var cc      = getConstraints()
+  var mimi    = cc.mimi || 30
+  var orders  = _editComboOrders.slice()
+  var widths  = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
+  var widthSum= widths.reduce(function(s,w) { return s+w }, 0) + (widths.length > 1 ? mimi * (widths.length - 1) : 0)
+  var totalTon= orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
+  var machineNo = orders[0]._machineNoResolved || orders[0].machineNo || ''
+  var basisWeight = orders[0].basisWeight || 0
+  var maxW  = machineNo === '2' ? (cc.m2MaxWidth || 2520) : (cc.m3MaxWidth || 3420)
+  var loss  = Math.max(0, maxW - widthSum)
+  var lossRate = maxW > 0 ? (loss / maxW * 100).toFixed(1) : '0.0'
+
+  if (_editComboId != null) {
+    // ── 기존 조합 수정 ──
+    var idx = simCombos.findIndex(function(c) { return c.comboId === _editComboId })
+    if (idx < 0) { toast('수정할 조합을 찾을 수 없습니다.', 'err'); return }
+    var combo = simCombos[idx]
+
+    // 수정 전 이 조합에 있던 오더 중 새로 빠진 오더를 미배치로 복원
+    var prevIds = combo.orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    var newIds  = orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    prevIds.forEach(function(id) {
+      if (newIds.indexOf(id) < 0) {
+        // 이전 조합에 있었지만 새 조합엔 없음 → 미배치 복원
+        var o = combo.orders.find(function(x) { return (x.sapOrderNo || x.orderId) === id })
+        if (o && !simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === id })) {
+          o._unassignedReason = '수기 조합에서 제거'
+          simUnassigned.push(o)
+        }
+      }
+    })
+
+    // 새 조합에 추가된 오더 중 미배치에 있던 오더는 미배치에서 제거
+    newIds.forEach(function(id) {
+      simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== id })
+    })
+
+    // 조합 오브젝트 갱신
+    combo.orders      = orders
+    combo.widthSum    = widthSum
+    combo.totalTon    = totalTon.toFixed(3)
+    combo.loss        = loss
+    combo.lossRate    = lossRate
+    combo.maxWidth    = maxW
+    combo._isManual   = true
+    combo._cachedCardHtml = null   // 캐시 무효화 → 재렌더
+
+    toast('조합 #' + _editComboId + ' 수정 완료', 'ok')
+  } else {
+    // ── 신규 수기 조합 추가 ──
+    var newComboId = _manualComboSeq++
+    var newCombo = {
+      comboId     : newComboId,
+      orders      : orders,
+      machineNo   : machineNo,
+      basisWeight : basisWeight,
+      paperLength : orders[0].paperLength != null ? orders[0].paperLength : 0,
+      paperTypeCode: orders[0].paperTypeCode || '',
+      pokCount    : orders.length,
+      widthSum    : widthSum,
+      maxWidth    : maxW,
+      minWidth    : machineNo === '2' ? (cc.m2MinWidth || 2400) : (cc.m3MinWidth || 3300),
+      loss        : loss,
+      lossRate    : lossRate,
+      totalTon    : totalTon.toFixed(3),
+      isZeroLoss  : (loss === 0),
+      belowMinWidth: widthSum < (machineNo === '2' ? (cc.m2MinWidth||2400) : (cc.m3MinWidth||3300)),
+      _isManual   : true,
+      _cachedCardHtml: null,
+    }
+    simCombos.push(newCombo)
+
+    // 선택된 오더를 미배치에서 제거
+    orders.forEach(function(o) {
+      var id = o.sapOrderNo || o.orderId
+      simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== id })
+    })
+
+    toast('수기 조합 #' + newComboId + ' 추가됨 ('+orders.length+'건)', 'ok')
+  }
+
+  // 두 탭 캐시 모두 무효화
+  _simResultCache.loss = null
+  _simResultCache.productivity = null
+
+  closeManualComboModal()
+  renderSimResult(simCombos, simUnassigned, true)
+  renderSimUnassigned(simUnassigned)
+
+  // 미배치 패널 표시 여부 갱신
+  var unassignedPanel = document.getElementById('sim-unassigned-panel')
+  if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
+}
+
+// 조합 삭제 (조합 카드의 삭제 버튼)
+function deleteCombo(comboId) {
+  if (!confirm('조합 #' + comboId + ' 을 삭제하시겠습니까?\n포함된 오더는 미배치로 돌아갑니다.')) return
+  var idx = simCombos.findIndex(function(c) { return c.comboId === comboId })
+  if (idx < 0) return
+  var combo = simCombos[idx]
+
+  // 조합 오더 미배치로 복원
+  combo.orders.forEach(function(o) {
+    var id = o.sapOrderNo || o.orderId
+    if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === id })) {
+      o._unassignedReason = '조합 삭제'
+      simUnassigned.push(o)
+    }
+  })
+
+  simCombos.splice(idx, 1)
+  // comboId 재정렬
+  simCombos.forEach(function(c, i) { c.comboId = i + 1 })
+
+  _simResultCache.loss = null
+  _simResultCache.productivity = null
+
+  renderSimResult(simCombos, simUnassigned, true)
+  renderSimUnassigned(simUnassigned)
+  var unassignedPanel = document.getElementById('sim-unassigned-panel')
+  if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
+
+  toast('조합 삭제됨. 오더 ' + combo.orders.length + '건 미배치로 복원.', 'ok')
+}
+
+// 기존 조합 수정 모달 열기
+function openEditComboModal(comboId) {
+  openManualComboModal(comboId, null)
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ── 확정 제외 재불러오기 ────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════
+
+// 확정된 오더 ID를 저장해두고 다음 시뮬레이션에서 제외
+function saveConfirmedOrderIds(combos) {
+  combos.forEach(function(cb) {
+    if (cb.orders) {
+      cb.orders.forEach(function(o) {
+        var id = o.sapOrderNo || o.orderId
+        if (id) _confirmedOrderIds.add(id)
+      })
+    }
+  })
+  // localStorage에도 영구 저장 (새로고침 후에도 유지)
+  var arr = Array.from(_confirmedOrderIds)
+  localStorage.setItem('klean-aps-confirmed-order-ids', JSON.stringify(arr))
+  updateConfirmedIdsStatus()
+}
+
+// localStorage에서 확정 오더 ID 불러오기
+function loadConfirmedOrderIds() {
+  try {
+    var saved = JSON.parse(localStorage.getItem('klean-aps-confirmed-order-ids') || '[]')
+    saved.forEach(function(id) { _confirmedOrderIds.add(id) })
+  } catch(e) { /* 무시 */ }
+}
+
+// 확정 오더 ID 초기화 (전체 클리어)
+function clearConfirmedOrderIds() {
+  if (!confirm('확정 오더 목록을 초기화하시겠습니까?\n초기화하면 다음 시뮬레이션에서 이미 확정된 오더도 다시 포함됩니다.')) return
+  _confirmedOrderIds.clear()
+  localStorage.removeItem('klean-aps-confirmed-order-ids')
+  updateConfirmedIdsStatus()
+  toast('확정 오더 목록이 초기화되었습니다.', 'ok')
+}
+
+// 확정 오더 상태 UI 갱신
+function updateConfirmedIdsStatus() {
+  var statusEl = document.getElementById('confirmed-ids-status')
+  var clearBtn = document.getElementById('btn-clear-confirmed')
+  var cnt = _confirmedOrderIds.size
+  if (statusEl) {
+    if (cnt > 0) {
+      statusEl.innerHTML = '<i class="fas fa-check-double" style="color:#38bdf8;margin-right:4px;"></i>확정된 오더 <b style="color:#38bdf8;">'+cnt+'건</b> — 다음 생성 시 자동 제외'
+      statusEl.style.color = '#38bdf8'
+    } else {
+      statusEl.textContent = '확정된 오더: 0건'
+      statusEl.style.color = 'var(--text-faint)'
+    }
+  }
+  if (clearBtn) clearBtn.style.display = cnt > 0 ? 'block' : 'none'
+}
+
 async function simConfirm() {
   if (simState !== 'generated') return
   if (!simCombos.length) { toast('조합 결과가 없습니다.','info'); return }
@@ -13141,6 +13700,8 @@ async function simConfirm() {
   }
 
   setSimState('confirmed')
+  // 확정된 오더 ID 저장 (재불러오기 시 제외용)
+  saveConfirmedOrderIds(confirmedCombos)
   toast('선택된 ' + selectedIds.length + '개 조합이 확정되었습니다. (세션코드: '+(currentSimCode||'-')+') 오더생성 버튼으로 SAP에 전달하세요.','ok')
 }
 
