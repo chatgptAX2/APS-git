@@ -5,6 +5,22 @@ const app = new Hono()
 app.use('*', cors())
 
 // ============================================================
+// Spring Boot 백엔드 URL
+// ============================================================
+const SPRING_API = 'http://localhost:8080/api'
+
+/** Spring Boot API 프록시 헬퍼 */
+async function proxyToSpring(req: Request, url: string, options?: RequestInit): Promise<Response> {
+  const resp = await fetch(url, {
+    method: options?.method || req.method,
+    headers: { 'Content-Type': 'application/json', ...(options?.headers as Record<string,string> || {}) },
+    body: options?.body,
+  })
+  const json = await resp.json()
+  return Response.json(json, { status: resp.status })
+}
+
+// ============================================================
 // 자재코드 파싱 유틸 (서버/클라이언트 공용)
 // LEFT(1)=품목유형, MID(2,1)=호기, MID(3,3)=지종, MID(6,3)=평량
 // MID(10,4)=지폭, MID(14,4)=지장, RIGHT(1)=포장방법
@@ -2561,7 +2577,12 @@ function generateSimCode(): string {
 // ============================================================
 // API
 // ============================================================
-app.get('/klean-aps-api/machines', (c) => c.json({ success:true, data:machines }))
+app.get('/klean-aps-api/machines', async (c) => {
+  const resp = await fetch(`${SPRING_API}/machines`)
+  const json = await resp.json()
+  // Spring Boot ApiResponse { success, data } 구조 그대로 반환
+  return c.json(json)
+})
 
 // 원지(Roll) 길이 기준 조회
 // query: coreInch=3|12 (생략 시 전체 반환)
@@ -2590,24 +2611,30 @@ app.put('/klean-aps-api/roll-length-limits', async (c) => {
   }
 })
 
-// 자재마스터 목록 조회 (필터: matCode, paperTypeCode, machineNo, packCode, prodType)
-app.get('/klean-aps-api/mat-master', (c) => {
-  const q         = c.req.query('q')          || ''
-  const typeCode  = c.req.query('typeCode')   || ''
-  const machineNo = c.req.query('machineNo')  || ''
-  const packCode  = c.req.query('packCode')   || ''
-  const prodType  = c.req.query('prodType')   || ''
-  const plant     = c.req.query('plant')      || ''
-
-  let data = MAT_MASTER_DATA as any[]
-  if (q)         data = data.filter(m => m.matCode.includes(q) || m.desc.toLowerCase().includes(q.toLowerCase()))
-  if (typeCode)  data = data.filter(m => m.paperTypeCode === typeCode)
-  if (machineNo) data = data.filter(m => m.machineNo === machineNo)
-  if (packCode)  data = data.filter(m => m.packCode === packCode)
-  if (prodType)  data = data.filter(m => m.prodType === prodType)
-  if (plant)     data = data.filter(m => m.plant === plant)
-
-  return c.json({ success:true, total: MAT_MASTER_DATA.length, count: data.length, data })
+// 자재마스터 목록 조회 → Spring Boot /api/mat-master
+app.get('/klean-aps-api/mat-master', async (c) => {
+  const params = new URLSearchParams()
+  const q         = c.req.query('q')
+  const typeCode  = c.req.query('typeCode')
+  const machineNo = c.req.query('machineNo')
+  const packCode  = c.req.query('packCode')
+  const prodType  = c.req.query('prodType')
+  const plant     = c.req.query('plant')
+  if (q)         params.set('q', q)
+  if (typeCode)  params.set('typeCode', typeCode)
+  if (machineNo) params.set('machineNo', machineNo)
+  if (packCode)  params.set('packCode', packCode)
+  if (prodType)  params.set('prodType', prodType)
+  if (plant)     params.set('plant', plant)
+  const url = `${SPRING_API}/mat-master?${params.toString()}`
+  const resp = await fetch(url)
+  const json = await resp.json()
+  // Spring Boot: { success, data: { total, count, data[] } }
+  // Hono 클라이언트 기대: { success, total, count, data[] }
+  if (json.success && json.data) {
+    return c.json({ success: true, total: json.data.total, count: json.data.count, data: json.data.data })
+  }
+  return c.json(json)
 })
 
 // 점보롤 오더 목록
@@ -2681,84 +2708,37 @@ app.delete('/klean-aps-api/jumbo-orders/:id', (c) => {
   return c.json({ success:true })
 })
 
-// 기계 추가
+// 기계 추가 → Spring Boot
 app.post('/klean-aps-api/machines', async (c) => {
   const body = await c.req.json()
-  if (!body.machineNo || !body.machineName) return c.json({ success:false, message:'machineNo, machineName 필수' }, 400)
-  if (machines.find(m => m.machineNo === body.machineNo)) return c.json({ success:false, message:'이미 존재하는 호기 번호입니다.' }, 409)
-  const newMachine = {
-    machineId: machineSeq++,
-    machineNo: String(body.machineNo),
-    machineName: String(body.machineName),
-    maxWidth: Number(body.maxWidth) || 0,
-    minWidth: Number(body.minWidth) || 0,
-    maxPok: Number(body.maxPok) || 4,
-    maxCutting: Number(body.maxCutting) || 7,
-    maxCutting3:  body.maxCutting3  != null ? Number(body.maxCutting3)  : 7,
-    maxCutting6:  body.maxCutting6  != null ? Number(body.maxCutting6)  : 7,
-    maxCutting12: body.maxCutting12 != null ? Number(body.maxCutting12) : 4,
-    cuttingExceptions: Array.isArray(body.cuttingExceptions) ? body.cuttingExceptions : [],
-    fourPokMinWidth: body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null,
-    mimi: Number(body.mimi) || 30,
-    noProdLimit: Number(body.noProdLimit) || 625,
-    bwExceptionList: body.bwExceptionList || '',
-    bwExceptionMaxWidth: body.bwExceptionMaxWidth ? Number(body.bwExceptionMaxWidth) : null,
-    description: body.description || '',
-    note: body.note || '',
-    lengthLimits:  Array.isArray(body.lengthLimits)  ? body.lengthLimits  : [],
-    sheetLimits:   Array.isArray(body.sheetLimits)   ? body.sheetLimits   : [],
-    rollLimits3:   Array.isArray(body.rollLimits3)   ? body.rollLimits3   : [],
-    rollLimits12:  Array.isArray(body.rollLimits12)  ? body.rollLimits12  : [],
-  }
-  machines.push(newMachine)
-  return c.json({ success:true, data:newMachine })
+  const resp = await fetch(`${SPRING_API}/machines`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  const json = await resp.json()
+  return c.json(json, resp.status as any)
 })
 
-// 기계 수정
+// 기계 수정 → Spring Boot
 app.put('/klean-aps-api/machines/:id', async (c) => {
-  const id = Number(c.req.param('id'))
-  const idx = machines.findIndex(m => m.machineId === id)
-  if (idx === -1) return c.json({ success:false, message:'기계를 찾을 수 없습니다.' }, 404)
+  const id = c.req.param('id')
   const body = await c.req.json()
-  // machineNo 중복 체크 (자신 제외)
-  if (body.machineNo && machines.find(m => m.machineNo === body.machineNo && m.machineId !== id)) {
-    return c.json({ success:false, message:'이미 존재하는 호기 번호입니다.' }, 409)
-  }
-  const updated = {
-    ...machines[idx],
-    machineNo:          body.machineNo          !== undefined ? String(body.machineNo)            : machines[idx].machineNo,
-    machineName:        body.machineName        !== undefined ? String(body.machineName)          : machines[idx].machineName,
-    maxWidth:           body.maxWidth           !== undefined ? Number(body.maxWidth)              : machines[idx].maxWidth,
-    minWidth:           body.minWidth           !== undefined ? Number(body.minWidth)              : machines[idx].minWidth,
-    maxPok:             body.maxPok             !== undefined ? Number(body.maxPok)                : machines[idx].maxPok,
-    maxCutting:         body.maxCutting         !== undefined ? Number(body.maxCutting)            : (machines[idx].maxCutting || 7),
-    maxCutting3:        body.maxCutting3        !== undefined ? Number(body.maxCutting3)           : (machines[idx].maxCutting3  ?? 7),
-    maxCutting6:        body.maxCutting6        !== undefined ? Number(body.maxCutting6)           : (machines[idx].maxCutting6  ?? 7),
-    maxCutting12:       body.maxCutting12       !== undefined ? Number(body.maxCutting12)          : (machines[idx].maxCutting12 ?? 4),
-    cuttingExceptions:  body.cuttingExceptions  !== undefined ? (Array.isArray(body.cuttingExceptions) ? body.cuttingExceptions : []) : (machines[idx].cuttingExceptions || []),
-    fourPokMinWidth:    body.fourPokMinWidth     !== undefined ? (body.fourPokMinWidth ? Number(body.fourPokMinWidth) : null) : machines[idx].fourPokMinWidth,
-    mimi:               body.mimi               !== undefined ? Number(body.mimi)                  : machines[idx].mimi,
-    noProdLimit:        body.noProdLimit        !== undefined ? Number(body.noProdLimit)            : machines[idx].noProdLimit,
-    bwExceptionList:    body.bwExceptionList    !== undefined ? String(body.bwExceptionList)       : machines[idx].bwExceptionList,
-    bwExceptionMaxWidth:body.bwExceptionMaxWidth !== undefined ? (body.bwExceptionMaxWidth ? Number(body.bwExceptionMaxWidth) : null) : machines[idx].bwExceptionMaxWidth,
-    description:        body.description        !== undefined ? String(body.description)           : machines[idx].description,
-    note:               body.note               !== undefined ? String(body.note)                  : machines[idx].note,
-    lengthLimits:       body.lengthLimits       !== undefined ? (Array.isArray(body.lengthLimits)  ? body.lengthLimits  : []) : (machines[idx].lengthLimits  || []),
-    sheetLimits:        body.sheetLimits        !== undefined ? (Array.isArray(body.sheetLimits)   ? body.sheetLimits   : []) : (machines[idx].sheetLimits   || []),
-    rollLimits3:        body.rollLimits3        !== undefined ? (Array.isArray(body.rollLimits3)   ? body.rollLimits3   : []) : (machines[idx].rollLimits3   || []),
-    rollLimits12:       body.rollLimits12       !== undefined ? (Array.isArray(body.rollLimits12)  ? body.rollLimits12  : []) : (machines[idx].rollLimits12  || []),
-  }
-  machines[idx] = updated
-  return c.json({ success:true, data:updated })
+  const resp = await fetch(`${SPRING_API}/machines/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  const json = await resp.json()
+  return c.json(json, resp.status as any)
 })
 
-// 기계 삭제
-app.delete('/klean-aps-api/machines/:id', (c) => {
-  const id = Number(c.req.param('id'))
-  const idx = machines.findIndex(m => m.machineId === id)
-  if (idx === -1) return c.json({ success:false, message:'기계를 찾을 수 없습니다.' }, 404)
-  machines.splice(idx, 1)
-  return c.json({ success:true })
+// 기계 삭제 → Spring Boot
+app.delete('/klean-aps-api/machines/:id', async (c) => {
+  const id = c.req.param('id')
+  const resp = await fetch(`${SPRING_API}/machines/${id}`, { method: 'DELETE' })
+  const json = await resp.json()
+  return c.json(json, resp.status as any)
 })
 
 // 생산오더 목록
@@ -2817,112 +2797,79 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
 })
 
 // ── GET /sales-orders : DB 저장 확정 항목(savedOrders) 반환 — 시뮬레이션 소스
-app.get('/klean-aps-api/sales-orders', (c) => {
-  const q           = c.req.query('q') || ''
-  const orderType   = c.req.query('orderType') || ''
-  const machineNo   = c.req.query('machineNo') || ''
-  const basisWeight = c.req.query('basisWeight') || ''
-  const status      = c.req.query('status') || ''
-  const dateFrom    = c.req.query('dateFrom') || ''
-  const dateTo      = c.req.query('dateTo') || ''
-  const createdBy   = c.req.query('createdBy') || ''
-  const customerName    = c.req.query('customerName') || ''
-  const sapOrderNo      = c.req.query('sapOrderNo') || ''
-  const excludedFilter  = c.req.query('excluded') || ''
-
-  let list = savedOrders.filter(o => {
-    if (sapOrderNo   && !o.sapOrderNo.includes(sapOrderNo)) return false
-    if (orderType    && o.orderType !== orderType) return false
-    if (machineNo    && o.machineNo !== machineNo) return false
-    if (basisWeight  && o.basisWeight !== Number(basisWeight)) return false
-    if (status       && o.status !== status) return false
-    if (createdBy    && !o.createdBy.includes(createdBy)) return false
-    if (customerName && !o.customerName.includes(customerName)) return false
-    if (dateFrom     && o.orderDate < dateFrom) return false
-    if (dateTo       && o.orderDate > dateTo) return false
-    if (q && !o.sapOrderNo.includes(q) && !o.customerName.includes(q)) return false
-    if (excludedFilter === 'true'  && !o.isExcluded) return false
-    if (excludedFilter === 'false' &&  o.isExcluded) return false
-    return true
-  })
-
-  // orderQtyTon이 null인 오더(시트/속포장/Bulk)를 위해
-  // 자재마스터의 convKg로 R → TON 환산값 _orderQtyTonCalc 추가
-  const enriched = list.map(o => {
-    if (o.orderQtyTon != null) return o  // TON이 이미 있으면 그대로
-    if (!o.orderQtyR) return o           // R도 없으면 스킵
-    const mat = MAT_MASTER_DATA.find((m: any) => m.matCode === o.matCode)
-    const convKg = mat ? mat.convKg : null
-    if (!convKg) return o
-    const calcTon = Math.round(o.orderQtyR * convKg) / 1000  // kg → ton, 소수 3자리
-    return { ...o, _orderQtyTonCalc: calcTon }
-  })
-
-  return c.json({ success:true, data:enriched, total:enriched.length })
+// 판매오더 목록 조회 → Spring Boot /api/sales-orders (복합 필터)
+app.get('/klean-aps-api/sales-orders', async (c) => {
+  const params = new URLSearchParams()
+  const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
+                  'createdBy','customerName','sapOrderNo','excluded','plant']
+  for (const f of fields) {
+    const v = c.req.query(f)
+    if (v) params.set(f, v)
+  }
+  const url = `${SPRING_API}/sales-orders?${params.toString()}`
+  const resp = await fetch(url)
+  const json = await resp.json()
+  // Spring Boot: { success, data: { total, count, data[] } }
+  // 클라이언트 기대: { success, data[], total }
+  if (json.success && json.data) {
+    return c.json({ success: true, data: json.data.data, total: json.data.count })
+  }
+  return c.json(json)
 })
 
-// ── POST /sales-orders/save : 선택 항목을 savedOrders에 저장 (DB 저장 확정)
-// replace=true(기본값): 기존 savedOrders를 완전히 교체 → 이번 선택 항목만 시뮬레이션 소스가 됨
-// replace=false: 누적 추가 (명시적으로 false 전달 시)
+// ── POST /sales-orders/save : DB에서 선택된 오더ID들을 조회 후 savedOrders 동기화
+// Spring Boot 전환 후 — DB가 원천이므로 메모리 savedOrders 개념은 Spring Boot가 담당
+// 클라이언트 호환을 위해 동일한 응답 구조 유지
 app.post('/klean-aps-api/sales-orders/save', async (c) => {
   const body = await c.req.json()
   const ids: number[] = body.orderIds || []
-  const replace: boolean = body.replace !== false  // 기본 true — 교체 모드
   if (!ids.length) return c.json({ success:false, message:'저장할 항목이 없습니다.' }, 400)
 
-  const toSave = salesOrders.filter(o => ids.includes(o.orderId))
-  if (!toSave.length) return c.json({ success:false, message:'해당 오더를 찾을 수 없습니다.' }, 404)
+  // savedOrders 메모리 동기화: DB에서 선택된 오더들을 가져옴
+  const resp = await fetch(`${SPRING_API}/sales-orders`)
+  const json = await resp.json()
+  const allDbOrders = (json.success && json.data) ? json.data.data : []
+  const toSave = allDbOrders.filter((o: any) => ids.includes(o.orderId))
 
-  // replace=true: 기존 저장 목록 초기화 후 선택 항목만 저장
+  // replace=true: savedOrders 메모리 교체
+  const replace: boolean = body.replace !== false
   if (replace) savedOrders.length = 0
-
-  let addedCount = 0
-  let skippedCount = 0
+  let addedCount = 0; let skippedCount = 0
   for (const o of toSave) {
-    // machineNo / packCode가 비어있으면 자재코드에서 자동 추출
-    const rec: any = { ...o }
-    if (!rec.machineNo && rec.matCode) {
-      rec.machineNo = parseMachineNoFromMatCode(rec.matCode)
-    }
-    if (!rec.packCode && rec.matCode) {
-      rec.packCode = parsePackCodeFromMatCode(rec.matCode)
-    }
-    if (!rec.paperTypeCode && rec.matCode) {
-      rec.paperTypeCode = parsePaperTypeCodeFromMatCode(rec.matCode)
-    }
-    const already = savedOrders.find(s => s.orderId === rec.orderId)
-    if (already) {
-      Object.assign(already, rec)
-      skippedCount++
-    } else {
-      savedOrders.push({ ...rec, savedAt: new Date().toISOString().replace('T',' ').slice(0,19) })
-      addedCount++
-    }
+    const already = savedOrders.find((s: any) => s.orderId === o.orderId)
+    if (already) { Object.assign(already, o); skippedCount++ }
+    else { savedOrders.push({ ...o, savedAt: new Date().toISOString().replace('T',' ').slice(0,19) }); addedCount++ }
   }
   return c.json({
     success: true,
     addedCount,
     skippedCount,
     totalSaved: savedOrders.length,
-    message: addedCount + '건 DB 저장 완료' + (replace ? ' (기존 데이터 교체)' : ' (중복 ' + skippedCount + '건 갱신)')
+    message: addedCount + '건 시뮬레이션 대상 확정' + (replace ? ' (기존 교체)' : ' (중복 ' + skippedCount + '건 갱신)')
   })
 })
 
+// 판매오더 제외 → Spring Boot
 app.patch('/klean-aps-api/sales-orders/:id/exclude', async (c) => {
-  const id   = Number(c.req.param('id'))
+  const id   = c.req.param('id')
   const body = await c.req.json()
-  // savedOrders 우선, 없으면 salesOrders(임시)에서 찾음
-  const o = savedOrders.find(x => x.orderId === id) || salesOrders.find(x => x.orderId === id)
-  if (!o) return c.json({ success:false, message:'오더 없음' }, 404)
-  o.isExcluded = true;(o as any).excludeReason = body.reason
-  return c.json({ success:true, data:o })
+  const resp = await fetch(`${SPRING_API}/sales-orders/${id}/exclude`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ isExcluded: true, reason: body.reason || body.excludeReason || '' })
+  })
+  const json = await resp.json()
+  // 클라이언트 기대: { success, data }
+  if (json.success && json.data) return c.json({ success: true, data: json.data })
+  return c.json(json, resp.status as any)
 })
-app.patch('/klean-aps-api/sales-orders/:id/include', (c) => {
-  const id = Number(c.req.param('id'))
-  const o  = savedOrders.find(x => x.orderId === id) || salesOrders.find(x => x.orderId === id)
-  if (!o) return c.json({ success:false, message:'오더 없음' }, 404)
-  o.isExcluded = false;(o as any).excludeReason = null
-  return c.json({ success:true, data:o })
+// 판매오더 포함 (제외 해제) → Spring Boot
+app.patch('/klean-aps-api/sales-orders/:id/include', async (c) => {
+  const id = c.req.param('id')
+  const resp = await fetch(`${SPRING_API}/sales-orders/${id}/include`, { method: 'PATCH' })
+  const json = await resp.json()
+  if (json.success && json.data) return c.json({ success: true, data: json.data })
+  return c.json(json, resp.status as any)
 })
 
 // ── 자재코드 파싱 규칙 (상단에 선언됨 — 참조용 주석) ──────────────
@@ -2940,50 +2887,37 @@ function packCodeLabel(packCode: string): string {
   return packCode || '-'
 }
 
+// 판매오더 불러오기 (rfc-sync) → Spring Boot DB 조회
+// 클라이언트가 JSON 파라미터로 조건을 전달하면 Spring Boot /api/sales-orders 에서 필터 조회
 app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
   const startAt = Date.now()
-  await new Promise(r => setTimeout(r, 800))
-  // 이미 불러온 경우 중복 방지 (재불러오기는 덮어쓰기)
-  salesOrders.length = 0
-  // 엑셀 데이터를 딥카피해서 런타임 배열에 로드
-  // machineNo / packCode가 비어있으면 자재코드에서 자동 추출
-  for (const o of EXCEL_SALES_ORDERS_DATA) {
-    const rec: any = { ...o }
-    if (!rec.machineNo && rec.matCode) {
-      rec.machineNo = parseMachineNoFromMatCode(rec.matCode)
-    }
-    if (!rec.packCode && rec.matCode) {
-      rec.packCode = parsePackCodeFromMatCode(rec.matCode)
-    }
-    if (!rec.paperTypeCode && rec.matCode) {
-      rec.paperTypeCode = parsePaperTypeCodeFromMatCode(rec.matCode)
-    }
-    salesOrders.push(rec)
-  }
-  salesOrdersLoaded = true
-  const total     = salesOrders.length
-  const alreadyN  = 0
-  const failN     = 0
-  const successN  = total
-  const elapsed   = Date.now() - startAt
-
-  // ── RFC 이력 기록
   const body: any = await c.req.json().catch(() => ({}))
-  // 서버사이드 필터 적용
-  if (body.plant) {
-    salesOrders.splice(0, salesOrders.length,
-      ...salesOrders.filter((o: any) => o.plant === body.plant)
-    )
-  }
-  if (body.basisWeight) {
-    const bw = Number(body.basisWeight)
-    salesOrders.splice(0, salesOrders.length,
-      ...salesOrders.filter((o: any) => o.basisWeight === bw)
-    )
-  }
+
+  // JSON 파라미터 → query string 으로 변환
+  const params = new URLSearchParams()
+  if (body.plant)       params.set('plant', body.plant)
+  if (body.orderType)   params.set('orderType', body.orderType)
+  if (body.sapOrderNo)  params.set('sapOrderNo', body.sapOrderNo)
+  if (body.machineNo)   params.set('machineNo', body.machineNo)
+  if (body.dateFrom)    params.set('dateFrom', body.dateFrom)
+  if (body.dateTo)      params.set('dateTo', body.dateTo)
+  if (body.createdBy)   params.set('createdBy', body.createdBy)
+  if (body.status)      params.set('status', body.status)
+  if (body.customerName)params.set('customerName', body.customerName)
+  if (body.basisWeight && Number(body.basisWeight) > 0) params.set('basisWeight', String(body.basisWeight))
+
+  const url = `${SPRING_API}/sales-orders?${params.toString()}`
+  const resp = await fetch(url)
+  const json = await resp.json()
+
+  const orders = (json.success && json.data) ? json.data.data : []
+  const total    = orders.length
+  const elapsed  = Date.now() - startAt
+
+  // RFC 이력 기록 (메모리 유지)
   const condParts: string[] = []
   if (body.plant)        condParts.push('플랜트: ' + body.plant)
-  if (body.basisWeight)  condParts.push('평량: ' + body.basisWeight + 'g/m²')
+  if (body.basisWeight && Number(body.basisWeight) > 0)  condParts.push('평량: ' + body.basisWeight + 'g/m²')
   if (body.orderType)    condParts.push('오더유형: ' + body.orderType)
   if (body.machineNo)    condParts.push('호기: ' + body.machineNo + '호기')
   if (body.sapOrderNo)   condParts.push('SAP오더: ' + body.sapOrderNo)
@@ -2999,26 +2933,28 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
     funcName     : 'Z_GET_SALES_ORDER',
     condition,
     receivedCount: total,
-    successCount : successN,
-    failCount    : failN,
-    alreadyCount : alreadyN,
-    result       : failN > 0 ? '실패' : '성공',
+    successCount : total,
+    failCount    : 0,
+    alreadyCount : 0,
+    result       : '성공',
     elapsed      : elapsed + 'ms',
     operator     : '사용자',
   })
 
   return c.json({
-    success: true,
-    data: salesOrders,
+    success      : true,
+    data         : orders,
     total,
-    successCount : successN,
-    failCount    : failN,
-    alreadyCount : alreadyN,
+    successCount : total,
+    failCount    : 0,
+    alreadyCount : 0,
     elapsed,
-    openCount    : salesOrders.filter(o => !o.isExcluded && o.status === 'OPEN').length,
-    message      : '판매오더 ' + total + '건 불러오기 성공 (엑셀 데이터)'
+    openCount    : orders.filter((o: any) => !o.isExcluded && o.status === 'OPEN').length,
+    message      : '판매오더 ' + total + '건 불러오기 성공 (DB)'
   })
 })
+
+
 
 // ============================================================
 // RFC 이력 API
