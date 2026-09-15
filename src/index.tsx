@@ -7,7 +7,7 @@ app.use('*', cors())
 // ============================================================
 // Spring Boot 백엔드 URL
 // ============================================================
-const SPRING_API = 'http://localhost:8080/api'
+const SPRING_API = 'http://localhost:8080/klean-aps-api'
 
 /** Spring Boot API 프록시 헬퍼 */
 async function proxyToSpring(req: Request, url: string, options?: RequestInit): Promise<Response> {
@@ -2810,9 +2810,9 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
   const resp = await fetch(url)
   const json = await resp.json()
   // Spring Boot: { success, data: { total, count, data[] } }
-  // 클라이언트 기대: { success, data[], total }
+  // 클라이언트 기대: { success, data[], total, count }
   if (json.success && json.data) {
-    return c.json({ success: true, data: json.data.data, total: json.data.count })
+    return c.json({ success: true, data: json.data.data, total: json.data.total, count: json.data.count })
   }
   return c.json(json)
 })
