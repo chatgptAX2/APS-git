@@ -8459,16 +8459,16 @@ function renderMachineTable(data) {
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:10px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:4px;">커팅 (3"/6"/12")</div>' +
           '<div style="font-size:13px;font-weight:700;color:#60a5fa;line-height:1.6;">' +
-            '<span style="color:#fbbf24;">3"</span> '+(m.maxCutting3||7)+'회 &nbsp;' +
-            '<span style="color:#fb923c;">6"</span> '+(m.maxCutting6||7)+'회 &nbsp;' +
+            '<span style="color:#fbbf24;">3"</span> '+(m.maxCutting3||7)+'회 \u00a0' +
+            '<span style="color:#fb923c;">6"</span> '+(m.maxCutting6||7)+'회 \u00a0' +
             '<span style="color:#f472b6;">12"</span> '+(m.maxCutting12||4)+'회' +
           '</div>' +
         '</div>' +
         '<div style="background:rgba(96,165,250,.08);border-radius:8px;border:1px solid rgba(96,165,250,.25);padding:10px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:#60a5fa;margin-bottom:4px;"><i class="fas fa-calculator" style="margin-right:3px;"></i>최대 밀롤</div>' +
           '<div style="font-size:13px;font-weight:800;color:#38bdf8;line-height:1.6;">' +
-            '<span style="color:#fbbf24;">3"</span> '+(m.maxPok*(m.maxCutting3||7))+'개 &nbsp;' +
-            '<span style="color:#fb923c;">6"</span> '+(m.maxPok*(m.maxCutting6||7))+'개 &nbsp;' +
+            '<span style="color:#fbbf24;">3"</span> '+(m.maxPok*(m.maxCutting3||7))+'개 \u00a0' +
+            '<span style="color:#fb923c;">6"</span> '+(m.maxPok*(m.maxCutting6||7))+'개 \u00a0' +
             '<span style="color:#f472b6;">12"</span> '+(m.maxPok*(m.maxCutting12||4))+'개' +
           '</div>' +
         '</div>' +
@@ -9397,20 +9397,28 @@ function updateAiBubble(msgId, content, done) {
 }
 
 function escapeHtml(s) {
+  var AMP  = String.fromCharCode(38)  // &
+  var LT   = String.fromCharCode(60)  // <
+  var GT   = String.fromCharCode(62)  // >
+  var DQ   = String.fromCharCode(34)  // "
   var t = String(s)
-    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-  var dq = String.fromCharCode(34)
-  return t.split(dq).join('&quot;')
+    .split(AMP).join(AMP+'amp;')
+    .split(LT).join(AMP+'lt;')
+    .split(GT).join(AMP+'gt;')
+  return t.split(DQ).join(AMP+'quot;')
 }
 
 function markdownToHtml(text) {
   // HTML 이스케이프
-  var dq2 = String.fromCharCode(34)
+  var AMP2 = String.fromCharCode(38)  // &
+  var LT2  = String.fromCharCode(60)  // <
+  var GT2  = String.fromCharCode(62)  // >
+  var dq2  = String.fromCharCode(34)  // "
   var s = text
-    .replace(/&/g,'&amp;')
-    .replace(/</g,'&lt;')
-    .replace(/>/g,'&gt;')
-  s = s.split(dq2).join('&quot;')
+    .split(AMP2).join(AMP2+'amp;')
+    .split(LT2).join(AMP2+'lt;')
+    .split(GT2).join(AMP2+'gt;')
+  s = s.split(dq2).join(AMP2+'quot;')
   // ** bold ** 처리: RegExp 문자열 이스케이프가 백틱 템플릿 안에서 꼬이므로
   // split 방식으로 완전 우회 (정규식 불사용)
   var STAR2 = String.fromCharCode(42) + String.fromCharCode(42) // '**'
@@ -13362,8 +13370,7 @@ function renderMcAvailable() {
         var pw = o._pw || o.paperWidth || 0
         var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
         var id = o.sapOrderNo || o.orderId
-        return '<div onclick="mcAddOrder(\''+id+'\')" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;" '+
-          'onmouseover="this.style.borderColor=\'#fb923c\'" onmouseout="this.style.borderColor=\'var(--border)\'">'+
+        return '<div data-mcid="'+id+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="#fb923c" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
           '<i class="fas fa-plus-circle" style="color:#fb923c;font-size:14px;flex-shrink:0;"></i>'+
           '<div style="flex:1;min-width:0;">'+
             '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</div>'+
@@ -13570,7 +13577,7 @@ function saveManualCombo() {
 
 // 조합 삭제 (조합 카드의 삭제 버튼)
 function deleteCombo(comboId) {
-  if (!confirm('조합 #' + comboId + ' 을 삭제하시겠습니까?\n포함된 오더는 미배치로 돌아갑니다.')) return
+  if (!confirm('조합 #' + comboId + ' 을 삭제하시겠습니까? 포함된 오더는 미배치로 돌아갑니다.')) return
   var idx = simCombos.findIndex(function(c) { return c.comboId === comboId })
   if (idx < 0) return
   var combo = simCombos[idx]
@@ -13634,7 +13641,7 @@ function loadConfirmedOrderIds() {
 
 // 확정 오더 ID 초기화 (전체 클리어)
 function clearConfirmedOrderIds() {
-  if (!confirm('확정 오더 목록을 초기화하시겠습니까?\n초기화하면 다음 시뮬레이션에서 이미 확정된 오더도 다시 포함됩니다.')) return
+  if (!confirm('확정 오더 목록을 초기화하시겠습니까? 초기화하면 다음 시뮬레이션에서 이미 확정된 오더도 다시 포함됩니다.')) return
   _confirmedOrderIds.clear()
   localStorage.removeItem('klean-aps-confirmed-order-ids')
   updateConfirmedIdsStatus()
