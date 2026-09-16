@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 
-const app = new Hono()
+type Bindings = { DB: D1Database }
+const app = new Hono<{ Bindings: Bindings }>()
 app.use('*', cors())
 
 // ============================================================
@@ -2496,11 +2497,8 @@ let jumboSeq = 1
 const jumboOrders: any[] = []
 
 // ============================================================
-// RFC 통신 이력 (판매오더 불러오기 + 생산오더 전송)
+// RFC 통신 이력 — D1 rfc_logs 테이블에 영구 저장
 // ============================================================
-let rfcLogSeq = 1
-const rfcImportLogs: any[] = []  // 판매오더 불러오기 이력
-const rfcSendLogs:   any[] = []  // 생산오더 전송 이력
 
 // ============================================================
 // 시뮬레이션 세션 (헤더 + 디테일)
@@ -2654,7 +2652,7 @@ app.post('/klean-aps-api/jumbo-orders', async (c) => {
   const sentCount = created.length
   const failCount = 0
 
-  // ── RFC 전송 이력 기록
+  // ── RFC 전송 이력 기록 → D1
   const pad2 = (n: number) => String(n).padStart(2,'0')
   const ts = new Date()
   const calledAt = ts.getFullYear()+'-'+pad2(ts.getMonth()+1)+'-'+pad2(ts.getDate())+' '+
@@ -2662,19 +2660,19 @@ app.post('/klean-aps-api/jumbo-orders', async (c) => {
   const simId = created[0]?.sourceComboId
     ? 'SIM-' + String(created[0].sourceComboId).padStart(4,'0')
     : 'SIM-????'
-  rfcSendLogs.unshift({
-    logId       : rfcLogSeq++,
-    calledAt,
-    funcName    : 'Z_CREATE_PROD_ORDER',
-    simId,
-    sentCount,
-    successCount: sentCount - failCount,
-    failCount,
-    result      : failCount > 0 ? '일부실패' : '성공',
-    elapsed     : elapsed + 'ms',
-    operator    : '사용자',
-    remark      : failCount > 0 ? '일부 오더 생성 실패' : '-',
-  })
+  const result = failCount > 0 ? '일부실패' : '성공'
+  const remark = failCount > 0 ? '일부 오더 생성 실패' : null
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO rfc_logs
+        (log_type, called_at, func_name, condition, sent_count, success_count, fail_count,
+         result, elapsed, operator, sim_id, remark)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind('send', calledAt, 'Z_CREATE_PROD_ORDER', null,
+      sentCount, sentCount - failCount, failCount,
+      result, elapsed + 'ms', '사용자', simId, remark
+    ).run()
+  } catch(e) { console.error('RFC send log insert error:', e) }
 
   return c.json({ success:true, data:created, count:created.length, elapsed })
 })
@@ -2889,21 +2887,18 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
   const calledAt = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                    pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
 
-  // RFC 이력 기록 — 실패로 기록
-  rfcImportLogs.unshift({
-    logId        : rfcLogSeq++,
-    calledAt,
-    funcName     : 'Z_GET_SALES_ORDER',
-    condition,
-    receivedCount: 0,
-    successCount : 0,
-    failCount    : 1,
-    alreadyCount : 0,
-    result       : '실패',
-    elapsed      : elapsed + 'ms',
-    operator     : '사용자',
-    errorMessage : 'SAP RFC 연결 오류: Z_GET_SALES_ORDER 미개발 상태입니다. RFC 개발 완료 후 사용 가능합니다.',
-  })
+  // RFC 이력 기록 → D1 영구 저장
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO rfc_logs
+        (log_type, called_at, func_name, condition, received_count, success_count, fail_count,
+         already_count, result, elapsed, operator, error_message)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind('import', calledAt, 'Z_GET_SALES_ORDER', condition,
+      0, 0, 1, 0, '실패', elapsed + 'ms', '사용자',
+      'SAP RFC 연결 오류: Z_GET_SALES_ORDER 미개발 상태입니다. RFC 개발 완료 후 사용 가능합니다.'
+    ).run()
+  } catch(e) { console.error('RFC import log insert error:', e) }
 
   // RFC 미개발 오류 반환
   return c.json({
@@ -2922,26 +2917,73 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
 
 
 // ============================================================
-// RFC 이력 API
+// RFC 이력 API — D1 영구 저장 기반
 // ============================================================
-app.get('/klean-aps-api/rfc-logs', (c) => {
-  return c.json({
-    success: true,
-    import: rfcImportLogs,
-    send:   rfcSendLogs,
-    importStats: {
-      total  : rfcImportLogs.length,
-      success: rfcImportLogs.filter(l => l.result === '성공').length,
-      fail   : rfcImportLogs.filter(l => l.result === '실패').length,
-      totalCount: rfcImportLogs.reduce((s,l) => s + (l.receivedCount||0), 0)
-    },
-    sendStats: {
-      total  : rfcSendLogs.length,
-      success: rfcSendLogs.filter(l => l.result === '성공').length,
-      fail   : rfcSendLogs.filter(l => l.result !== '성공').length,
-      totalCount: rfcSendLogs.reduce((s,l) => s + (l.sentCount||0), 0)
+app.get('/klean-aps-api/rfc-logs', async (c) => {
+  try {
+    const db = c.env.DB
+
+    // 판매오더 불러오기 이력 (import)
+    const importRows = await db.prepare(
+      `SELECT id, called_at, func_name, condition, received_count, success_count,
+              fail_count, already_count, result, elapsed, operator, error_message
+       FROM rfc_logs WHERE log_type='import' ORDER BY id DESC LIMIT 200`
+    ).all()
+    const importList = (importRows.results || []).map((r: any) => ({
+      logId        : r.id,
+      calledAt     : r.called_at,
+      funcName     : r.func_name,
+      condition    : r.condition,
+      receivedCount: r.received_count,
+      successCount : r.success_count,
+      failCount    : r.fail_count,
+      alreadyCount : r.already_count,
+      result       : r.result,
+      elapsed      : r.elapsed,
+      operator     : r.operator,
+      errorMessage : r.error_message,
+    }))
+
+    // 생산오더 전송 이력 (send)
+    const sendRows = await db.prepare(
+      `SELECT id, called_at, func_name, sim_id, sent_count, success_count,
+              fail_count, result, elapsed, operator, remark, error_message
+       FROM rfc_logs WHERE log_type='send' ORDER BY id DESC LIMIT 200`
+    ).all()
+    const sendList = (sendRows.results || []).map((r: any) => ({
+      logId       : r.id,
+      calledAt    : r.called_at,
+      funcName    : r.func_name,
+      simId       : r.sim_id,
+      sentCount   : r.sent_count,
+      successCount: r.success_count,
+      failCount   : r.fail_count,
+      result      : r.result,
+      elapsed     : r.elapsed,
+      operator    : r.operator,
+      remark      : r.remark,
+      errorMessage: r.error_message,
+    }))
+
+    // 통계
+    const importStats = {
+      total     : importList.length,
+      success   : importList.filter((l: any) => l.result === '성공').length,
+      fail      : importList.filter((l: any) => l.result !== '성공').length,
+      totalCount: importList.reduce((s: number, l: any) => s + (l.receivedCount || 0), 0),
     }
-  })
+    const sendStats = {
+      total     : sendList.length,
+      success   : sendList.filter((l: any) => l.result === '성공').length,
+      fail      : sendList.filter((l: any) => l.result !== '성공').length,
+      totalCount: sendList.reduce((s: number, l: any) => s + (l.sentCount || 0), 0),
+    }
+
+    return c.json({ success: true, import: importList, send: sendList, importStats, sendStats })
+  } catch(e) {
+    console.error('rfc-logs query error:', e)
+    return c.json({ success: false, import: [], send: [], importStats: {}, sendStats: {} }, 500)
+  }
 })
 
 // ============================================================
