@@ -11869,15 +11869,15 @@ async function simGenerate() {
 
   const excFlaggedChk = document.getElementById('sim-exc-flagged')
   const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
-  let filtered = allOrders.filter((o: any) =>
-    !excFlaggedOn ? true : !o.isExcluded
-  )
+  let filtered = allOrders.filter(function(o) {
+    return !excFlaggedOn ? true : !o.isExcluded
+  })
 
   // ── 확정 오더 제외 필터 ────────────────────────────────────────
   loadConfirmedOrderIds()
   if (_confirmedOrderIds.size > 0) {
     var beforeExclCount = filtered.length
-    filtered = filtered.filter(function(o: any) {
+    filtered = filtered.filter(function(o) {
       var id = o.sapOrderNo || o.orderId
       return !_confirmedOrderIds.has(id)
     })
