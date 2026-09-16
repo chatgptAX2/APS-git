@@ -2801,7 +2801,8 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
 app.get('/klean-aps-api/sales-orders', async (c) => {
   const params = new URLSearchParams()
   const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
-                  'createdBy','customerName','sapOrderNo','excluded','plant']
+                  'createdBy','customerName','sapOrderNo','excluded','plant',
+                  'dueDateFrom','dueDateTo']
   for (const f of fields) {
     const v = c.req.query(f)
     if (v) params.set(f, v)
@@ -2887,37 +2888,17 @@ function packCodeLabel(packCode: string): string {
   return packCode || '-'
 }
 
-// 판매오더 불러오기 (rfc-sync) → Spring Boot DB 조회
-// 클라이언트가 JSON 파라미터로 조건을 전달하면 Spring Boot /api/sales-orders 에서 필터 조회
+// 판매오더 불러오기 (rfc-sync) → RFC 미개발 상태: 오류 반환
+// TODO: SAP RFC Z_GET_SALES_ORDER 개발 완료 시 아래 오류 블록을 실제 RFC 호출로 교체
 app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
   const startAt = Date.now()
   const body: any = await c.req.json().catch(() => ({}))
-
-  // JSON 파라미터 → query string 으로 변환
-  const params = new URLSearchParams()
-  if (body.plant)       params.set('plant', body.plant)
-  if (body.orderType)   params.set('orderType', body.orderType)
-  if (body.sapOrderNo)  params.set('sapOrderNo', body.sapOrderNo)
-  if (body.machineNo)   params.set('machineNo', body.machineNo)
-  if (body.dateFrom)    params.set('dateFrom', body.dateFrom)
-  if (body.dateTo)      params.set('dateTo', body.dateTo)
-  if (body.createdBy)   params.set('createdBy', body.createdBy)
-  if (body.status)      params.set('status', body.status)
-  if (body.customerName)params.set('customerName', body.customerName)
-  if (body.basisWeight && Number(body.basisWeight) > 0) params.set('basisWeight', String(body.basisWeight))
-
-  const url = `${SPRING_API}/sales-orders?${params.toString()}`
-  const resp = await fetch(url)
-  const json = await resp.json()
-
-  const orders = (json.success && json.data) ? json.data.data : []
-  const total    = orders.length
   const elapsed  = Date.now() - startAt
 
-  // RFC 이력 기록 (메모리 유지)
+  // RFC 조회 조건 구성 (이력 기록용)
   const condParts: string[] = []
   if (body.plant)        condParts.push('플랜트: ' + body.plant)
-  if (body.basisWeight && Number(body.basisWeight) > 0)  condParts.push('평량: ' + body.basisWeight + 'g/m²')
+  if (body.basisWeight && Number(body.basisWeight) > 0) condParts.push('평량: ' + body.basisWeight + 'g/m²')
   if (body.orderType)    condParts.push('오더유형: ' + body.orderType)
   if (body.machineNo)    condParts.push('호기: ' + body.machineNo + '호기')
   if (body.sapOrderNo)   condParts.push('SAP오더: ' + body.sapOrderNo)
@@ -2927,31 +2908,34 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
   const pad2 = (n: number) => String(n).padStart(2,'0')
   const calledAt = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                    pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+
+  // RFC 이력 기록 — 실패로 기록
   rfcImportLogs.unshift({
     logId        : rfcLogSeq++,
     calledAt,
     funcName     : 'Z_GET_SALES_ORDER',
     condition,
-    receivedCount: total,
-    successCount : total,
-    failCount    : 0,
+    receivedCount: 0,
+    successCount : 0,
+    failCount    : 1,
     alreadyCount : 0,
-    result       : '성공',
+    result       : '실패',
     elapsed      : elapsed + 'ms',
     operator     : '사용자',
   })
 
+  // RFC 미개발 오류 반환
   return c.json({
-    success      : true,
-    data         : orders,
-    total,
-    successCount : total,
-    failCount    : 0,
+    success      : false,
+    data         : [],
+    total        : 0,
+    successCount : 0,
+    failCount    : 1,
     alreadyCount : 0,
     elapsed,
-    openCount    : orders.filter((o: any) => !o.isExcluded && o.status === 'OPEN').length,
-    message      : '판매오더 ' + total + '건 불러오기 성공 (DB)'
-  })
+    openCount    : 0,
+    message      : 'SAP RFC 연결 오류: Z_GET_SALES_ORDER 미개발 상태입니다. RFC 개발 완료 후 사용 가능합니다.'
+  }, 503)
 })
 
 
@@ -6286,6 +6270,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <option value="">전체</option>
               </select>
             </div>
+            <div class="form-group">
+              <label class="form-label">납품일 (From)</label>
+              <input type="date" class="form-input" id="sim-dueDateFrom">
+            </div>
+            <div class="form-group">
+              <label class="form-label">납품일 (To)</label>
+              <input type="date" class="form-input" id="sim-dueDateTo">
+            </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
               <div style="display:flex;flex-direction:column;gap:5px;">
@@ -7703,18 +7695,48 @@ async function runRfcSync() {
       body: JSON.stringify(params)
     })
     const d = await r.json()
+
+    // ── RFC 오류 처리 (success:false) ──────────────────────────
+    if (!d.success) {
+      // 오류 배너 표시
+      const banner     = document.getElementById('rs-banner')
+      const bannerIcon = document.getElementById('rs-banner-icon')
+      const detailEl   = document.getElementById('rs-detail')
+      banner.style.color   = '#f87171'
+      bannerIcon.className = 'fas fa-exclamation-triangle'
+      detailEl.textContent = '(RFC 통신 실패)'
+      detailEl.style.color = '#f87171'
+      document.getElementById('rfc-summary').style.display = ''
+      document.getElementById('rs-msg').textContent     = d.message || 'RFC 오류'
+      document.getElementById('rs-total').textContent   = 0
+      document.getElementById('rs-success').textContent = 0
+      document.getElementById('rs-already').textContent = 0
+      document.getElementById('rs-fail').textContent    = 1
+      document.getElementById('rs-open').textContent    = 0
+      const failCard = document.getElementById('rs-fail-card')
+      failCard.style.borderColor = '#f87171'
+      failCard.style.background  = 'var(--badge-cancel-bg)'
+      // 결과 테이블 초기화 — 데이터 없음
+      document.getElementById('import-filter-bar').style.display = ''
+      importResult = []
+      renderImportTable([])
+      // DB저장 버튼 비활성화 유지
+      document.getElementById('btn-save').disabled = true
+      selectedImport.clear()
+      toast(d.message || 'RFC 호출 실패', 'err')
+      return
+    }
+    // ── RFC 성공 처리 ───────────────────────────────────────────
     importResult = d.data || []
-    updateBwDatalist(importResult)  // datalist 실제 데이터로 갱신
+    updateBwDatalist(importResult)
 
     const successN = d.successCount ?? 0
     const failN    = d.failCount    ?? 0
     const alreadyN = d.alreadyCount ?? 0
 
-    // 배너 스타일 — 배경 투명, 텍스트 색상만 변경
     const banner     = document.getElementById('rs-banner')
     const bannerIcon = document.getElementById('rs-banner-icon')
     const detailEl   = document.getElementById('rs-detail')
-    // 성공/실패 여부와 무관하게 메시지 색은 항상 초록
     banner.style.color   = failN > 0 ? '#f87171' : '#16a34a'
     bannerIcon.className = failN > 0 ? 'fas fa-exclamation-circle' : 'fas fa-check-circle'
     detailEl.textContent = '(성공 '+successN+'건 / 실패 '+failN+'건)'
@@ -7728,22 +7750,18 @@ async function runRfcSync() {
     document.getElementById('rs-fail').textContent    = failN
     document.getElementById('rs-open').textContent    = importResult.filter(o => o.status === 'OPEN').length
 
-    // 실패 카드 강조
     const failCard = document.getElementById('rs-fail-card')
     failCard.style.borderColor = failN > 0 ? '#f87171' : 'var(--border)'
     failCard.style.background  = failN > 0 ? 'var(--badge-cancel-bg)' : 'var(--stat-bg)'
 
-    // 이미저장 카드 강조
     const alreadyCard = document.getElementById('rs-already-card')
     alreadyCard.style.borderColor = alreadyN > 0 ? '#f59e0b' : 'var(--border)'
 
-    // 결과 필터 바 표시 + 필터 초기화 후 전체 렌더
     document.getElementById('import-filter-bar').style.display = ''
     resetImportResultFilter()
     document.getElementById('btn-save').disabled = false
     selectedImport.clear()
 
-    // 기존 DB 저장 건수 배너 갱신
     try {
       const sr = await fetch(API+'/klean-aps-api/sales-orders')
       const sd = await sr.json()
@@ -11789,8 +11807,26 @@ async function simGenerate() {
   const tbody = document.getElementById('sim-order-tbody')
   if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 판매오더 불러오는 중...</td></tr>'
 
+  // 조회조건 수집 (납품일 포함)
+  const simPlant       = (document.getElementById('sim-plant')||{} as any).value||''
+  const simMachineNo   = (document.getElementById('sim-machineNo')||{} as any).value||''
+  const simBasisWeight = (document.getElementById('sim-basisWeight')||{} as any).value||''
+  const simOrderStatus = (document.getElementById('sim-orderStatus')||{} as any).value||''
+  const simDueDateFrom = (document.getElementById('sim-dueDateFrom')||{} as any).value||''
+  const simDueDateTo   = (document.getElementById('sim-dueDateTo')||{} as any).value||''
+
+  // 조회조건 → query string 구성
+  const qp = new URLSearchParams()
+  if (simPlant)       qp.set('plant', simPlant)
+  if (simMachineNo)   qp.set('machineNo', simMachineNo)
+  if (simBasisWeight) qp.set('basisWeight', simBasisWeight)
+  if (simOrderStatus) qp.set('status', simOrderStatus)
+  if (simDueDateFrom) qp.set('dueDateFrom', simDueDateFrom)
+  if (simDueDateTo)   qp.set('dueDateTo', simDueDateTo)
+  const queryStr = qp.toString() ? '?' + qp.toString() : ''
+
   try {
-    const r = await fetch(API+'/klean-aps-api/sales-orders')
+    const r = await fetch(API+'/klean-aps-api/sales-orders'+queryStr)
     if (!r.ok) throw new Error('HTTP '+r.status)
     const d = await r.json()
     allOrders = d.data || []
@@ -11806,54 +11842,42 @@ async function simGenerate() {
   if (allOrders.length === 0) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    toast('DB에 판매오더가 없습니다. 판매오더 불러오기를 먼저 실행해 주세요.','warn')
-    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> 판매오더 불러오기를 먼저 실행해 주세요.</td></tr>'
-    // DB 배너도 갱신
+    toast('조회 조건에 해당하는 판매오더가 없습니다. 조건을 확인해 주세요.','warn')
+    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> 조회 조건에 해당하는 판매오더가 없습니다.</td></tr>'
     const dbIcon = document.getElementById('sim-db-icon')
     const dbText = document.getElementById('sim-db-text')
     const dbSub  = document.getElementById('sim-db-sub')
     const dbGoBtn = document.getElementById('sim-db-go-btn')
     if (dbIcon) { dbIcon.style.color='#f59e0b'; dbIcon.className='fas fa-exclamation-triangle' }
-    if (dbText) dbText.innerHTML='<span style="color:#f59e0b">DB에 판매오더가 없습니다</span>'
-    if (dbSub)  dbSub.textContent='판매오더 불러오기를 먼저 실행해 주세요.'
+    if (dbText) dbText.innerHTML='<span style="color:#f59e0b">조회 결과 없음</span>'
+    if (dbSub)  dbSub.textContent='조회 조건을 변경하거나 납품일 범위를 확인해 주세요.'
     if (dbGoBtn) dbGoBtn.style.display=''
     return
   }
 
-  // ── 2단계: 조회 조건 적용 (30%)
+  // ── 2단계: 예외 플래그 분리 처리 (30%)
+  // DB 조회 시 plant/machineNo/basisWeight/status/dueDateFrom/dueDateTo 는 이미 적용됨
+  // 프론트에서는 예외 플래그(isExcluded) 분리만 추가 처리
   simSetProgress(30, '② 조회 조건 필터링 중...')
   await new Promise(r => setTimeout(r, 120))
 
-  const plant       = (document.getElementById('sim-plant')||{}).value||''
-  const machineNo   = (document.getElementById('sim-machineNo')||{}).value||''
-  const basisWeight = (document.getElementById('sim-basisWeight')||{}).value||''
-  const orderStatus = (document.getElementById('sim-orderStatus')||{}).value||''
-
-  // DB저장 오더 중 OPEN 상태 기본 선적용
-  // sim-exc-flagged 체크박스가 해제된 경우 EXCLUDED 상태 오더도 포함 (예외처리 무시 원칙)
   const excFlaggedChk = document.getElementById('sim-exc-flagged')
-  const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
-  let filtered = allOrders.filter(o =>
-    o.status === 'OPEN' || (!excFlaggedOn && o.status === 'EXCLUDED')
+  const excFlaggedOn  = excFlaggedChk ? (excFlaggedChk as HTMLInputElement).checked : true
+  let filtered = allOrders.filter((o: any) =>
+    !excFlaggedOn ? true : !o.isExcluded
   )
-  if (plant)       filtered = filtered.filter(o => o.plant       === plant)
-  if (machineNo)   filtered = filtered.filter(o => o.machineNo   === machineNo)
-  if (basisWeight) filtered = filtered.filter(o => o.basisWeight === Number(basisWeight))
-  if (orderStatus && orderStatus !== 'OPEN')
-                   filtered = filtered.filter(o => o.status    === orderStatus)
 
   // ── 확정 오더 제외 필터 ────────────────────────────────────────
-  // 이전 확정에서 저장된 오더는 재불러오기 시 자동 제외 (옵션)
-  loadConfirmedOrderIds()  // localStorage 동기화
+  loadConfirmedOrderIds()
   if (_confirmedOrderIds.size > 0) {
     var beforeExclCount = filtered.length
-    filtered = filtered.filter(function(o) {
+    filtered = filtered.filter(function(o: any) {
       var id = o.sapOrderNo || o.orderId
       return !_confirmedOrderIds.has(id)
     })
     var excludedByConfirm = beforeExclCount - filtered.length
     if (excludedByConfirm > 0) {
-      toast('확정 완료 오더 ' + excludedByConfirm + '건 제외됨 (재불러오기)', 'info')
+      toast('확정 완료 오더 ' + excludedByConfirm + '건 제외됨', 'info')
     }
   }
 
@@ -13999,9 +14023,11 @@ async function simConfirm() {
 
   // ── 세션 생성 + 확정 동시 처리 (확정 조합만 저장)
   try {
-    const plant       = (document.getElementById('sim-plant')||{}).value||''
-    const machineNo   = (document.getElementById('sim-machineNo')||{}).value||''
-    const basisWeight = (document.getElementById('sim-basisWeight')||{}).value||''
+    const plant       = (document.getElementById('sim-plant')||{} as any).value||''
+    const machineNo   = (document.getElementById('sim-machineNo')||{} as any).value||''
+    const basisWeight = (document.getElementById('sim-basisWeight')||{} as any).value||''
+    const dueDateFrom = (document.getElementById('sim-dueDateFrom')||{} as any).value||''
+    const dueDateTo   = (document.getElementById('sim-dueDateTo')||{} as any).value||''
     const sessRes  = await fetch(API+'/klean-aps-api/sim-sessions', {
       method : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -14009,10 +14035,12 @@ async function simConfirm() {
         plant,
         machineNo      : machineNo,
         basisWeight    : basisWeight ? Number(basisWeight) : 0,
+        dueDateFrom,
+        dueDateTo,
         targetOrders   : simOrders.length,
         excludedOrders : simExcluded.length,
-        combosTotal    : simCombos.length,          // 전체 생성 조합 수
-        combos         : confirmedCombos,            // 확정된 조합만 저장
+        combosTotal    : simCombos.length,
+        combos         : confirmedCombos,
       })
     })
     const sessJson = await sessRes.json()
