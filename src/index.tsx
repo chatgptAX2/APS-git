@@ -4758,10 +4758,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 From</label>
-          <input class="inp" id="fi-dateFrom" type="date">
+          <input class="inp" id="fi-dateFrom" type="date" oninput="autoDateFormat(this)">
         </div>
         <div><label class="field-label">생성일 To</label>
-          <input class="inp" id="fi-dateTo" type="date">
+          <input class="inp" id="fi-dateTo" type="date" oninput="autoDateFormat(this)">
         </div>
         <div><label class="field-label">생성자</label>
           <input class="inp" id="fi-createdBy" placeholder="예: 홍길동">
@@ -4901,12 +4901,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 From</label>
-            <input type="date" class="inp" id="rf-dateFrom" onchange="applyImportFilter()"
+            <input type="date" class="inp" id="rf-dateFrom" onchange="applyImportFilter()" oninput="autoDateFormat(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 To</label>
-            <input type="date" class="inp" id="rf-dateTo" onchange="applyImportFilter()"
+            <input type="date" class="inp" id="rf-dateTo" onchange="applyImportFilter()" oninput="autoDateFormat(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
@@ -5016,10 +5016,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 (From)</label>
-          <input class="inp" type="date" id="lq-createdDateFrom" onchange="filterOrderList()">
+          <input class="inp" type="date" id="lq-createdDateFrom" onchange="filterOrderList()" oninput="autoDateFormat(this)">
         </div>
         <div><label class="field-label">생성일 (To)</label>
-          <input class="inp" type="date" id="lq-createdDateTo" onchange="filterOrderList()">
+          <input class="inp" type="date" id="lq-createdDateTo" onchange="filterOrderList()" oninput="autoDateFormat(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
@@ -5261,10 +5261,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">계획시작일 From</label>
-          <input class="inp" id="pl-planFrom" type="date" onchange="filterProdList()">
+          <input class="inp" id="pl-planFrom" type="date" onchange="filterProdList()" oninput="autoDateFormat(this)">
         </div>
         <div><label class="field-label">계획시작일 To</label>
-          <input class="inp" id="pl-planTo" type="date" onchange="filterProdList()">
+          <input class="inp" id="pl-planTo" type="date" onchange="filterProdList()" oninput="autoDateFormat(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="filterProdList()"><i class="fas fa-search"></i> 조회</button>
@@ -6313,11 +6313,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (From)</label>
-              <input type="date" class="form-input" id="sim-createdDateFrom">
+              <input type="date" class="form-input" id="sim-createdDateFrom" oninput="autoDateFormat(this)">
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (To)</label>
-              <input type="date" class="form-input" id="sim-createdDateTo">
+              <input type="date" class="form-input" id="sim-createdDateTo" oninput="autoDateFormat(this)">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -6777,7 +6777,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div>
           <label class="field-label">기간</label>
-          <input id="sh-filter-date" class="inp" type="date" onchange="applySimHistoryFilter()">
+          <input id="sh-filter-date" class="inp" type="date" onchange="applySimHistoryFilter()" oninput="autoDateFormat(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="resetSimHistoryFilter()"><i class="fas fa-undo"></i> 초기화</button>
@@ -7626,6 +7626,20 @@ function goPage(p) {
   if (p === 'mat-master')  loadMatMaster()
   // AI 패널: 시뮬레이션 페이지에서만 표시
   syncAiPanel(p)
+}
+
+/* ══════════════════════════════════════
+   날짜 입력 자동 포맷 (YYYYMMDD → YYYY-MM-DD)
+   type="date" 필드에서 8자리 숫자 입력 시 자동 변환
+══════════════════════════════════════ */
+function autoDateFormat(el) {
+  // 하이픈 제거 후 순수 숫자만 추출
+  const raw = el.value.replace(/-/g, '').replace(/\D/g, '')
+  if (raw.length === 0) return
+  if (raw.length >= 8) {
+    const y = raw.slice(0,4), m = raw.slice(4,6), d = raw.slice(6,8)
+    el.value = y + '-' + m + '-' + d
+  }
 }
 
 /* ══════════════════════════════════════
