@@ -4995,6 +4995,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="true">예외처리됨</option>
           </select>
         </div>
+        <div><label class="field-label">생성일 (From)</label>
+          <input class="inp" type="date" id="lq-createdDateFrom" onchange="filterOrderList()">
+        </div>
+        <div><label class="field-label">생성일 (To)</label>
+          <input class="inp" type="date" id="lq-createdDateTo" onchange="filterOrderList()">
+        </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
           <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
@@ -7990,21 +7996,23 @@ async function loadOrderList() {
 
 function resetListFilter() {
   ['lq-sapOrderNo','lq-orderType','lq-customerName','lq-plant','lq-machineNo',
-   'lq-basisWeight','lq-status','lq-excluded'].forEach(id => {
+   'lq-basisWeight','lq-status','lq-excluded','lq-createdDateFrom','lq-createdDateTo'].forEach(id => {
     const el = document.getElementById(id); if(el) el.value = ''
   })
   filterOrderList()
 }
 
 function filterOrderList() {
-  const sapOrderNo   = document.getElementById('lq-sapOrderNo').value.trim()
-  const orderType    = document.getElementById('lq-orderType').value
-  const customerName = document.getElementById('lq-customerName').value.trim()
-  const plant        = (document.getElementById('lq-plant')||{}).value || ''
-  const machineNo    = document.getElementById('lq-machineNo').value
-  const basisWeight  = document.getElementById('lq-basisWeight').value
-  const status       = document.getElementById('lq-status').value
-  const excluded     = document.getElementById('lq-excluded').value
+  const sapOrderNo       = document.getElementById('lq-sapOrderNo').value.trim()
+  const orderType        = document.getElementById('lq-orderType').value
+  const customerName     = document.getElementById('lq-customerName').value.trim()
+  const plant            = (document.getElementById('lq-plant')||{}).value || ''
+  const machineNo        = document.getElementById('lq-machineNo').value
+  const basisWeight      = document.getElementById('lq-basisWeight').value
+  const status           = document.getElementById('lq-status').value
+  const excluded         = document.getElementById('lq-excluded').value
+  const createdDateFrom  = (document.getElementById('lq-createdDateFrom')||{}).value || ''
+  const createdDateTo    = (document.getElementById('lq-createdDateTo')||{}).value || ''
 
   const filtered = allOrders.filter(o => {
     if (sapOrderNo   && !o.sapOrderNo.includes(sapOrderNo)) return false
@@ -8016,6 +8024,8 @@ function filterOrderList() {
     if (status       && o.status !== status) return false
     if (excluded === 'true'  && !o.isExcluded) return false
     if (excluded === 'false' &&  o.isExcluded) return false
+    if (createdDateFrom && o.createdDate && o.createdDate < createdDateFrom) return false
+    if (createdDateTo   && o.createdDate && o.createdDate > createdDateTo)   return false
     return true
   })
   renderListTable(filtered)
