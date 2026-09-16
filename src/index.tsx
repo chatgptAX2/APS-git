@@ -20,26 +20,6 @@ async function proxyToSpring(req: Request, url: string, options?: RequestInit): 
   return Response.json(json, { status: resp.status })
 }
 
-// ============================================================
-// 자재코드 파싱 유틸 (서버/클라이언트 공용)
-// LEFT(1)=품목유형, MID(2,1)=호기, MID(3,3)=지종, MID(6,3)=평량
-// MID(10,4)=지폭, MID(14,4)=지장, RIGHT(1)=포장방법
-// ============================================================
-function parseMachineNoFromMatCode(matCode: string): string {
-  if (!matCode || matCode.length < 2) return ''
-  const ch = matCode.charAt(1)
-  return (ch === '1' || ch === '2' || ch === '3') ? ch : ''
-}
-function parsePackCodeFromMatCode(matCode: string): string {
-  if (!matCode || matCode.length < 1) return ''
-  const ch = matCode.charAt(matCode.length - 1)
-  return (ch === 'A' || ch === 'B' || ch === '0') ? ch : ''
-}
-function parsePaperTypeCodeFromMatCode(matCode: string): string {
-  // MID(3,3) = index 2~4 (3자리) = 지종코드
-  if (!matCode || matCode.length < 5) return ''
-  return matCode.substring(2, 5)
-}
 
 // ============================================================
 // Mock 데이터
@@ -7824,7 +7804,7 @@ function renderImportTable(list) {
     '<td class="num">'+(o.orderQtyR!=null   ? '<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>'   : '<span style="color:var(--border);">-</span>')+'</td>' +
     '<td class="num">'+(o.orderQtySok!=null ? '<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>' : '<span style="color:var(--border);">-</span>')+'</td>' +
     '<td><span class="badge b-'+(o.unit==='TON'?'ton':o.unit==='R'?'r':'sok')+'">'+o.unit+'</span></td>' +
-    '<td class="center">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>' +
+    '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>' +
     '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>' +
     '<td style="color:var(--tbl-date-txt);font-size:13px;font-weight:500;">'+o.orderDate+'</td>' +
     '<td style="color:var(--tbl-creator-txt);font-size:12px;">'+o.createdBy+'</td>' +
@@ -8123,7 +8103,7 @@ function renderListPage() {
       '<td class="num">'+(o.orderQtyTon!=null?'<span class="badge b-ton">'+o.orderQtyTon.toFixed(3)+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="num">'+(o.orderQtyR!=null?'<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
-      '<td class="center">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>'+
+      '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>'+
       '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
       '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.dueDate||'-')+'</td>'+
       '<td>'+renderStatusBadge(o.status)+'</td>'+
@@ -10144,7 +10124,7 @@ async function applyAiRecombine() {
     if (f.machineNo && o.machineNo !== f.machineNo) return false
     if (f.basisWeight && Number(o.basisWeight) !== Number(f.basisWeight)) return false
     if (f.paperTypeCode) {
-      var ptc = o.paperTypeCode || (o.matCode && o.matCode.length >= 5 ? o.matCode.substring(2,5) : '')
+      var ptc = o.paperTypeCode || ''
       if (ptc !== f.paperTypeCode) return false
     }
     if (f.maxDaysLeft != null || f.minDaysLeft != null) {
@@ -10423,7 +10403,7 @@ function applyMoqFilter(orders) {
     if (ton <= 0) return  // 톤 정보 없는 오더(R단위 등)는 MOQ 체크 제외
     var pw = o.paperWidth || 0
     var pl = (o.paperLength != null && Number(o.paperLength) > 0) ? Number(o.paperLength) : 0
-    var pt = o.paperTypeCode || (o.matCode && o.matCode.length >= 5 ? o.matCode.substring(2,5) : '')
+    var pt = o.paperTypeCode || ''
     var mn = o._machineNoResolved || o.machineNo || ''
     // 포장(packCode) 포함 키 → 완전 동일규격
     var key = mn+'_'+pt+'_'+(o.basisWeight||'')+'_'+pw+'_'+pl+'_'+(o.packCode||'')
@@ -10437,7 +10417,7 @@ function applyMoqFilter(orders) {
     if (ton <= 0) { included.push(o); return }  // R단위 → 제외 없음
     var pw = o.paperWidth || 0
     var pl = (o.paperLength != null && Number(o.paperLength) > 0) ? Number(o.paperLength) : 0
-    var pt = o.paperTypeCode || (o.matCode && o.matCode.length >= 5 ? o.matCode.substring(2,5) : '')
+    var pt = o.paperTypeCode || ''
     var mn = o._machineNoResolved || o.machineNo || ''
     var key = mn+'_'+pt+'_'+(o.basisWeight||'')+'_'+pw+'_'+pl+'_'+(o.packCode||'')
     var grpTotal = grpTon[key] || 0
@@ -10477,8 +10457,6 @@ function applyMoqFilter(orders) {
 //    • loss > 임계값인 조합만 재조합 시도
 //
 //  [지폭 파싱 보완]
-//  • o.paperWidth가 0이거나 없으면 matCode.substring(9,13)에서 파싱
-//
 //  [제약 조건]
 //  • maxWidth / mimi / maxPok / minWidth / fourPokMin / noProdLimit
 // ═══════════════════════════════════════════════════════════════
@@ -10499,42 +10477,25 @@ function runCombinationAlgorithm(orders, mode) {
     delete o._pl
     delete o._isRoll
     delete o._machineNoResolved
-    delete o._machineNoFromMatCode
   })
 
-  // ── 지폭 파싱 보완: paperWidth 없으면 matCode에서 추출 ───────
+  // ── 지폭: 자재마스터 DB 필드 사용 ────────────────────────────
   function getEffectivePaperWidth(o) {
     if (o.paperWidth && o.paperWidth > 0) return o.paperWidth
-    if (o.matCode && o.matCode.length >= 13) {
-      var w = parseInt(o.matCode.substring(9, 13), 10)
-      if (!isNaN(w) && w > 0) return w
-    }
     return 0
   }
 
-  // ── 지장(paperLength) 파싱 보완 ─────────────────────────────
-  // matCode 규칙: MID(14,4) = index 13~16 = 지장(mm)
-  // Roll 오더는 '0000' (무한 길이) → 길이 그룹 무관하게 합산 가능
+  // ── 지장(paperLength): 자재마스터 DB 필드 사용 ───────────────
+  // Roll 오더는 길이 0(무한) → 길이 그룹 무관하게 합산 가능
   // Sheet 오더는 절단 길이 → 같은 길이끼리만 조합 가능
   function getEffectivePaperLength(o) {
     if (o.paperLength != null && Number(o.paperLength) > 0) return Number(o.paperLength)
-    if (o.matCode && o.matCode.length >= 17) {
-      var l = parseInt(o.matCode.substring(13, 17), 10)
-      if (!isNaN(l)) return l  // 0도 반환 (Roll이면 0000 → 0)
-    }
-    return 0  // 파싱 불가 → 0 (길이 제약 없음으로 처리)
+    return 0  // 길이 없음 → 0 (길이 제약 없음으로 처리)
   }
 
-  // ── [Fix1] 호기 보완: machineNo 없으면 matCode[1]에서 파싱 ──
-  // matCode 규칙: H2S11… → 2호기, H3S11… → 3호기, F2K11… → 2호기, F3S11… → 3호기
-  // 첫 번째 문자(H/F/S)는 itemType, 두 번째 문자(2/3)는 호기번호
+  // ── 호기: 자재마스터 DB 필드 사용 ───────────────────────────
   function getEffectiveMachineNo(o) {
-    if (o.machineNo && o.machineNo !== '' && o.machineNo !== '0') return o.machineNo
-    if (o.matCode && o.matCode.length >= 2) {
-      var ch = o.matCode.charAt(1)
-      if (ch === '2' || ch === '3') return ch
-    }
-    return o.machineNo || ''
+    return o.machineNo && o.machineNo !== '' && o.machineNo !== '0' ? o.machineNo : ''
   }
 
   // ── [호기 + 지종 + 평량 + 지장] 그룹화 ──────────────────────
@@ -10548,9 +10509,7 @@ function runCombinationAlgorithm(orders, mode) {
   // Sheet 오더 (packCode='A'/'B'):
   //   paperLength=지장값 → 동일 절단 길이끼리만 같은 그룹
   function getPaperTypeCode(o) {
-    if (o.paperTypeCode) return o.paperTypeCode
-    if (o.matCode && o.matCode.length >= 5) return o.matCode.substring(2, 5)
-    return ''
+    return o.paperTypeCode || ''
   }
   var grouped = {}
   orders.forEach(function(o) {
@@ -10565,8 +10524,7 @@ function runCombinationAlgorithm(orders, mode) {
     // Roll 오더는 길이 0(무한) → 키='0' (길이 구분 없이 묶음)
     // Sheet 오더는 실제 절단 길이 → 동일 길이끼리만 묶음
     var isRoll = (o.packCode === '0') ||
-                 (o.prodType === 'Roll') ||
-                 (o.matCode && o.matCode.charAt(0) === 'H')
+                 (o.prodType === 'Roll')
     o._isRoll = isRoll  // 원지 여부 캐시
     var pl = isRoll ? 0 : getEffectivePaperLength(o)
     o._pl = pl  // 유효 지장 캐시
@@ -11757,7 +11715,7 @@ function runCombinationAlgorithm(orders, mode) {
   var grpWidthMap = {}
   orders.forEach(function(x) {
     var xmn  = x._machineNoResolved || x.machineNo || ''
-    var xpt  = x.paperTypeCode || (x.matCode && x.matCode.length>=5 ? x.matCode.substring(2,5) : '')
+    var xpt  = x.paperTypeCode || ''
     var xbw  = x.basisWeight || ''
     var xpl  = x._pl != null ? x._pl : 0
     var xkey = xmn + '_' + xpt + '_' + xbw + '_' + xpl
@@ -11807,7 +11765,7 @@ function runCombinationAlgorithm(orders, mode) {
     // ④-a 889mm 이하 단독 1폭 생산 불가 (rule889: 'single' 설정 시)
     // 이미지 규칙: 889mm 이하는 2폭 생산 불가 → 배폭 필수 (단독 1폭 불가)
     // 단, 5톤 이하의 2폭 배폭은 허용 (③번 rule)
-    var ptCode_ = o.paperTypeCode || (o.matCode && o.matCode.length>=5 ? o.matCode.substring(2,5) : '')
+    var ptCode_ = o.paperTypeCode || ''
     var pl_     = o._pl != null ? o._pl : 0
     var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + pl_
     var grpWidths = (grpWidthMap[grpKey_] || []).filter(function(w){ return w > 0 })
@@ -12003,12 +11961,7 @@ async function simGenerate() {
   // 호기 보완 선처리 (MOQ 그룹 키에 _machineNoResolved 필요)
   simOrders.forEach(function(o) {
     if (!o._machineNoResolved) {
-      var mn2 = o.machineNo || ''
-      if ((!mn2 || mn2 === '0') && o.matCode && o.matCode.length >= 2) {
-        var ch2 = o.matCode.charAt(1)
-        if (ch2 === '2' || ch2 === '3') mn2 = ch2
-      }
-      o._machineNoResolved = mn2
+      o._machineNoResolved = o.machineNo || ''
     }
   })
   const moqResult = applyMoqFilter(simOrders)
@@ -12165,7 +12118,7 @@ function renderSimOrderTable(list) {
       '<td class="center" style="font-weight:700;">'+o.basisWeight+'</td>' +
       '<td class="center" style="font-weight:700;">'+o.paperWidth.toLocaleString()+'</td>' +
       '<td class="center">'+qtyStr+'</td>' +
-      '<td class="center">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>' +
+      '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>' +
       '<td style="font-family:monospace;font-size:10px;color:var(--text-muted);white-space:nowrap;">'+(o.matCode||'-')+'</td>' +
       '<td>'+renderOrderTypeBadge(o.orderType)+'</td>' +
       '<td class="center">'+(o.isExcluded ? '<i class="fas fa-flag" style="color:#f87171;"></i>' : '')+'</td>' +
@@ -12195,12 +12148,11 @@ function paperTypeBadge(ptCode) {
 //   Sheet : packCode='A'(속포장/Ream) OR packCode='B'(벌크/Bulk) OR 그 외
 // ─────────────────────────────────────────────────────────────────
 function isRollOrder(o) {
-  var pc = o.packCode || parsePackCodeFromMatCode(o.matCode || '')
+  var pc = o.packCode || ''
   if (pc === '0') return true                          // packCode 명시 Roll
   if (pc === 'A' || pc === 'B') return false           // 속포장/벌크 → Sheet
-  // packCode 없거나 불명확 → prodType/matCode로 보조 판별
+  // packCode 없거나 불명확 → prodType으로 판별
   if (o.prodType === 'Roll') return true
-  if (o.matCode && o.matCode.charAt(0) === 'H') return true  // 반제품(H) → Roll
   return false  // 기본 Sheet
 }
 
@@ -13497,7 +13449,7 @@ function _buildComboCardHtml(combo) {
                 '<td style="padding:8px 8px;text-align:right;">'+widthCellHtml+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;font-size:14px;font-weight:800;color:var(--sim-qty-txt);">'+q+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+actualProdCell+'</td>'+
-                '<td style="padding:8px 8px;text-align:center;">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>'+
+                '<td style="padding:8px 8px;text-align:center;">'+renderPackBadge(o.packCode||'')+'</td>'+
                 '<td style="padding:8px 8px;font-family:monospace;font-size:14px;font-weight:700;color:'+matcodeColor+';white-space:nowrap;letter-spacing:0.07em;">'+(o.matCode||'-')+'</td>'+
                 '</tr>'
             }).join('')
@@ -13598,7 +13550,7 @@ function renderSimUnassigned(list) {
     var pw   = o._pw || o.paperWidth || 0
     var q    = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
     var reason = getUnassignedReason(o)
-    var ptCode = o.paperTypeCode || (o.matCode && o.matCode.length >= 5 ? o.matCode.substring(2,5) : '-')
+    var ptCode = o.paperTypeCode || '-'
     var ptName = PAPER_TYPE_NAMES[ptCode] || ptCode || '-'
     // 호기 표시: _machineNoResolved 우선 사용 + matCode에서 보완된 경우 * 표시
     var mnDisplay = o._machineNoResolved || o.machineNo || ''
