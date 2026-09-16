@@ -5038,6 +5038,23 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </tbody>
         </table>
       </div>
+      <!-- 페이지네이션 -->
+      <div id="list-pagination" style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-top:1px solid var(--border);flex-wrap:wrap;gap:8px;">
+        <span id="list-page-info" style="font-size:13px;color:var(--text-muted);"></span>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <button id="list-btn-first" class="btn btn-ghost btn-xs" onclick="listGoPage(1)" title="첫 페이지"><i class="fas fa-angle-double-left"></i></button>
+          <button id="list-btn-prev"  class="btn btn-ghost btn-xs" onclick="listGoPage(listPage-1)" title="이전"><i class="fas fa-angle-left"></i></button>
+          <span id="list-page-btns" style="display:flex;gap:3px;"></span>
+          <button id="list-btn-next"  class="btn btn-ghost btn-xs" onclick="listGoPage(listPage+1)" title="다음"><i class="fas fa-angle-right"></i></button>
+          <button id="list-btn-last"  class="btn btn-ghost btn-xs" onclick="listGoPage(listTotalPages)" title="마지막 페이지"><i class="fas fa-angle-double-right"></i></button>
+          <select id="list-page-size" class="form-input" style="width:75px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
+            <option value="50">50건</option>
+            <option value="100">100건</option>
+            <option value="200">200건</option>
+            <option value="500">500건</option>
+          </select>
+        </div>
+      </div>
     </div>
   </div>
 </div><!-- /page-order-list -->
@@ -8002,38 +8019,101 @@ function updateListStats(list) {
   document.getElementById('ls-sok').textContent      = list.reduce((s,o) => s+(o.orderQtySok||0), 0).toLocaleString()
 }
 
+// ── 판매오더 페이지네이션 상태
+var _listFiltered  = []
+var listPage       = 1
+var listPageSize   = 50
+var listTotalPages = 1
+
+function listChangePageSize(val) {
+  listPageSize = Number(val)
+  listPage = 1
+  renderListPage()
+}
+function listGoPage(p) {
+  if (p < 1 || p > listTotalPages) return
+  listPage = p
+  renderListPage()
+}
+
 function renderListTable(list) {
-  const tbody = document.getElementById('list-tbody')
-  document.getElementById('list-count').textContent = list.length+' 건'
-  if (!list.length) {
+  _listFiltered  = list
+  listPage       = 1
+  listTotalPages = Math.max(1, Math.ceil(list.length / listPageSize))
+  document.getElementById('list-count').textContent = list.length + ' 건'
+  renderListPage()
+}
+
+function renderListPage() {
+  var tbody = document.getElementById('list-tbody')
+  listTotalPages = Math.max(1, Math.ceil(_listFiltered.length / listPageSize))
+  if (listPage > listTotalPages) listPage = listTotalPages
+
+  // 페이지 정보 텍스트
+  var start = (_listFiltered.length === 0) ? 0 : (listPage - 1) * listPageSize + 1
+  var end   = Math.min(listPage * listPageSize, _listFiltered.length)
+  var infoEl = document.getElementById('list-page-info')
+  if (infoEl) infoEl.textContent = _listFiltered.length === 0
+    ? '조회된 오더 없음'
+    : _listFiltered.length + '건 중 ' + start + ' – ' + end + '번째'
+
+  // 페이지 번호 버튼
+  var btnsEl = document.getElementById('list-page-btns')
+  if (btnsEl) {
+    var btnHtml = ''
+    var rs = Math.max(1, listPage - 2)
+    var re = Math.min(listTotalPages, rs + 4)
+    if (re - rs < 4) rs = Math.max(1, re - 4)
+    for (var pi = rs; pi <= re; pi++) {
+      var act = pi === listPage ? 'background:var(--accent);color:#fff;' : ''
+      btnHtml += '<button class="btn btn-ghost btn-xs" style="min-width:28px;' + act + '" onclick="listGoPage(' + pi + ')">' + pi + '</button>'
+    }
+    btnsEl.innerHTML = btnHtml
+  }
+
+  // 이전/다음 버튼 활성화
+  var btnFirst = document.getElementById('list-btn-first')
+  var btnPrev  = document.getElementById('list-btn-prev')
+  var btnNext  = document.getElementById('list-btn-next')
+  var btnLast  = document.getElementById('list-btn-last')
+  if (btnFirst) btnFirst.disabled = listPage <= 1
+  if (btnPrev)  btnPrev.disabled  = listPage <= 1
+  if (btnNext)  btnNext.disabled  = listPage >= listTotalPages
+  if (btnLast)  btnLast.disabled  = listPage >= listTotalPages
+
+  if (!_listFiltered.length) {
     tbody.innerHTML = '<tr><td colspan="16" class="empty-state">조회된 오더가 없습니다.</td></tr>'
     return
   }
-  tbody.innerHTML = list.map((o,i) =>
-    '<tr style="'+(o.isExcluded?'opacity:.5;':'')+'">'+
-    '<td class="center" style="color:var(--text-faint);font-size:12px;">'+(i+1)+'</td>'+
-    '<td style="color:var(--tbl-order-no-txt);font-weight:700;font-family:monospace;font-size:13px;">'+o.sapOrderNo+'</td>'+
-    '<td style="color:var(--tbl-item-txt);font-size:12px;">'+o.sapItemNo+'</td>'+
-    '<td>'+renderOrderTypeBadge(o.orderType)+'</td>'+
-    '<td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:500;color:var(--tbl-customer-txt);">'+o.customerName+'</td>'+
-    '<td class="center"><span style="font-family:monospace;font-size:13px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);color:var(--tbl-plant-txt);">'+(o.plant||'-')+'</span></td>'+
-    '<td class="center"><span class="machine-badge">'+o.machineNo+'호기</span></td>'+
-    '<td class="num" style="font-weight:700;">'+o.basisWeight+'</td>'+
-    '<td class="num" style="font-weight:700;">'+o.paperWidth.toLocaleString()+'</td>'+
-    '<td class="num">'+(o.orderQtyTon!=null ? '<span class="badge b-ton">'+o.orderQtyTon.toFixed(3)+'</span>' : '<span style="color:var(--border);">-</span>')+'</td>'+
-    '<td class="num">'+(o.orderQtyR!=null   ? '<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>'   : '<span style="color:var(--border);">-</span>')+'</td>'+
-    '<td class="num">'+(o.orderQtySok!=null ? '<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>' : '<span style="color:var(--border);">-</span>')+'</td>'+
-    '<td class="center">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>'+
-    '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-    '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+o.dueDate+'</td>' +
-    '<td>'+renderStatusBadge(o.status)+'</td>'+
-    '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
-    '<td class="center">'+(o.isExcluded
-      ? '<button class="btn btn-ghost btn-xs" onclick="doInclude('+o.orderId+')"><i class="fas fa-check"></i> 해제</button>'
-      : '<button class="btn btn-danger btn-xs" onclick="openExclude('+o.orderId+')"><i class="fas fa-ban"></i></button>'
-    )+'</td>'+
-    '</tr>'
-  ).join('')
+
+  var pageItems    = _listFiltered.slice((listPage - 1) * listPageSize, listPage * listPageSize)
+  var globalOffset = (listPage - 1) * listPageSize
+  tbody.innerHTML = pageItems.map(function(o, i) {
+    var rowNum = globalOffset + i + 1
+    return '<tr style="'+(o.isExcluded?'opacity:.5;':'')+'">'+
+      '<td class="center" style="color:var(--text-faint);font-size:12px;">'+rowNum+'</td>'+
+      '<td style="color:var(--tbl-order-no-txt);font-weight:700;font-family:monospace;font-size:13px;">'+o.sapOrderNo+'</td>'+
+      '<td style="color:var(--tbl-item-txt);font-size:12px;">'+o.sapItemNo+'</td>'+
+      '<td>'+renderOrderTypeBadge(o.orderType)+'</td>'+
+      '<td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:500;color:var(--tbl-customer-txt);">'+o.customerName+'</td>'+
+      '<td class="center"><span style="font-family:monospace;font-size:13px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);color:var(--tbl-plant-txt);">'+(o.plant||'-')+'</span></td>'+
+      '<td class="center"><span class="machine-badge">'+o.machineNo+'호기</span></td>'+
+      '<td class="num" style="font-weight:700;">'+o.basisWeight+'</td>'+
+      '<td class="num" style="font-weight:700;">'+(o.paperWidth!=null?o.paperWidth.toLocaleString():'-')+'</td>'+
+      '<td class="num">'+(o.orderQtyTon!=null?'<span class="badge b-ton">'+o.orderQtyTon.toFixed(3)+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
+      '<td class="num">'+(o.orderQtyR!=null?'<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
+      '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
+      '<td class="center">'+renderPackBadge(o.packCode||parsePackCodeFromMatCode(o.matCode||''))+'</td>'+
+      '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
+      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.dueDate||'-')+'</td>'+
+      '<td>'+renderStatusBadge(o.status)+'</td>'+
+      '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
+      '<td class="center">'+(o.isExcluded
+        ?'<button class="btn btn-ghost btn-xs" onclick="doInclude('+o.orderId+')"><i class="fas fa-check"></i> 해제</button>'
+        :'<button class="btn btn-danger btn-xs" onclick="openExclude('+o.orderId+')"><i class="fas fa-ban"></i></button>'
+      )+'</td>'+
+      '</tr>'
+  }).join('')
 }
 
 /* ══════════════════════════════════════
