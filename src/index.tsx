@@ -11808,12 +11808,18 @@ async function simGenerate() {
   if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 판매오더 불러오는 중...</td></tr>'
 
   // 조회조건 수집 (납품일 포함)
-  const simPlant       = (document.getElementById('sim-plant')||{} as any).value||''
-  const simMachineNo   = (document.getElementById('sim-machineNo')||{} as any).value||''
-  const simBasisWeight = (document.getElementById('sim-basisWeight')||{} as any).value||''
-  const simOrderStatus = (document.getElementById('sim-orderStatus')||{} as any).value||''
-  const simDueDateFrom = (document.getElementById('sim-dueDateFrom')||{} as any).value||''
-  const simDueDateTo   = (document.getElementById('sim-dueDateTo')||{} as any).value||''
+  const simPlantEl       = document.getElementById('sim-plant')
+  const simMachineNoEl   = document.getElementById('sim-machineNo')
+  const simBasisWeightEl = document.getElementById('sim-basisWeight')
+  const simOrderStatusEl = document.getElementById('sim-orderStatus')
+  const simDueDateFromEl = document.getElementById('sim-dueDateFrom')
+  const simDueDateToEl   = document.getElementById('sim-dueDateTo')
+  const simPlant       = simPlantEl       ? simPlantEl.value       : ''
+  const simMachineNo   = simMachineNoEl   ? simMachineNoEl.value   : ''
+  const simBasisWeight = simBasisWeightEl ? simBasisWeightEl.value : ''
+  const simOrderStatus = simOrderStatusEl ? simOrderStatusEl.value : ''
+  const simDueDateFrom = simDueDateFromEl ? simDueDateFromEl.value : ''
+  const simDueDateTo   = simDueDateToEl   ? simDueDateToEl.value   : ''
 
   // 조회조건 → query string 구성
   const qp = new URLSearchParams()
@@ -11862,7 +11868,7 @@ async function simGenerate() {
   await new Promise(r => setTimeout(r, 120))
 
   const excFlaggedChk = document.getElementById('sim-exc-flagged')
-  const excFlaggedOn  = excFlaggedChk ? (excFlaggedChk as HTMLInputElement).checked : true
+  const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
   let filtered = allOrders.filter((o: any) =>
     !excFlaggedOn ? true : !o.isExcluded
   )
@@ -14023,11 +14029,16 @@ async function simConfirm() {
 
   // ── 세션 생성 + 확정 동시 처리 (확정 조합만 저장)
   try {
-    const plant       = (document.getElementById('sim-plant')||{} as any).value||''
-    const machineNo   = (document.getElementById('sim-machineNo')||{} as any).value||''
-    const basisWeight = (document.getElementById('sim-basisWeight')||{} as any).value||''
-    const dueDateFrom = (document.getElementById('sim-dueDateFrom')||{} as any).value||''
-    const dueDateTo   = (document.getElementById('sim-dueDateTo')||{} as any).value||''
+    const plantEl       = document.getElementById('sim-plant')
+    const machineNoEl   = document.getElementById('sim-machineNo')
+    const basisWeightEl = document.getElementById('sim-basisWeight')
+    const dueDateFromEl = document.getElementById('sim-dueDateFrom')
+    const dueDateToEl   = document.getElementById('sim-dueDateTo')
+    const plant       = plantEl       ? plantEl.value       : ''
+    const machineNo   = machineNoEl   ? machineNoEl.value   : ''
+    const basisWeight = basisWeightEl ? basisWeightEl.value : ''
+    const dueDateFrom = dueDateFromEl ? dueDateFromEl.value : ''
+    const dueDateTo   = dueDateToEl   ? dueDateToEl.value   : ''
     const sessRes  = await fetch(API+'/klean-aps-api/sim-sessions', {
       method : 'POST',
       headers: { 'Content-Type': 'application/json' },
