@@ -7,7 +7,7 @@ app.use('*', cors())
 // ============================================================
 // Spring Boot 백엔드 URL
 // ============================================================
-const SPRING_API = 'http://localhost:8080/klean-aps-api'
+const SPRING_API = 'https://8080-i0xz3cunug6oauot6zj0g-de59bda9.sandbox.novita.ai/klean-aps-api'
 
 /** Spring Boot API 프록시 헬퍼 */
 async function proxyToSpring(req: Request, url: string, options?: RequestInit): Promise<Response> {
