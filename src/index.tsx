@@ -2902,6 +2902,7 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
     result       : '실패',
     elapsed      : elapsed + 'ms',
     operator     : '사용자',
+    errorMessage : 'SAP RFC 연결 오류: Z_GET_SALES_ORDER 미개발 상태입니다. RFC 개발 완료 후 사용 가능합니다.',
   })
 
   // RFC 미개발 오류 반환
@@ -5121,10 +5122,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <th>결과</th>
                 <th>처리시간</th>
                 <th>실행자</th>
+                <th>오류내용</th>
               </tr>
             </thead>
             <tbody id="rfc-import-tbody">
-              <tr><td colspan="11" class="empty-state">판매오더 불러오기 이력이 없습니다.</td></tr>
+              <tr><td colspan="12" class="empty-state">판매오더 불러오기 이력이 없습니다.</td></tr>
             </tbody>
           </table>
         </div>
@@ -5160,7 +5162,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <th>결과</th>
                 <th>처리시간</th>
                 <th>실행자</th>
-                <th>비고</th>
+                <th>오류내용</th>
               </tr>
             </thead>
             <tbody id="rfc-send-tbody">
@@ -7059,12 +7061,16 @@ async function loadRfcLog() {
     const importTbody = document.getElementById('rfc-import-tbody')
     if (importTbody) {
       if (!importList.length) {
-        importTbody.innerHTML = '<tr><td colspan="11" class="empty-state">판매오더 불러오기 이력이 없습니다.</td></tr>'
+        importTbody.innerHTML = '<tr><td colspan="12" class="empty-state">판매오더 불러오기 이력이 없습니다.</td></tr>'
       } else {
         importTbody.innerHTML = importList.map((l, idx) => {
           const resultBadge = l.result === '성공'
             ? '<span class="badge b-assigned" style="font-size:10px;">성공</span>'
             : '<span class="badge b-cancel"   style="font-size:10px;">실패</span>'
+          const errMsg = l.errorMessage || ''
+          const errCell = errMsg
+            ? '<td style="font-size:11px;color:#f87171;max-width:320px;white-space:normal;word-break:break-all;">' + errMsg + '</td>'
+            : '<td style="color:var(--text-faint);font-size:11px;">-</td>'
           return '<tr>' +
             '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
             '<td style="font-size:12px;">'                               + l.calledAt    + '</td>' +
@@ -7077,6 +7083,7 @@ async function loadRfcLog() {
             '<td>' + resultBadge + '</td>' +
             '<td style="font-size:11px;color:var(--text-muted);">'        + l.elapsed      + '</td>' +
             '<td style="font-size:12px;">'                                + l.operator     + '</td>' +
+            errCell +
             '</tr>'
         }).join('')
       }
@@ -7100,6 +7107,10 @@ async function loadRfcLog() {
             ? '<span class="badge b-assigned" style="font-size:10px;">성공</span>'
             : '<span class="badge b-cancel"   style="font-size:10px;">' + l.result + '</span>'
           const failColor = l.failCount > 0 ? '#f87171' : 'var(--text-muted)'
+          const remarkVal = l.remark && l.remark !== '-' ? l.remark : ''
+          const remarkCell = remarkVal
+            ? '<td style="font-size:11px;color:#f87171;max-width:300px;white-space:normal;word-break:break-all;">' + remarkVal + '</td>'
+            : '<td style="color:var(--text-faint);font-size:11px;">-</td>'
           return '<tr>' +
             '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
             '<td style="font-size:12px;">'                                         + l.calledAt     + '</td>' +
@@ -7111,7 +7122,7 @@ async function loadRfcLog() {
             '<td>' + resultBadge + '</td>' +
             '<td style="font-size:11px;color:var(--text-muted);">'                 + l.elapsed      + '</td>' +
             '<td style="font-size:12px;">'                                         + l.operator     + '</td>' +
-            '<td style="font-size:11px;color:' + (l.failCount > 0 ? '#f87171' : 'var(--text-muted)') + ';">' + (l.remark||'-') + '</td>' +
+            remarkCell +
             '</tr>'
         }).join('')
       }
