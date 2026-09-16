@@ -4682,13 +4682,32 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div class="page-header">
     <div class="page-title"><i class="fas fa-cloud-download-alt" style="color:#3b82f6;"></i>판매오더 불러오기</div>
     <div class="page-sub">SAP RFC (Z_GET_SALES_ORDER) 호출 → APS DB 동기화</div>
+    <div style="margin-left:auto;">
+      <button class="btn btn-danger btn-sm" onclick="confirmResetAllData()" title="판매오더·점보롤·생산오더 전체 삭제">
+        <i class="fas fa-trash-alt"></i> 전체 데이터 삭제
+      </button>
+    </div>
   </div>
 
   <div class="page-scroll">
     <!-- RFC 조회 조건 카드 -->
     <div class="section-card" style="padding:18px 20px;">
-      <div class="card-label" style="margin-bottom:14px;">
-        <i class="fas fa-filter" style="color:#3b82f6;"></i> 조회 조건
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+        <span class="card-label" style="margin-bottom:0;">
+          <i class="fas fa-filter" style="color:#3b82f6;"></i> 조회 조건
+        </span>
+        <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
+          <button class="btn btn-primary btn-sm" onclick="runRfcSync()" id="btn-rfc">
+            <i class="fas fa-cloud-download-alt"></i> 판매오더 불러오기
+          </button>
+          <button class="btn btn-ghost btn-sm" onclick="resetImportFilter()">
+            <i class="fas fa-undo"></i> 초기화
+          </button>
+          <div class="rfc-loading" id="rfc-loading">
+            <span class="spin"><i class="fas fa-sync"></i></span>
+            SAP RFC 호출중…
+          </div>
+        </div>
       </div>
 
       <div class="filter-grid fg-8" id="import-filter-grid">
@@ -4754,23 +4773,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
       </div>
 
-      <div style="display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap;">
-        <button class="btn btn-primary" onclick="runRfcSync()" id="btn-rfc">
-          <i class="fas fa-cloud-download-alt"></i> 판매오더 불러오기
-        </button>
-        <button class="btn btn-ghost btn-sm" onclick="resetImportFilter()">
-          <i class="fas fa-undo"></i> 초기화
-        </button>
-        <div class="rfc-loading" id="rfc-loading">
-          <span class="spin"><i class="fas fa-sync"></i></span>
-          SAP RFC 호출중… (Z_GET_SALES_ORDER)
-        </div>
-        <div style="margin-left:auto;">
-          <button class="btn btn-danger btn-sm" onclick="confirmResetAllData()" title="판매오더·점보롤·생산오더 전체 삭제">
-            <i class="fas fa-trash-alt"></i> 전체 데이터 삭제
-          </button>
-        </div>
-      </div>
     </div>
 
     <!-- RFC 결과 요약 -->
