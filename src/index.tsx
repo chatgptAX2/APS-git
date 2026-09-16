@@ -7629,36 +7629,47 @@ function goPage(p) {
 }
 
 /* ══════════════════════════════════════
-   날짜 입력 자동 포맷 — type="text" + 정규식 검증
-   사용자 입력: 20260801 또는 2026-08-01 모두 허용
-   → YYYY-MM-DD 로 정규화해 실제 날짜 값 세팅
-   type="text" 사용 이유:
-     type="date" 필드는 브라우저가 입력 UI를 완전히 제어하므로
-     YYYYMMDD 형태로 타이핑 자체가 불가능하고 .value도 항상 YYYY-MM-DD or ''만 반환됨
+   날짜 입력 — 듀얼 필드 패턴
+   구조: [type=text 표시용] + [type=date 숨김 실제값]
+   - 사용자는 text 필드에 20260801 또는 2026-08-01 입력
+   - blur/Enter 시 YYYY-MM-DD 로 변환 → 숨김 date 필드(.value)에 세팅
+   - 필터/API는 숨김 date 필드 id (_date 접미사) 의 .value 를 읽음
+   - type="date" 의 브라우저 유효성·캘린더 피커 완전 유지
+   HTML 구조 예시:
+     <div class="date-input-wrap">
+       <input type="text"  id="FOO_txt" ...>
+       <input type="date"  id="FOO"     style="display:none">
+     </div>
 ══════════════════════════════════════ */
-function autoDateFormat(el) { _dateApply(el) }
 function _dateRawKey(el, e) {
   if (e.key === 'Enter') { e.preventDefault(); _dateApply(el) }
 }
-function _dateApply(el) {
-  const raw = el.value.replace(/-/g,'').replace(/\D/g,'')
+function _dateApply(txtEl) {
+  const raw = txtEl.value.replace(/-/g,'').replace(/\D/g,'')
+  // 숨김 date 필드 id = text 필드 id + '_date' 또는 text 필드 data-target
+  const targetId = txtEl.dataset.target || (txtEl.id + '_date')
+  const dateEl = document.getElementById(targetId)
+  if (raw.length === 0) {
+    txtEl.value = ''
+    txtEl.style.borderColor = ''
+    if (dateEl) { dateEl.value = ''; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
+    return
+  }
   if (raw.length === 8) {
     const y=raw.slice(0,4), m=raw.slice(4,6), d=raw.slice(6,8)
     const iso = y+'-'+m+'-'+d
     const dt = new Date(iso)
     if (!isNaN(dt.getTime()) && dt.getFullYear()===+y && dt.getMonth()+1===+m && dt.getDate()===+d) {
-      el.value = iso
-      el.style.borderColor = ''
-      el.dispatchEvent(new Event('change', {bubbles:true}))
+      txtEl.value = iso          // text 필드에도 YYYY-MM-DD 표시
+      txtEl.style.borderColor = ''
+      if (dateEl) { dateEl.value = iso; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
     } else {
-      el.style.borderColor = '#f87171'
+      txtEl.style.borderColor = '#f87171'  // 잘못된 날짜 빨간 테두리
     }
-  } else if (raw.length === 0) {
-    el.value = ''
-    el.style.borderColor = ''
-    el.dispatchEvent(new Event('change', {bubbles:true}))
   }
 }
+// 하위 호환 — 단독 text 필드(data-target 없고 _date 형제도 없는 경우)
+function autoDateFormat(el) { _dateApply(el) }
 
 /* ══════════════════════════════════════
    토스트
