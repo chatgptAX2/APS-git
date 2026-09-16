@@ -3518,9 +3518,9 @@ const mainHtml = `<!DOCTYPE html>
   --btn-ghost-htxt  : #e2e8f0;
 
   /* 스크롤바 */
-  --scroll-track : #050a14;
-  --scroll-thumb : #1e293b;
-  --scroll-hover : #334155;
+  --scroll-track : #0d1929;
+  --scroll-thumb : #4a7abf;
+  --scroll-hover : #60a5fa;
 
   /* 하단 버전 텍스트 */
   --ver-txt       : #4a6080;
@@ -3659,9 +3659,9 @@ const mainHtml = `<!DOCTYPE html>
   --btn-ghost-htxt  : #1e293b;
 
   /* 스크롤바 */
-  --scroll-track : #f1f5f9;
-  --scroll-thumb : #cbd5e1;
-  --scroll-hover : #94a3b8;
+  --scroll-track : #e2e8f0;
+  --scroll-thumb : #64748b;
+  --scroll-hover : #3b82f6;
 
   /* 하단 버전 텍스트 */
   --ver-txt       : #cbd5e1;
@@ -4009,10 +4009,11 @@ tr.row-excluded td input[type="checkbox"] { accent-color: #ef4444; }
 .modal-title{font-size:15px;font-weight:700;color:var(--text-primary);margin-bottom:16px;}
 
 /* ── 스크롤바 ── */
-::-webkit-scrollbar{width:5px;height:5px;}
-::-webkit-scrollbar-track{background:var(--scroll-track);}
-::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:3px;}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-track{background:var(--scroll-track);border-radius:5px;}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:5px;border:2px solid var(--scroll-track);}
 ::-webkit-scrollbar-thumb:hover{background:var(--scroll-hover);}
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
 
 /* ── 체크박스 ── */
 input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;}
