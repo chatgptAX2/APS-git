@@ -3107,7 +3107,7 @@ app.patch('/klean-aps-api/sim-sessions/:code/confirm', async (c) => {
   return c.json({ success: true, simCode: code, confirmedCombos: ids.length })
 })
 
-// 세션 전송완료 (simSendOrder 호출 시 — SENT)
+// 세션 전송완료 (shSendOrder 호출 시 — SENT)
 app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
   const code   = c.req.param('code')
   const header = simHeaders.find(h => h.simCode === code)
@@ -6221,7 +6221,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="sim-header-row">
       <div class="sim-header-title">
         <div class="page-title"><i class="fas fa-layer-group" style="color:#a78bfa;"></i>지폭조합 시뮬레이션</div>
-        <div class="page-sub">오더를 선택하여 지폭조합을 생성하고 SAP 생산오더로 전달합니다</div>
+        <div class="page-sub">오더를 선택하여 지폭조합을 생성하고 확정합니다</div>
       </div>
       <div class="sim-header-btns">
         <button class="sim-action-btn sab-generate" id="btn-sim-generate" onclick="simGenerate()">
@@ -6233,10 +6233,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </button>
         <button class="sim-action-btn sab-unconfirm" id="btn-sim-unconfirm" onclick="simUnconfirm()" disabled>
           <i class="fas fa-undo-alt"></i> 확정취소
-        </button>
-        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;flex-shrink:0;"></div>
-        <button class="sim-action-btn sab-order"     id="btn-sim-order"     onclick="simSendOrder()" disabled>
-          <i class="fas fa-paper-plane"></i> 오더생성
         </button>
       </div>
     </div>
@@ -6533,7 +6529,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                   </tr>
                 </thead>
                 <tbody id="sim-jumbo-tbody">
-                  <tr><td colspan="12" class="empty-state">오더생성 버튼을 눌러 점보롤 생산오더를 생성하세요.</td></tr>
+                  <tr><td colspan="12" class="empty-state">지폭조합 조회에서 오더생성 버튼을 눌러 점보롤 생산오더를 생성하세요.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -6728,7 +6724,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
       <div>
         <div class="page-title"><i class="fas fa-history" style="color:#a78bfa;"></i>지폭조합 조회</div>
-        <div class="page-sub">확정된 지폭조합 시뮬레이션 세션 이력 조회</div>
+        <div class="page-sub">확정된 시뮬레이션을 조회하고 점보롤 생산오더를 생성합니다</div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button class="sim-action-btn sab-unconfirm" id="sh-btn-unconfirm" onclick="shUnconfirm()" disabled title="선택된 세션의 확정을 취소합니다">
@@ -10383,7 +10379,6 @@ function setSimState(state) {
   const genBtn     = document.getElementById('btn-sim-generate')
   const confBtn    = document.getElementById('btn-sim-confirm')
   const unconfBtn  = document.getElementById('btn-sim-unconfirm')
-  const orderBtn   = document.getElementById('btn-sim-order')
   const badge      = document.getElementById('sim-state-badge')
   const statusText = document.getElementById('sim-status-text')
 
@@ -10393,31 +10388,20 @@ function setSimState(state) {
     setBtn(genBtn,    true)
     setBtn(confBtn,   false)
     setBtn(unconfBtn, false)
-    setBtn(orderBtn,  false)
     if(badge) badge.innerHTML=''
     if(statusText) statusText.innerHTML='조회 조건을 설정하고 <b>생성</b> 버튼을 눌러 시뮬레이션을 시작하세요.'
   } else if (state === 'generated') {
     setBtn(genBtn,    true)
     setBtn(confBtn,   true)
     setBtn(unconfBtn, false)
-    setBtn(orderBtn,  false)
     if(badge) badge.innerHTML='<span class="badge b-open" style="font-size:11px;"><i class="fas fa-edit"></i> 생성됨</span>'
     if(statusText) statusText.innerHTML='조합 결과를 검토 후 <b>확정</b> 버튼을 눌러주세요.'
   } else if (state === 'confirmed') {
     setBtn(genBtn,    false)
     setBtn(confBtn,   false)
     setBtn(unconfBtn, true)
-    setBtn(orderBtn,  true)
     if(badge) badge.innerHTML='<span class="badge b-assigned" style="font-size:11px;"><i class="fas fa-lock"></i> 확정됨</span>'
-    if(statusText) statusText.innerHTML='시뮬레이션이 <b>확정</b>되었습니다. <b>오더생성</b>으로 점보롤 생산오더를 SAP에 전달하세요.'
-  } else if (state === 'ordered') {
-    setBtn(genBtn,    false)
-    setBtn(confBtn,   false)
-    setBtn(unconfBtn, false)
-    setBtn(orderBtn,  false)
-    if(badge) badge.innerHTML='<span class="badge b-complete" style="font-size:11px;"><i class="fas fa-check-circle"></i> 오더생성 완료</span>'
-    if(statusText) statusText.innerHTML='점보롤 생산오더가 SAP으로 전송되었습니다. 새 시뮬레이션을 시작하려면 <b>생성</b> 버튼을 누르세요.'
-    if(genBtn) genBtn.disabled = false   // 생성은 다시 가능
+    if(statusText) statusText.innerHTML='시뮬레이션이 <b>확정</b>되었습니다. <b>지폭조합 조회</b>에서 생산오더를 생성하세요.'
   }
 }
 
@@ -14196,119 +14180,8 @@ function simUnconfirm() {
 let _jumboLocalSeq = 1
 
 // 점보롤 생산오더 생성 → API 저장 → 화면 렌더링 → SAP RFC 로그
-async function simSendOrder() {
-  if (simState !== 'confirmed') return
-  if (!simCombos.length) { toast('전송할 조합이 없습니다.','info'); return }
-
-  // 선택된 조합만 처리
-  const selectedIds = getCheckedComboIds()
-  if (!selectedIds.length) { toast('전송할 조합을 하나 이상 선택해주세요.','info'); return }
-  const selectedCombos = simCombos.filter(c => selectedIds.indexOf(c.comboId) !== -1)
-
-  const btn = document.getElementById('btn-sim-order')
-  if (btn) btn.disabled = true
-  toast('선택된 ' + selectedCombos.length + '개 조합 점보롤 생산오더 생성 중...','ok')
-
-  // ── 1. 조합 결과 → 점보롤 오더 페이로드 빌드
-  const c = getConstraints()
-  const today = new Date()
-  const pad = n => String(n).padStart(2,'0')
-  const todayStr = today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate())
-
-  const jumboPayload = selectedCombos.map(combo => {
-    const mimi = c.mimi || 30
-    // 개별 지폭 배열
-    const widths = combo.orders.map(o => o.paperWidth)
-    // 전체 지폭 = 폭합산 + 미미 × (폭수-1)
-    const jumboWidth = widths.reduce((s,w) => s+w, 0) + (widths.length > 1 ? mimi*(widths.length-1) : 0)
-    // 연결 판매오더번호
-    const sourceOrderNos = combo.orders.map(o => o.sapOrderNo)
-    // 납기일 중 가장 이른 것으로 planEndDate 설정
-    const planEndDate = todayStr
-
-    // 배폭생산 정보 빌드
-    var doubleWidthInfo = null
-    if (combo._isDWidth) {
-      // ── N폭 배폭 조합 (0단계 전처리에서 생성된 버킷)
-      doubleWidthInfo = {
-        isDoubleWidth : true,
-        nWidth        : combo._nWidth || widths.length,
-        jumboWidthDW  : jumboWidth,
-        prodLength    : combo._prodLen || null,
-        basisWeight   : combo.basisWeight,
-        widths        : widths,
-      }
-    } else if (combo.orders.length === 1) {
-      // ── 단일 오더 협폭 단독 배폭 (enrichDoubleWidthInfo 경로)
-      var dw = enrichDoubleWidthInfo(combo.orders[0], _machinesCache || [])
-      if (dw._isDoubleWidth) {
-        doubleWidthInfo = {
-          isDoubleWidth : true,
-          nWidth        : 2,
-          jumboWidthDW  : dw._jumboWidth,
-          prodLength    : dw._prodLength,
-          basisWeight   : combo.basisWeight,
-          widths        : [combo.orders[0].paperWidth],
-        }
-      }
-    }
-
-    return {
-      machineNo:      combo.machineNo,
-      basisWeight:    combo.basisWeight,
-      jumboWidth,
-      totalTon:       Number(combo.totalTon),
-      pokCount:       combo.pokCount,
-      widths,
-      sourceComboId:  combo.comboId,
-      sourceOrderNos,
-      planStartDate:  todayStr,
-      planEndDate,
-      lossRate:       combo.lossRate,
-      doubleWidthInfo,
-    }
-  })
-
-  try {
-    // ── 2. API 저장
-    const res  = await fetch('/klean-aps-api/jumbo-orders', {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ jumboOrders: jumboPayload })
-    })
-    const json = await res.json()
-    if (!json.success) throw new Error(json.message || 'API 오류')
-
-    const created = json.data
-
-    // ── 3. Mock SAP RFC 딜레이
-    await new Promise(r => setTimeout(r, 700))
-
-    // ── 4. 화면 렌더링
-    renderJumboOrders(created)
-
-    // ── 5. 세션 SENT 상태 갱신 (비차단)
-    if (currentSimCode) {
-      const sentItems = created.map(j => ({
-        comboId     : j.sourceComboId,
-        jumboOrderNo: j.jumboOrderNo,
-      }))
-      fetch(API+'/klean-aps-api/sim-sessions/'+currentSimCode+'/send', {
-        method : 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body   : JSON.stringify({ sentItems })
-      }).catch(() => {})
-    }
-
-    // ── 6. 상태 전환 (오더생성 완료 = 새 상태 'ordered')
-    setSimState('ordered')
-    toast('점보롤 생산오더 '+created.length+'건이 생성되었습니다. (SAP RFC Z_CREATE_PROD_ORDER 전송 완료)','ok')
-
-  } catch(e) {
-    toast('오더생성 실패: '+e.message,'err')
-    if (btn) btn.disabled = false
-  }
-}
+// simSendOrder 제거됨 — 생산오더 생성은 지폭조합 조회(sim-history)에서만 수행
+// (확정된 시뮬레이션에 한해 shSendOrder()로 처리)
 
 // ── 점보롤 오더 목록 렌더링
 function renderJumboOrders(list) {
