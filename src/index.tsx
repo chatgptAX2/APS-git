@@ -4996,7 +4996,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
-          <button class="btn btn-primary btn-sm" onclick="filterOrderList()"><i class="fas fa-search"></i> 조회</button>
+          <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
           <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
         </div>
       </div>
@@ -7582,7 +7582,7 @@ function goPage(p) {
   if (nameEl) nameEl.textContent = PAGE_NAMES[p] || ''
 
   if (p === 'dashboard')   loadDashboard()
-  if (p === 'order-list')  loadOrderList()
+  if (p === 'order-list')  initOrderListPage()
   if (p === 'prod-list')   loadProdList()
   if (p === 'prod-cancel') loadCancelList()
   if (p === 'simulation')  loadSimulation()
@@ -7965,6 +7965,19 @@ function updateBwDatalist(orders) {
     if (!dl) return
     dl.innerHTML = bws.map(bw => '<option value="'+bw+'">'+bw+' g/m²</option>').join('')
   })
+}
+
+// 판매오더 조회 페이지 진입 시 초기화 (자동 조회 X — 빈 상태 안내만 표시)
+function initOrderListPage() {
+  // 이미 데이터가 로드된 상태라면 그냥 유지 (탭 재진입 시 재조회 안 함)
+  if (allOrders.length > 0) return
+  // 빈 상태 안내 메시지 표시
+  const tbody = document.querySelector('#list-table tbody')
+  if (tbody) tbody.innerHTML = '<tr><td colspan="18" class="empty-state"><i class="fas fa-search" style="color:#60a5fa;margin-right:8px;"></i>조회 조건을 입력하고 <b style="color:#60a5fa;">조회</b> 버튼을 클릭하세요.</td></tr>'
+  const countEl = document.getElementById('list-count')
+  if (countEl) countEl.textContent = '0 건'
+  const paging = document.getElementById('list-pagination')
+  if (paging) paging.style.display = 'none'
 }
 
 async function loadOrderList() {
