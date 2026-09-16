@@ -2802,7 +2802,7 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
   const params = new URLSearchParams()
   const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
                   'createdBy','customerName','sapOrderNo','excluded','plant',
-                  'dueDateFrom','dueDateTo']
+                  'dueDateFrom','dueDateTo','createdDateFrom','createdDateTo']
   for (const f of fields) {
     const v = c.req.query(f)
     if (v) params.set(f, v)
@@ -6289,12 +6289,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">납품일 (From)</label>
-              <input type="date" class="form-input" id="sim-dueDateFrom">
+              <label class="form-label">생성일 (From)</label>
+              <input type="date" class="form-input" id="sim-createdDateFrom">
             </div>
             <div class="form-group">
-              <label class="form-label">납품일 (To)</label>
-              <input type="date" class="form-input" id="sim-dueDateTo">
+              <label class="form-label">생성일 (To)</label>
+              <input type="date" class="form-input" id="sim-createdDateTo">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -11901,28 +11901,28 @@ async function simGenerate() {
   const tbody = document.getElementById('sim-order-tbody')
   if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 판매오더 불러오는 중...</td></tr>'
 
-  // 조회조건 수집 (납품일 포함)
-  const simPlantEl       = document.getElementById('sim-plant')
-  const simMachineNoEl   = document.getElementById('sim-machineNo')
-  const simBasisWeightEl = document.getElementById('sim-basisWeight')
-  const simOrderStatusEl = document.getElementById('sim-orderStatus')
-  const simDueDateFromEl = document.getElementById('sim-dueDateFrom')
-  const simDueDateToEl   = document.getElementById('sim-dueDateTo')
-  const simPlant       = simPlantEl       ? simPlantEl.value       : ''
-  const simMachineNo   = simMachineNoEl   ? simMachineNoEl.value   : ''
-  const simBasisWeight = simBasisWeightEl ? simBasisWeightEl.value : ''
-  const simOrderStatus = simOrderStatusEl ? simOrderStatusEl.value : ''
-  const simDueDateFrom = simDueDateFromEl ? simDueDateFromEl.value : ''
-  const simDueDateTo   = simDueDateToEl   ? simDueDateToEl.value   : ''
+  // 조회조건 수집 (생성일 기준)
+  const simPlantEl            = document.getElementById('sim-plant')
+  const simMachineNoEl        = document.getElementById('sim-machineNo')
+  const simBasisWeightEl      = document.getElementById('sim-basisWeight')
+  const simOrderStatusEl      = document.getElementById('sim-orderStatus')
+  const simCreatedDateFromEl  = document.getElementById('sim-createdDateFrom')
+  const simCreatedDateToEl    = document.getElementById('sim-createdDateTo')
+  const simPlant            = simPlantEl            ? simPlantEl.value            : ''
+  const simMachineNo        = simMachineNoEl        ? simMachineNoEl.value        : ''
+  const simBasisWeight      = simBasisWeightEl      ? simBasisWeightEl.value      : ''
+  const simOrderStatus      = simOrderStatusEl      ? simOrderStatusEl.value      : ''
+  const simCreatedDateFrom  = simCreatedDateFromEl  ? simCreatedDateFromEl.value  : ''
+  const simCreatedDateTo    = simCreatedDateToEl    ? simCreatedDateToEl.value    : ''
 
   // 조회조건 → query string 구성
   const qp = new URLSearchParams()
-  if (simPlant)       qp.set('plant', simPlant)
-  if (simMachineNo)   qp.set('machineNo', simMachineNo)
-  if (simBasisWeight) qp.set('basisWeight', simBasisWeight)
-  if (simOrderStatus) qp.set('status', simOrderStatus)
-  if (simDueDateFrom) qp.set('dueDateFrom', simDueDateFrom)
-  if (simDueDateTo)   qp.set('dueDateTo', simDueDateTo)
+  if (simPlant)           qp.set('plant', simPlant)
+  if (simMachineNo)       qp.set('machineNo', simMachineNo)
+  if (simBasisWeight)     qp.set('basisWeight', simBasisWeight)
+  if (simOrderStatus)     qp.set('status', simOrderStatus)
+  if (simCreatedDateFrom) qp.set('createdDateFrom', simCreatedDateFrom)
+  if (simCreatedDateTo)   qp.set('createdDateTo', simCreatedDateTo)
   const queryStr = qp.toString() ? '?' + qp.toString() : ''
 
   try {
@@ -11950,13 +11950,13 @@ async function simGenerate() {
     const dbGoBtn = document.getElementById('sim-db-go-btn')
     if (dbIcon) { dbIcon.style.color='#f59e0b'; dbIcon.className='fas fa-exclamation-triangle' }
     if (dbText) dbText.innerHTML='<span style="color:#f59e0b">조회 결과 없음</span>'
-    if (dbSub)  dbSub.textContent='조회 조건을 변경하거나 납품일 범위를 확인해 주세요.'
+    if (dbSub)  dbSub.textContent='조회 조건을 변경하거나 생성일 범위를 확인해 주세요.'
     if (dbGoBtn) dbGoBtn.style.display=''
     return
   }
 
   // ── 2단계: 예외 플래그 분리 처리 (30%)
-  // DB 조회 시 plant/machineNo/basisWeight/status/dueDateFrom/dueDateTo 는 이미 적용됨
+  // DB 조회 시 plant/machineNo/basisWeight/status/createdDateFrom/createdDateTo 는 이미 적용됨
   // 프론트에서는 예외 플래그(isExcluded) 분리만 추가 처리
   simSetProgress(30, '② 조회 조건 필터링 중...')
   await new Promise(r => setTimeout(r, 120))
@@ -14126,22 +14126,22 @@ async function simConfirm() {
     const plantEl       = document.getElementById('sim-plant')
     const machineNoEl   = document.getElementById('sim-machineNo')
     const basisWeightEl = document.getElementById('sim-basisWeight')
-    const dueDateFromEl = document.getElementById('sim-dueDateFrom')
-    const dueDateToEl   = document.getElementById('sim-dueDateTo')
-    const plant       = plantEl       ? plantEl.value       : ''
-    const machineNo   = machineNoEl   ? machineNoEl.value   : ''
-    const basisWeight = basisWeightEl ? basisWeightEl.value : ''
-    const dueDateFrom = dueDateFromEl ? dueDateFromEl.value : ''
-    const dueDateTo   = dueDateToEl   ? dueDateToEl.value   : ''
+    const createdDateFromEl = document.getElementById('sim-createdDateFrom')
+    const createdDateToEl   = document.getElementById('sim-createdDateTo')
+    const plant           = plantEl           ? plantEl.value           : ''
+    const machineNo       = machineNoEl       ? machineNoEl.value       : ''
+    const basisWeight     = basisWeightEl     ? basisWeightEl.value     : ''
+    const createdDateFrom = createdDateFromEl ? createdDateFromEl.value : ''
+    const createdDateTo   = createdDateToEl   ? createdDateToEl.value   : ''
     const sessRes  = await fetch(API+'/klean-aps-api/sim-sessions', {
       method : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body   : JSON.stringify({
         plant,
-        machineNo      : machineNo,
-        basisWeight    : basisWeight ? Number(basisWeight) : 0,
-        dueDateFrom,
-        dueDateTo,
+        machineNo       : machineNo,
+        basisWeight     : basisWeight ? Number(basisWeight) : 0,
+        createdDateFrom,
+        createdDateTo,
         targetOrders   : simOrders.length,
         excludedOrders : simExcluded.length,
         combosTotal    : simCombos.length,
