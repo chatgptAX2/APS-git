@@ -4758,10 +4758,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 From</label>
-          <input class="inp" id="fi-dateFrom" type="date" oninput="autoDateFormat(this)">
+          <input class="inp" id="fi-dateFrom" type="date" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">생성일 To</label>
-          <input class="inp" id="fi-dateTo" type="date" oninput="autoDateFormat(this)">
+          <input class="inp" id="fi-dateTo" type="date" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">생성자</label>
           <input class="inp" id="fi-createdBy" placeholder="예: 홍길동">
@@ -4901,12 +4901,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 From</label>
-            <input type="date" class="inp" id="rf-dateFrom" onchange="applyImportFilter()" oninput="autoDateFormat(this)"
+            <input type="date" class="inp" id="rf-dateFrom" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 To</label>
-            <input type="date" class="inp" id="rf-dateTo" onchange="applyImportFilter()" oninput="autoDateFormat(this)"
+            <input type="date" class="inp" id="rf-dateTo" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
@@ -5016,10 +5016,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 (From)</label>
-          <input class="inp" type="date" id="lq-createdDateFrom" onchange="filterOrderList()" oninput="autoDateFormat(this)">
+          <input class="inp" type="date" id="lq-createdDateFrom" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">생성일 (To)</label>
-          <input class="inp" type="date" id="lq-createdDateTo" onchange="filterOrderList()" oninput="autoDateFormat(this)">
+          <input class="inp" type="date" id="lq-createdDateTo" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
@@ -5261,10 +5261,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">계획시작일 From</label>
-          <input class="inp" id="pl-planFrom" type="date" onchange="filterProdList()" oninput="autoDateFormat(this)">
+          <input class="inp" id="pl-planFrom" type="date" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">계획시작일 To</label>
-          <input class="inp" id="pl-planTo" type="date" onchange="filterProdList()" oninput="autoDateFormat(this)">
+          <input class="inp" id="pl-planTo" type="date" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="filterProdList()"><i class="fas fa-search"></i> 조회</button>
@@ -6313,11 +6313,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (From)</label>
-              <input type="date" class="form-input" id="sim-createdDateFrom" oninput="autoDateFormat(this)">
+              <input type="date" class="form-input" id="sim-createdDateFrom" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (To)</label>
-              <input type="date" class="form-input" id="sim-createdDateTo" oninput="autoDateFormat(this)">
+              <input type="date" class="form-input" id="sim-createdDateTo" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -6777,7 +6777,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div>
           <label class="field-label">기간</label>
-          <input id="sh-filter-date" class="inp" type="date" onchange="applySimHistoryFilter()" oninput="autoDateFormat(this)">
+          <input id="sh-filter-date" class="inp" type="date" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="resetSimHistoryFilter()"><i class="fas fa-undo"></i> 초기화</button>
@@ -7630,16 +7630,42 @@ function goPage(p) {
 
 /* ══════════════════════════════════════
    날짜 입력 자동 포맷 (YYYYMMDD → YYYY-MM-DD)
-   type="date" 필드에서 8자리 숫자 입력 시 자동 변환
+   type="date" 유지 — blur/Enter 시점에 8자리 숫자를 YYYY-MM-DD로 강제 세팅
+   동작 원리:
+     1) keydown에서 입력 중인 raw 텍스트를 _rawDate 속성에 저장
+     2) blur 또는 Enter 시 _rawDate가 8자리 숫자면 YYYY-MM-DD로 변환 후 .value 재세팅
+     → type="date"의 캘린더 피커, min/max 유효성 검사 모두 그대로 유지
 ══════════════════════════════════════ */
 function autoDateFormat(el) {
-  // 하이픈 제거 후 순수 숫자만 추출
-  const raw = el.value.replace(/-/g, '').replace(/\D/g, '')
-  if (raw.length === 0) return
-  if (raw.length >= 8) {
-    const y = raw.slice(0,4), m = raw.slice(4,6), d = raw.slice(6,8)
-    el.value = y + '-' + m + '-' + d
+  // oninput: 브라우저가 date 파싱 전에 _rawInput 에 현재 입력값 누적
+  // (type=date는 .value가 YYYY-MM-DD 또는 ''만 노출되므로 keydown에서 별도 저장)
+}
+function _dateRawKey(el, e) {
+  // 숫자 키 입력 누적
+  const digit = e.key
+  if (/^\d$/.test(digit)) {
+    el._rawDate = ((el._rawDate || '').replace(/-/g,'') + digit).slice(0,8)
+  } else if (e.key === 'Backspace') {
+    el._rawDate = (el._rawDate || '').slice(0,-1)
+  } else if (e.key === 'Enter') {
+    _dateApply(el)
   }
+}
+function _dateApply(el) {
+  const raw = (el._rawDate || '').replace(/\D/g,'')
+  if (raw.length === 8) {
+    const y=raw.slice(0,4), m=raw.slice(4,6), d=raw.slice(6,8)
+    const iso = y+'-'+m+'-'+d
+    // 유효한 날짜인지 확인
+    const dt = new Date(iso)
+    if (!isNaN(dt.getTime())) {
+      el.value = iso
+      el._rawDate = ''
+      // onchange 수동 트리거 (연결된 필터 함수 실행)
+      el.dispatchEvent(new Event('change', {bubbles:true}))
+    }
+  }
+  el._rawDate = ''
 }
 
 /* ══════════════════════════════════════
