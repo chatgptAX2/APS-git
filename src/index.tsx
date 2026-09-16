@@ -4682,11 +4682,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div class="page-header">
     <div class="page-title"><i class="fas fa-cloud-download-alt" style="color:#3b82f6;"></i>판매오더 불러오기</div>
     <div class="page-sub">SAP RFC (Z_GET_SALES_ORDER) 호출 → APS DB 동기화</div>
-    <div style="margin-left:auto;">
-      <button class="btn btn-danger btn-sm" onclick="confirmResetAllData()" title="판매오더·점보롤·생산오더 전체 삭제">
-        <i class="fas fa-trash-alt"></i> 전체 데이터 삭제
-      </button>
-    </div>
   </div>
 
   <div class="page-scroll">
