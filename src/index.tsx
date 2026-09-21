@@ -6660,11 +6660,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (From)</label>
-              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10">
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (To)</label>
-              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -13807,11 +13807,19 @@ async function simGenerate() {
   await new Promise(r => setTimeout(r, 120))
 
   simExcluded = []
-  simOrders   = filtered.filter(o => {
-    const reason = isExcludedOrder(o)
-    if (reason) { simExcluded.push({...o, _excludeReason: reason}); return false }
-    return true
-  })
+  try {
+    simOrders = filtered.filter(o => {
+      const reason = isExcludedOrder(o)
+      if (reason) { simExcluded.push({...o, _excludeReason: reason}); return false }
+      return true
+    })
+  } catch(e) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    console.error('[isExcludedOrder 오류]', e)
+    toast('예외 오더 분리 오류: ' + (e && e.message ? e.message : String(e)), 'err')
+    return
+  }
 
   // ── 3-b단계: MOQ 필터 적용 ──────────────────────────────────
   // 호기 보완 선처리 (MOQ 그룹 키에 _machineNoResolved 필요)
@@ -13820,11 +13828,25 @@ async function simGenerate() {
       o._machineNoResolved = o.machineNo || ''
     }
   })
-  const moqResult = applyMoqFilter(simOrders)
-  moqResult.excluded.forEach(o => simExcluded.push(o))
-  simOrders = moqResult.included
+  let moqResult
+  try {
+    moqResult = applyMoqFilter(simOrders)
+    moqResult.excluded.forEach(o => simExcluded.push(o))
+    simOrders = moqResult.included
+  } catch(e) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    console.error('[applyMoqFilter 오류]', e)
+    toast('MOQ 필터 오류: ' + (e && e.message ? e.message : String(e)), 'err')
+    return
+  }
 
-  renderSimOrderTable(simOrders)
+  try {
+    renderSimOrderTable(simOrders)
+  } catch(e) {
+    console.error('[renderSimOrderTable 오류]', e)
+    // 렌더링 오류는 치명적이지 않으므로 계속 진행
+  }
 
   // ── 4단계: 지폭조합 알고리즘 실행 — loss/productivity 두 mode 모두 계산 (80~90%)
   simSetProgress(80, '④ 지폭조합 알고리즘 실행 중 [로스율 우선]... ('+simOrders.length+'건)')
