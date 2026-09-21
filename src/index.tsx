@@ -12601,6 +12601,9 @@ function runCombinationAlgorithm(orders, mode) {
             available.forEach(function(o) {
               o._unassignedReason = o._unassignedReason ||
                 '점보롤 지폭 초과 — 배폭 불가 (' + pw + 'mm × 2 + ' + mimi + 'mm > ' + maxW + 'mm)'
+              // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
+              var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+              dwidthIds[_oid] = true
             })
           }
           return  // 일반폭은 BFD로
@@ -12614,6 +12617,9 @@ function runCombinationAlgorithm(orders, mode) {
               available.forEach(function(o) {
                 o._unassignedReason = o._unassignedReason ||
                   '2호기 4폭 조건 미달 — 배폭 불가 (' + pw + 'mm < ' + fourPokMin + 'mm)'
+                // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
+                var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+                dwidthIds[_oid] = true
               })
             }
             return
@@ -12639,14 +12645,17 @@ function runCombinationAlgorithm(orders, mode) {
               if (chkProdLen && bw > 0) {
                 var jumboTonPerRoll = (pw / 1000) * chkProdLen * bw / 1000000
                 if (jumboTonPerRoll >= 5) {
-                  // 점보롤 1개 무게 ≥ 5T → 2배폭도 불가, BFD로
+                  // 점보롤 1개 무게 ≥ 5T → 2배폭도 불가
+                  // mustDouble(thresh545 미만)이면 BFD 투입도 불가 → dwidthIds 등록으로 sorted 제거
                   if (mustDouble) {
                     pool.forEach(function(o) {
                       o._unassignedReason = o._unassignedReason ||
                         thresh889d+'mm 미만 2배폭 불가 — 점보롤 1개 무게 ' + jumboTonPerRoll.toFixed(3) + 'T ≥ 5T (' + pw + 'mm)'
+                      var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+                      dwidthIds[_oid] = true
                     })
                   }
-                  break  // BFD로
+                  break
                 }
               }
             }
@@ -12706,9 +12715,12 @@ function runCombinationAlgorithm(orders, mode) {
                 (pw <= noProdLim
                   ? '협폭 단독 배폭 불가 — 동일지폭 오더 부족 (' + pw + 'mm)'
                   : '889mm 이하 배폭 필요 — 동일지폭 파트너 부족 (' + pw + 'mm)')
+              // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
+              var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+              dwidthIds[_oid] = true
             })
           }
-          // 선택배폭 단독 잔여 → sorted에 그대로 남겨 BFD
+          // 선택배폭 단독 잔여(mustDouble 아님) → sorted에 그대로 남겨 BFD
         }
       })
 
