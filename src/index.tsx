@@ -11938,6 +11938,29 @@ async function simGenerate() {
     toast('확정된 시뮬레이션입니다. 확정취소 후 재생성하세요.','info'); return
   }
 
+  // ── 날짜 유효성 검사 (생성 전 선행)
+  const _fromEl = document.getElementById('sim-createdDateFrom') as HTMLInputElement|null
+  const _toEl   = document.getElementById('sim-createdDateTo')   as HTMLInputElement|null
+  const _fromVal = _fromEl ? _fromEl.value.trim() : ''
+  const _toVal   = _toEl   ? _toEl.value.trim()   : ''
+  const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
+  const _isValidDate = (v:string) => {
+    if (!_isoReg.test(v)) return false
+    const dt = new Date(v)
+    return !isNaN(dt.getTime())
+  }
+  // 한쪽만 입력됐거나, 형식이 잘못된 경우 차단
+  if ((_fromVal && !_isValidDate(_fromVal)) || (_toVal && !_isValidDate(_toVal))
+      || (_fromVal && !_toVal) || (!_fromVal && _toVal)) {
+    if (_fromEl) _fromEl.style.borderColor = _fromVal && !_isValidDate(_fromVal) ? '#f87171' : ''
+    if (_toEl)   _toEl.style.borderColor   = _toVal   && !_isValidDate(_toVal)   ? '#f87171' : ''
+    toast('올바르지 않은 날짜 형식입니다. YYYY-MM-DD 형식으로 From / To 날짜를 모두 입력해주세요.', 'err')
+    return
+  }
+  // 정상이면 테두리 초기화
+  if (_fromEl) _fromEl.style.borderColor = ''
+  if (_toEl)   _toEl.style.borderColor   = ''
+
   const genBtn = document.getElementById('btn-sim-generate')
   if (genBtn) genBtn.disabled = true
 
