@@ -3190,6 +3190,42 @@ app.get('/klean-aps-api/master/countries/search', async (c) => {
 })
 
 // ============================================================
+// 지종 마스터 API — mst_paper_type (D1)
+// ============================================================
+
+// GET /klean-aps-api/master/paper-types — 전체 목록
+app.get('/klean-aps-api/master/paper-types', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      `SELECT paper_type_code, name_ko, name_en FROM mst_paper_type WHERE use_yn='Y' ORDER BY sort_order, paper_type_code`
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// 거래처 마스터 API — mst_customer (D1)
+// ============================================================
+
+// GET /klean-aps-api/master/customers — 전체 목록
+app.get('/klean-aps-api/master/customers', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      `SELECT customer_code, customer_name, customer_name_en FROM mst_customer WHERE use_yn='Y' ORDER BY sort_order, customer_name`
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
 // 오더유형 마스터 API — mst_order_type (D1)
 // ============================================================
 
@@ -10562,11 +10598,7 @@ function excRulesRender() {
     var cntryTxt = r.countryCode ? ('<b style="color:var(--text);">'+r.countryCode+'</b>' + (r.countryName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.countryName+'</span>' : '')) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
     row.appendChild(cell(cntryTxt))
     // 거래처
-    var custTxt = (r.customerCode || r.customerName) ? (
-      r.customerCode
-        ? ('<b style="color:var(--text);">'+r.customerCode+'</b>' + (r.customerName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.customerName+'</span>' : ''))
-        : ('<b style="color:var(--text);">'+r.customerName+'</b>')
-    ) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    var custTxt = r.customerCode ? ('<b style="color:var(--text);">'+r.customerCode+'</b>' + (r.customerName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.customerName+'</span>' : '')) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
     row.appendChild(cell(custTxt))
     // 오더유형
     var otTxt = r.orderType ? '<span style="background:var(--bg-base);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:11px;color:var(--text);">'+r.orderType+'</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
@@ -10880,31 +10912,24 @@ function excRuleOpenModal(editIdx, defaults) {
     }
   })()
 
-  // ── ② 거래처 — EXCEL_SALES_ORDERS_DATA에서 거래처명 유니크 추출 + 커스텀 검색 UI
-  // customerCode는 샘플 데이터에서 비어있으므로 이름 기준 검색
-  var _custMap = {}  // name → code (있으면)
-  if (typeof EXCEL_SALES_ORDERS_DATA !== 'undefined' && Array.isArray(EXCEL_SALES_ORDERS_DATA)) {
-    EXCEL_SALES_ORDERS_DATA.forEach(function(o) {
-      var nm = (o.customerName || '').trim()
-      if (nm && !_custMap[nm]) _custMap[nm] = o.customerCode || ''
-    })
-  }
-  var _custList = Object.keys(_custMap).sort()  // 거래처명 정렬 목록
+  // ── ② 거래처 — mst_customer DB 기반 (국가코드와 동일한 fetch+cache+dropdown 패턴)
+  // 마스터에 데이터 없으면 드롭다운 미표시 (RFC 연동 전까지 빈 상태)
+  var _erfCustCache = []  // 전체 거래처 목록 캐시
 
   var _initCustDisplay = defaults.customerCode
     ? (defaults.customerCode + (defaults.customerName ? ' · ' + defaults.customerName : ''))
-    : (defaults.customerName || '')
+    : ''
 
   var custRow = fieldRow('거래처',
     '<div style="position:relative;" id="_erf-cust-wrap">'+
-      '<input id="_erf-cust-search" placeholder="거래처명 입력 (예) 깨끗한나라" value="'+_initCustDisplay+'" autocomplete="off"'+
+      '<input id="_erf-cust-search" placeholder="거래처코드 또는 거래처명 입력" value="'+_initCustDisplay+'" autocomplete="off"'+
       ' style="'+IS+'width:100%;padding-right:30px;" maxlength="80">'+
       '<span id="_erf-cust-clear" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:13px;color:'+C.textMuted+';display:'+(_initCustDisplay?'block':'none')+';" title="지우기">✕</span>'+
       '<div id="_erf-cust-dropdown" style="display:none;position:absolute;top:calc(100% + 3px);left:0;right:0;max-height:220px;overflow-y:auto;background:'+C.inputBg+';border:1.5px solid '+C.accent+';border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.25);z-index:99999;"></div>'+
       '<input type="hidden" id="_erf-cust-code" value="'+(defaults.customerCode||'')+'">'+
       '<input type="hidden" id="_erf-cust-name" value="'+(defaults.customerName||'')+'">'+
     '</div>',
-    '거래처명 앞글자 입력 후 목록 선택 — 마스터 없을 경우 직접 입력 가능'
+    '거래처코드(SAP) 또는 거래처명 입력 후 목록에서 선택 (마스터 미등록 시 목록 없음)'
   )
   form.appendChild(custRow)
 
@@ -10916,47 +10941,82 @@ function excRuleOpenModal(editIdx, defaults) {
     var dd       = custRow.querySelector('#_erf-cust-dropdown')
     if (!searchEl || !dd) return
 
+    function getCustData() {
+      if (_erfCustCache.length > 0) return Promise.resolve(_erfCustCache)
+      return fetch('/klean-aps-api/master/customers')
+        .then(function(r){ return r.json() })
+        .then(function(j) {
+          if (j.success && Array.isArray(j.data)) _erfCustCache = j.data
+          return _erfCustCache
+        })
+        .catch(function(){ return [] })
+    }
+
     function renderCustDropdown(list) {
       while (dd.firstChild) dd.removeChild(dd.firstChild)
       if (!list || list.length === 0) {
-        var e = document.createElement('div')
-        e.style.cssText = 'padding:10px 14px;font-size:12px;color:'+C.textMuted+';'
-        e.textContent = '검색 결과 없음 (직접 입력 후 규칙 추가 가능)'
-        dd.appendChild(e); dd.style.display = 'block'; return
+        var emptyEl = document.createElement('div')
+        emptyEl.style.cssText = 'padding:10px 14px;font-size:12px;color:'+C.textMuted+';'
+        emptyEl.textContent = '검색 결과 없음 (거래처 마스터 미등록)'
+        dd.appendChild(emptyEl)
+        dd.style.display = 'block'
+        return
       }
-      list.slice(0, 50).forEach(function(nm) {
-        var code = _custMap[nm] || ''
+      list.slice(0, 60).forEach(function(cust) {
         var item = document.createElement('div')
         item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:13px;border-bottom:1px solid '+C.inputBorder+';'
         item.addEventListener('mouseenter', function(){ item.style.background = C.accent+'22' })
         item.addEventListener('mouseleave', function(){ item.style.background = 'transparent' })
-        if (code) {
-          var codeSpan = document.createElement('span')
-          codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:52px;flex-shrink:0;font-size:12px;'
-          codeSpan.textContent = code
-          item.appendChild(codeSpan)
-        }
+        var codeSpan = document.createElement('span')
+        codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:64px;flex-shrink:0;font-size:12px;'
+        codeSpan.textContent = cust.customer_code
         var nameSpan = document.createElement('span')
         nameSpan.style.cssText = 'color:'+C.text+';'
-        nameSpan.textContent = nm
+        nameSpan.textContent = cust.customer_name || ''
+        item.appendChild(codeSpan)
         item.appendChild(nameSpan)
-        item.addEventListener('mousedown', function(e2) {
-          e2.preventDefault()
-          searchEl.value = code ? code + ' · ' + nm : nm
-          if (codeHid) codeHid.value = code
-          if (nameHid) nameHid.value = nm
+        item.addEventListener('mousedown', function(e) {
+          e.preventDefault()
+          var dName = cust.customer_name || ''
+          searchEl.value = cust.customer_code + ' · ' + dName
+          if (codeHid) codeHid.value = cust.customer_code
+          if (nameHid) nameHid.value = dName
           if (clearEl) clearEl.style.display = 'block'
           dd.style.display = 'none'
         })
         dd.appendChild(item)
       })
-      if (list.length > 50) {
-        var m = document.createElement('div')
-        m.style.cssText = 'padding:6px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
-        m.textContent = list.length+'건 중 50건 표시 — 더 입력하면 좁혀짐'
-        dd.appendChild(m)
+      if (list.length > 60) {
+        var moreEl = document.createElement('div')
+        moreEl.style.cssText = 'padding:6px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
+        moreEl.textContent = list.length+'건 중 60건 표시 — 더 입력하면 좁혀짐'
+        dd.appendChild(moreEl)
       }
       dd.style.display = 'block'
+    }
+
+    function filterAndRenderCust(q) {
+      getCustData().then(function(data) {
+        if (!q) { renderCustDropdown(data); return }
+        var qU = q.toUpperCase()
+        var r1 = [], r2 = [], r3 = []
+        data.forEach(function(cust) {
+          var code   = (cust.customer_code    || '').toUpperCase()
+          var nameKo = (cust.customer_name    || '')
+          var nameEn = (cust.customer_name_en || '').toUpperCase()
+          // 1순위: 코드 앞글자 일치
+          if (code.indexOf(qU) === 0) {
+            r1.push(cust)
+          // 2순위: 한국어 거래처명 앞글자 일치
+          } else if (nameKo.indexOf(q) === 0) {
+            r2.push(cust)
+          // 3순위: 코드·명칭 중간 포함
+          } else if (code.indexOf(qU) >= 0 || nameKo.indexOf(q) >= 0 || nameEn.indexOf(qU) >= 0) {
+            r3.push(cust)
+          }
+        })
+        renderCustDropdown(r1.concat(r2).concat(r3))
+      })
     }
 
     function closeCustDD() { dd.style.display = 'none' }
@@ -10966,19 +11026,7 @@ function excRuleOpenModal(editIdx, defaults) {
       if (codeHid) codeHid.value = ''
       if (nameHid) nameHid.value = ''
       if (clearEl) clearEl.style.display = raw ? 'block' : 'none'
-      var q = raw.trim()
-      if (!q) { renderCustDropdown(_custList); return }
-      var filtered = _custList.filter(function(nm) {
-        return nm.indexOf(q) === 0  // 앞글자 일치
-          || nm.indexOf(q) >= 0     // 또는 포함 (거래처명은 중간 포함도 허용)
-      })
-      // 앞글자 일치 우선 정렬
-      filtered.sort(function(a, b) {
-        var ai = a.indexOf(q) === 0 ? 0 : 1
-        var bi = b.indexOf(q) === 0 ? 0 : 1
-        return ai - bi
-      })
-      renderCustDropdown(filtered)
+      filterAndRenderCust(raw.trim())
     })
 
     searchEl.addEventListener('focus', function() {
@@ -10987,17 +11035,10 @@ function excRuleOpenModal(editIdx, defaults) {
         if (codeHid) codeHid.value = ''
         if (nameHid) nameHid.value = ''
       }
-      renderCustDropdown(_custList)
+      getCustData().then(function(data) { renderCustDropdown(data) })
     })
     searchEl.addEventListener('blur', function() { setTimeout(closeCustDD, 180) })
     searchEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCustDD() })
-
-    // blur 시 직접 입력 값도 nameHid에 저장 (마스터 없어도 직접 입력 허용)
-    searchEl.addEventListener('blur', function() {
-      if (nameHid && !nameHid.value && searchEl.value.trim()) {
-        nameHid.value = searchEl.value.trim()
-      }
-    })
 
     if (clearEl) {
       clearEl.addEventListener('click', function() {
@@ -11005,7 +11046,8 @@ function excRuleOpenModal(editIdx, defaults) {
         if (codeHid) codeHid.value = ''
         if (nameHid) nameHid.value = ''
         clearEl.style.display = 'none'
-        searchEl.focus(); closeCustDD()
+        searchEl.focus()
+        closeCustDD()
       })
     }
   })()
@@ -11050,18 +11092,9 @@ function excRuleOpenModal(editIdx, defaults) {
     if (sel) sel.innerHTML = _buildOtOptions(masterList)
   })
 
-  // ── ④ 지종코드 — MAT_MASTER_DATA에서 유니크 목록 + 국가코드 방식 커스텀 검색 UI
-  // 유니크 지종 목록 추출
-  var _ptMap = {}
-  if (typeof MAT_MASTER_DATA !== 'undefined' && Array.isArray(MAT_MASTER_DATA)) {
-    MAT_MASTER_DATA.forEach(function(m) {
-      if (m.paperTypeCode && !_ptMap[m.paperTypeCode]) {
-        _ptMap[m.paperTypeCode] = m.paperTypeName || ''
-      }
-    })
-  }
-  // 코드 기준 정렬 목록 [{code, name}]
-  var _ptList = Object.keys(_ptMap).sort().map(function(code){ return { code: code, name: _ptMap[code] } })
+  // ── ④ 지종코드 — mst_paper_type DB 기반 (국가코드와 동일한 fetch+cache+dropdown 패턴)
+  // 마스터에 데이터 없으면 드롭다운 미표시
+  var _erfPtCache = []  // 전체 지종 목록 캐시
 
   var _initPtDisplay = defaults.paperTypeCode
     ? (defaults.paperTypeCode + (defaults.paperTypeName ? ' · ' + defaults.paperTypeName : ''))
@@ -11069,14 +11102,14 @@ function excRuleOpenModal(editIdx, defaults) {
 
   var ptRow = fieldRow('지종코드',
     '<div style="position:relative;" id="_erf-pt-wrap">'+
-      '<input id="_erf-pt-search" placeholder="코드(S11) 또는 지종명(Manila) 입력" value="'+_initPtDisplay+'" autocomplete="off"'+
+      '<input id="_erf-pt-search" placeholder="코드(S11) 또는 지종명 입력" value="'+_initPtDisplay+'" autocomplete="off"'+
       ' style="'+IS+'width:100%;padding-right:30px;" maxlength="40">'+
       '<span id="_erf-pt-clear" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:13px;color:'+C.textMuted+';display:'+(_initPtDisplay?'block':'none')+';" title="지우기">✕</span>'+
       '<div id="_erf-pt-dropdown" style="display:none;position:absolute;top:calc(100% + 3px);left:0;right:0;max-height:220px;overflow-y:auto;background:'+C.inputBg+';border:1.5px solid '+C.accent+';border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.25);z-index:99999;"></div>'+
       '<input type="hidden" id="_erf-pt-code" value="'+(defaults.paperTypeCode||'')+'">'+
       '<input type="hidden" id="_erf-pt-name" value="'+(defaults.paperTypeName||'')+'">'+
     '</div>',
-    '코드(S11) 또는 지종명(Manila, 마닐라) 입력 후 목록에서 선택'
+    '코드(S11) 또는 지종명 입력 후 목록에서 선택 (마스터 미등록 시 목록 없음)'
   )
   form.appendChild(ptRow)
 
@@ -11088,69 +11121,82 @@ function excRuleOpenModal(editIdx, defaults) {
     var dd       = ptRow.querySelector('#_erf-pt-dropdown')
     if (!searchEl || !dd) return
 
+    function getPtData() {
+      if (_erfPtCache.length > 0) return Promise.resolve(_erfPtCache)
+      return fetch('/klean-aps-api/master/paper-types')
+        .then(function(r){ return r.json() })
+        .then(function(j) {
+          if (j.success && Array.isArray(j.data)) _erfPtCache = j.data
+          return _erfPtCache
+        })
+        .catch(function(){ return [] })
+    }
+
     function renderPtDropdown(list) {
       while (dd.firstChild) dd.removeChild(dd.firstChild)
       if (!list || list.length === 0) {
         var emptyEl = document.createElement('div')
         emptyEl.style.cssText = 'padding:10px 14px;font-size:12px;color:'+C.textMuted+';'
-        emptyEl.textContent = '검색 결과 없음'
+        emptyEl.textContent = '검색 결과 없음 (지종 마스터 미등록)'
         dd.appendChild(emptyEl)
         dd.style.display = 'block'
         return
       }
-      list.slice(0, 50).forEach(function(pt) {
+      list.slice(0, 60).forEach(function(pt) {
         var item = document.createElement('div')
         item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:13px;border-bottom:1px solid '+C.inputBorder+';'
         item.addEventListener('mouseenter', function(){ item.style.background = C.accent+'22' })
         item.addEventListener('mouseleave', function(){ item.style.background = 'transparent' })
         var codeSpan = document.createElement('span')
         codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:40px;flex-shrink:0;'
-        codeSpan.textContent = pt.code
+        codeSpan.textContent = pt.paper_type_code
         var nameSpan = document.createElement('span')
         nameSpan.style.cssText = 'color:'+C.text+';'
-        nameSpan.textContent = pt.name || ''
+        nameSpan.textContent = pt.name_ko || pt.name_en || ''
         item.appendChild(codeSpan)
         item.appendChild(nameSpan)
         item.addEventListener('mousedown', function(e) {
           e.preventDefault()
-          var dName = pt.name || ''
-          searchEl.value = pt.code + (dName ? ' · ' + dName : '')
-          if (codeHid) codeHid.value = pt.code
+          var dName = pt.name_ko || pt.name_en || ''
+          searchEl.value = pt.paper_type_code + (dName ? ' · ' + dName : '')
+          if (codeHid) codeHid.value = pt.paper_type_code
           if (nameHid) nameHid.value = dName
           if (clearEl) clearEl.style.display = 'block'
           dd.style.display = 'none'
         })
         dd.appendChild(item)
       })
-      if (list.length > 50) {
+      if (list.length > 60) {
         var moreEl = document.createElement('div')
         moreEl.style.cssText = 'padding:6px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
-        moreEl.textContent = list.length+'건 중 50건 표시 — 더 입력하면 좁혀짐'
+        moreEl.textContent = list.length+'건 중 60건 표시 — 더 입력하면 좁혀짐'
         dd.appendChild(moreEl)
       }
       dd.style.display = 'block'
     }
 
     function filterAndRenderPt(q) {
-      if (!q) { renderPtDropdown(_ptList); return }
-      var qU = q.toUpperCase()
-      var r1 = [], r2 = [], r3 = []
-      _ptList.forEach(function(pt) {
-        var code   = (pt.code || '').toUpperCase()
-        var nameLo = (pt.name || '').toLowerCase()
-        var qLo    = q.toLowerCase()
-        // 1순위: 코드 앞글자 일치
-        if (code.indexOf(qU) === 0) {
-          r1.push(pt)
-        // 2순위: 지종명 앞글자 포함 (대소문자 무시)
-        } else if (nameLo.indexOf(qLo) === 0) {
-          r2.push(pt)
-        // 3순위: 지종명 중간 포함
-        } else if (nameLo.indexOf(qLo) >= 0 || code.indexOf(qU) >= 0) {
-          r3.push(pt)
-        }
+      getPtData().then(function(data) {
+        if (!q) { renderPtDropdown(data); return }
+        var qU = q.toUpperCase()
+        var r1 = [], r2 = [], r3 = []
+        data.forEach(function(pt) {
+          var code   = (pt.paper_type_code || '').toUpperCase()
+          var nameKo = (pt.name_ko || '')
+          var nameEn = (pt.name_en || '').toUpperCase()
+          // 1순위: 코드 앞글자 일치
+          if (code.indexOf(qU) === 0) {
+            r1.push(pt)
+          // 2순위: 한국어 지종명 앞글자 일치
+          } else if (nameKo.indexOf(q) === 0) {
+            r2.push(pt)
+          // 3순위: 코드·명칭 중간 포함
+          } else if (code.indexOf(qU) >= 0 || nameKo.indexOf(q) >= 0 || nameEn.indexOf(qU) >= 0) {
+            r3.push(pt)
+          }
+        })
+        renderPtDropdown(r1.concat(r2).concat(r3))
       })
-      renderPtDropdown(r1.concat(r2).concat(r3))
     }
 
     function closePtDD() { dd.style.display = 'none' }
@@ -11169,9 +11215,8 @@ function excRuleOpenModal(editIdx, defaults) {
         if (codeHid) codeHid.value = ''
         if (nameHid) nameHid.value = ''
       }
-      renderPtDropdown(_ptList)
+      getPtData().then(function(data) { renderPtDropdown(data) })
     })
-
     searchEl.addEventListener('blur', function() { setTimeout(closePtDD, 180) })
     searchEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closePtDD() })
 
@@ -11235,7 +11280,7 @@ function excRuleOpenModal(editIdx, defaults) {
       disabled:      false,
     }
     // 모든 필드가 비어있으면 경고
-    var hasAny = rule.countryCode||rule.customerCode||rule.customerName||rule.orderType||rule.paperTypeCode||rule.basisWeight||rule.machineNo||rule.remark
+    var hasAny = rule.countryCode||rule.customerCode||rule.orderType||rule.paperTypeCode||rule.basisWeight||rule.machineNo||rule.remark
     if (!hasAny) { toast('조건을 하나 이상 입력해주세요.', 'warn'); return }
     saveBtn.disabled = true
     saveBtn.textContent = '저장 중...'
@@ -11387,7 +11432,6 @@ function updateSimConstraintSummary() {
       var desc = []
       if (r.orderType) desc.push(r.orderType)
       if (r.customerCode) desc.push(r.customerCode)
-      else if (r.customerName) desc.push(r.customerName)
       if (r.paperTypeCode) desc.push(r.paperTypeCode)
       if (r.basisWeight) desc.push(r.basisWeight+'g')
       parts.push('#'+(i+1)+(desc.length?' ('+desc.join('/')+'）':''))
@@ -12060,21 +12104,10 @@ function isExcludedOrder(o) {
       var oCountry = (o.countryCode || o.exportCountry || '').trim().toUpperCase()
       if (oCountry !== r.countryCode.trim().toUpperCase()) { match = false; continue }
     }
-    // 거래처 (거래처코드 또는 거래처명)
-    if ((r.customerCode && r.customerCode.trim()) || (r.customerName && r.customerName.trim())) {
-      var oCustCode = (o.customerCode || '').trim()
-      var oCustName = (o.customerName || '').trim()
-      var rCode = (r.customerCode || '').trim()
-      var rName = (r.customerName || '').trim()
-      // 코드가 있으면 코드로 비교, 코드가 없거나 오더에 코드 없으면 이름으로 비교
-      if (rCode && oCustCode) {
-        if (oCustCode !== rCode) { match = false; continue }
-      } else if (rName) {
-        if (oCustName !== rName) { match = false; continue }
-      } else if (rCode) {
-        // 규칙에 코드는 있으나 오더에 코드 없음 → 이름으로 fallback
-        if (oCustName !== rCode) { match = false; continue }
-      }
+    // 거래처 (거래처코드 — mst_customer에서 선택된 코드 기준 exact match)
+    if (r.customerCode && r.customerCode.trim()) {
+      var oCust = (o.customerCode || '').trim()
+      if (oCust !== r.customerCode.trim()) { match = false; continue }
     }
     // 오더유형
     if (r.orderType && r.orderType.trim()) {
