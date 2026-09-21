@@ -13317,6 +13317,19 @@ function runCombinationAlgorithm(orders, mode) {
       var dwidthNWidth  = isDWidthMixed && embeddedDwidthBkts.length > 0 ? embeddedDwidthBkts[0]._nWidth   : undefined
       var dwidthProdLen = isDWidthMixed && embeddedDwidthBkts.length > 0 ? embeddedDwidthBkts[0]._prodLen  : undefined
 
+      // DWIDTH-BFD pokCount: 배폭 프록시들의 실제 nWidth 합 + 일반 오더 수
+      // Ex) 970mm proxy(nWidth=2) + 640mm 오더 1개 → pokCount=3
+      var dwidthMixedPokCount = 0
+      if (isDWidthMixed) {
+        bkt.orders.forEach(function(o) {
+          if (o._isDWidthProxy && o._dwidthBkt) {
+            dwidthMixedPokCount += (o._dwidthBkt._nWidth || 1)
+          } else {
+            dwidthMixedPokCount += 1
+          }
+        })
+      }
+
       combos.push({
         comboId       : comboIdx++,
         machineNo     : machineNo,
@@ -13331,8 +13344,10 @@ function runCombinationAlgorithm(orders, mode) {
         loss          : loss,
         lossRate      : lossRate.toFixed(1),
         totalTon      : totalTon.toFixed(3),
-        // pokCount: 프록시 포함 버킷은 원래 BFD 슬롯 수 유지 (프록시 1개가 N개 오더로 펼쳐짐)
-        pokCount      : isBFDSet ? bfdNWidth : bkt.orders.length,
+        // pokCount: DWIDTH-BFD는 배폭 실제 폭수 합산, BFD-SET은 bfdNWidth, 그 외 슬롯 수
+        pokCount      : isDWidthMixed ? dwidthMixedPokCount
+                      : isBFDSet     ? bfdNWidth
+                      : bkt.orders.length,
         isSingleNarrow: isSingleNarrow,
         belowMinWidth : belowMinWidth,
         isZeroLoss    : isZeroLoss,
