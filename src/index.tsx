@@ -7783,7 +7783,7 @@ function onOrderNoPaste(e) {
   if (!ta) return
   // 탭/쉼표를 줄바꿈으로 통일 후 삽입
   const NL = String.fromCharCode(10)
-  const converted = raw.replace(/\t/g, NL).replace(/,/g, NL)
+  const converted = raw.replace(/\x09/g, NL).replace(/,/g, NL)
   // 현재 커서 위치에 삽입
   const start = ta.selectionStart
   const end   = ta.selectionEnd
@@ -7797,12 +7797,13 @@ function onOrderNoPaste(e) {
 /** 문자열 → 오더번호 배열 파싱 (최대 50개) */
 function _parseOrderNos(raw) {
   if (!raw || !raw.trim()) return []
+  var SEP = new RegExp('[' + String.fromCharCode(10) + String.fromCharCode(13) + String.fromCharCode(9) + ',]+');
   return raw
-    .split(/[\n\r\t,]+/)          // 줄바꿈·탭·쉼표 분리
-    .map(function(s){ return s.replace(/\s+/g,'') }) // 공백 제거
-    .filter(function(s){ return s.length > 0 })       // 빈값 제거
-    .filter(function(s,i,a){ return a.indexOf(s)===i }) // 중복 제거
-    .slice(0, 50)                  // 최대 50개
+    .split(SEP)
+    .map(function(s){ return s.split(' ').join('') })  // 공백 제거 (정규식 불사용)
+    .filter(function(s){ return s.length > 0 })
+    .filter(function(s,i,a){ return a.indexOf(s)===i })
+    .slice(0, 50)
 }
 
 /** 미리보기 태그 렌더링 */
@@ -7831,7 +7832,7 @@ function _renderOrderNoPreview(nos) {
   const rawNos = _parseOrderNos(ta ? ta.value : '')
   if (warnEl) {
     const total = (ta ? ta.value : '')
-      .split(/[\n\r\t,]+/).map(function(s){ return s.replace(/\s+/g,'') })
+      .split(new RegExp('[' + String.fromCharCode(10) + String.fromCharCode(13) + String.fromCharCode(9) + ',]+')).map(function(s){ return s.split(' ').join('') })
       .filter(function(s){ return s.length > 0 })
     if (total.length > 50) {
       warnEl.style.display = 'inline'
