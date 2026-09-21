@@ -12666,7 +12666,13 @@ function runCombinationAlgorithm(orders, mode) {
           if (!jumboTaken.length) break
 
           // 실제 사용된 N (1커팅당 폭 수)
+          // mustDouble이고 단독(takeN=1)인 경우: 오더 객체는 1개지만
+          // 반드시 N배폭으로 생산해야 하므로 actualN = bestN으로 강제
+          // (점보롤 지폭 = pw * bestN + mimi * (bestN-1), 오더 1개를 N번 접어 생산)
           var actualN = jumboTaken.length
+          if (mustDouble && actualN < bestN) {
+            actualN = bestN  // 단독 필수배폭: N슬롯 점보롤로 강제
+          }
           actualN = Math.max(1, Math.min(actualN, bestN))
 
           // ── 커팅 횟수: 수량(톤) 기반으로 계산 ──────────────────
