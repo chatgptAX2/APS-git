@@ -11037,7 +11037,25 @@ function excRuleOpenModal(editIdx, defaults) {
       }
       getCustData().then(function(data) { renderCustDropdown(data) })
     })
-    searchEl.addEventListener('blur', function() { setTimeout(closeCustDD, 180) })
+    searchEl.addEventListener('blur', function() {
+      // 드롭다운 선택 안 하고 직접 텍스트 입력한 경우 → 입력값을 그대로 저장
+      setTimeout(function() {
+        closeCustDD()
+        var raw = searchEl.value.trim()
+        if (raw && codeHid && !codeHid.value) {
+          // 'CODE · 거래처명' 형식이면 분리, 아니면 전체를 code로 저장
+          var sepIdx = raw.indexOf(' · ')
+          if (sepIdx > 0) {
+            codeHid.value = raw.substring(0, sepIdx).trim()
+            if (nameHid) nameHid.value = raw.substring(sepIdx + 3).trim()
+          } else {
+            codeHid.value = raw
+            if (nameHid) nameHid.value = ''
+          }
+          if (clearEl) clearEl.style.display = 'block'
+        }
+      }, 180)
+    })
     searchEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCustDD() })
 
     if (clearEl) {
@@ -11217,7 +11235,25 @@ function excRuleOpenModal(editIdx, defaults) {
       }
       getPtData().then(function(data) { renderPtDropdown(data) })
     })
-    searchEl.addEventListener('blur', function() { setTimeout(closePtDD, 180) })
+    searchEl.addEventListener('blur', function() {
+      // 드롭다운 선택 안 하고 직접 텍스트 입력한 경우 → 입력값을 그대로 저장
+      setTimeout(function() {
+        closePtDD()
+        var raw = searchEl.value.trim()
+        if (raw && codeHid && !codeHid.value) {
+          // 'CODE · 지종명' 형식이면 분리, 아니면 전체를 code로 저장
+          var sepIdx = raw.indexOf(' · ')
+          if (sepIdx > 0) {
+            codeHid.value = raw.substring(0, sepIdx).trim().toUpperCase()
+            if (nameHid) nameHid.value = raw.substring(sepIdx + 3).trim()
+          } else {
+            codeHid.value = raw.toUpperCase()
+            if (nameHid) nameHid.value = ''
+          }
+          if (clearEl) clearEl.style.display = 'block'
+        }
+      }, 180)
+    })
     searchEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closePtDD() })
 
     if (clearEl) {
@@ -12104,10 +12140,17 @@ function isExcludedOrder(o) {
       var oCountry = (o.countryCode || o.exportCountry || '').trim().toUpperCase()
       if (oCountry !== r.countryCode.trim().toUpperCase()) { match = false; continue }
     }
-    // 거래처 (거래처코드 — mst_customer에서 선택된 코드 기준 exact match)
+    // 거래처 (거래처코드 우선 — 직접 텍스트 입력 시 거래처명 fallback)
     if (r.customerCode && r.customerCode.trim()) {
-      var oCust = (o.customerCode || '').trim()
-      if (oCust !== r.customerCode.trim()) { match = false; continue }
+      var oCustCode = (o.customerCode || '').trim()
+      var oCustName = (o.customerName || '').trim()
+      var rCode = r.customerCode.trim()
+      // 오더에 거래처코드가 있으면 코드 비교, 없으면 거래처명으로 비교
+      if (oCustCode) {
+        if (oCustCode !== rCode) { match = false; continue }
+      } else {
+        if (oCustName !== rCode) { match = false; continue }
+      }
     }
     // 오더유형
     if (r.orderType && r.orderType.trim()) {
