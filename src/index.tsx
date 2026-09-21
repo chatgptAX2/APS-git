@@ -10736,33 +10736,32 @@ function excRuleOpenModal(editIdx, defaults) {
     return d
   }
 
-  // ── ① 국가 — 커스텀 검색(찾기) UI: 타이핑 시 필터링된 결과를 커스텀 드롭다운으로 표시
+  // ── ① 국가 — 단일 검색 입력란 (코드/한글명/영문명 모두 검색 가능)
   var _erfCountryCache = []  // 전체 국가 목록 캐시
+  var _initCountryDisplay = defaults.countryCode
+    ? (defaults.countryCode + (defaults.countryName ? ' · ' + defaults.countryName : ''))
+    : ''
   var countryRow = fieldRow('국가',
-    '<div style="display:flex;gap:6px;">'+
-    '<div style="position:relative;width:110px;" id="_erf-country-wrap">'+
-      '<input id="_erf-country-code" placeholder="예) KR" value="'+(defaults.countryCode||'')+'" autocomplete="off"'+
-      ' style="'+IS+'width:110px;padding-right:28px;" maxlength="10">'+
-      '<span id="_erf-country-clear" style="position:absolute;right:7px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:13px;color:'+C.textMuted+';display:'+(defaults.countryCode?'block':'none')+';" title="지우기">✕</span>'+
-      '<div id="_erf-country-dropdown" style="display:none;position:absolute;top:calc(100% + 3px);left:0;width:260px;max-height:220px;overflow-y:auto;background:'+C.inputBg+';border:1.5px solid '+C.accent+';border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);z-index:99999;"></div>'+
-    '</div>'+
-    '<input id="_erf-country-name" placeholder="명 예) 한국" value="'+(defaults.countryName||'')+'" readonly style="'+IS+'background:'+C.surface2+';cursor:default;">'+
+    '<div style="position:relative;" id="_erf-country-wrap">'+
+      '<input id="_erf-country-search" placeholder="코드(KR) 또는 국가명(한국, Korea) 입력" value="'+_initCountryDisplay+'" autocomplete="off"'+
+      ' style="'+IS+'width:100%;padding-right:30px;" maxlength="50">'+
+      '<span id="_erf-country-clear" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:13px;color:'+C.textMuted+';display:'+(_initCountryDisplay?'block':'none')+';" title="지우기">✕</span>'+
+      '<div id="_erf-country-dropdown" style="display:none;position:absolute;top:calc(100% + 3px);left:0;right:0;max-height:220px;overflow-y:auto;background:'+C.inputBg+';border:1.5px solid '+C.accent+';border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.25);z-index:99999;"></div>'+
+      '<input type="hidden" id="_erf-country-code" value="'+(defaults.countryCode||'')+'">'+
+      '<input type="hidden" id="_erf-country-name" value="'+(defaults.countryName||'')+'">'+
     '</div>',
-    '코드나 국가명 입력 → 검색 결과 선택 시 명칭 자동 입력'
+    '코드(US) 또는 국가명(미국, United States) 입력 후 목록에서 선택'
   )
   form.appendChild(countryRow)
 
-  // 국가 검색 UI 초기화
-  // countryRow 노드에서 직접 querySelector로 요소를 찾아 이벤트 바인딩
-  // (document.getElementById는 모달이 DOM에 붙기 전엔 null 반환하므로 사용 금지)
   ;(function initCountrySearch() {
-    var codeEl  = countryRow.querySelector('#_erf-country-code')
-    var nameEl  = countryRow.querySelector('#_erf-country-name')
-    var clearEl = countryRow.querySelector('#_erf-country-clear')
-    var dd      = countryRow.querySelector('#_erf-country-dropdown')
-    if (!codeEl || !dd) return
+    var searchEl = countryRow.querySelector('#_erf-country-search')
+    var codeHid  = countryRow.querySelector('#_erf-country-code')
+    var nameHid  = countryRow.querySelector('#_erf-country-name')
+    var clearEl  = countryRow.querySelector('#_erf-country-clear')
+    var dd       = countryRow.querySelector('#_erf-country-dropdown')
+    if (!searchEl || !dd) return
 
-    // 전체 국가 목록 로드 (캐시)
     function getCountryData() {
       if (_erfCountryCache.length > 0) return Promise.resolve(_erfCountryCache)
       return fetch('/klean-aps-api/master/countries')
@@ -10775,9 +10774,7 @@ function excRuleOpenModal(editIdx, defaults) {
     }
 
     function renderDropdown(list) {
-      // 기존 내용 초기화
       while (dd.firstChild) dd.removeChild(dd.firstChild)
-
       if (!list || list.length === 0) {
         var emptyEl = document.createElement('div')
         emptyEl.style.cssText = 'padding:10px 14px;font-size:12px;color:'+C.textMuted+';'
@@ -10786,98 +10783,94 @@ function excRuleOpenModal(editIdx, defaults) {
         dd.style.display = 'block'
         return
       }
-
-      // DOM 직접 생성 — 클로저로 codeEl/nameEl/clearEl 직접 참조 (getElementById 불필요)
-      list.slice(0, 50).forEach(function(c) {
+      list.slice(0, 60).forEach(function(c) {
         var item = document.createElement('div')
-        item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;font-size:13px;border-bottom:1px solid '+C.inputBorder+';color:'+C.text+';'
-        item.addEventListener('mouseenter', function(){ item.style.background = C.accent + '22' })
+        item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:13px;border-bottom:1px solid '+C.inputBorder+';'
+        item.addEventListener('mouseenter', function(){ item.style.background = C.accent+'22' })
         item.addEventListener('mouseleave', function(){ item.style.background = 'transparent' })
         var codeSpan = document.createElement('span')
-        codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:40px;flex-shrink:0;'
+        codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:32px;flex-shrink:0;'
         codeSpan.textContent = c.country_code
         var nameSpan = document.createElement('span')
-        nameSpan.style.cssText = 'flex:1;padding-left:10px;color:'+C.text+';'
+        nameSpan.style.cssText = 'color:'+C.text+';'
         nameSpan.textContent = c.country_name_ko || c.country_name_en || ''
         item.appendChild(codeSpan)
         item.appendChild(nameSpan)
-        // 클릭 시 코드/명칭 입력 — 클로저 변수 직접 사용
         item.addEventListener('mousedown', function(e) {
           e.preventDefault()
-          codeEl.value = c.country_code
-          if (nameEl) nameEl.value = c.country_name_ko || c.country_name_en || ''
+          var dName = c.country_name_ko || c.country_name_en || ''
+          searchEl.value = c.country_code + ' · ' + dName
+          if (codeHid) codeHid.value = c.country_code
+          if (nameHid) nameHid.value = dName
           if (clearEl) clearEl.style.display = 'block'
           dd.style.display = 'none'
         })
         dd.appendChild(item)
       })
-      if (list.length > 50) {
+      if (list.length > 60) {
         var moreEl = document.createElement('div')
-        moreEl.style.cssText = 'padding:7px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
-        moreEl.textContent = list.length+'건 중 50건 표시 — 더 입력하면 좁혀짐'
+        moreEl.style.cssText = 'padding:6px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
+        moreEl.textContent = list.length+'건 중 60건 표시 — 더 입력하면 좁혀짐'
         dd.appendChild(moreEl)
       }
       dd.style.display = 'block'
     }
 
-    function closeDropdown() { dd.style.display = 'none' }
-
-    // 입력 이벤트: 필터링 검색
-    codeEl.addEventListener('input', function() {
-      var q = codeEl.value.trim().toUpperCase()
-      if (clearEl) clearEl.style.display = q ? 'block' : 'none'
-      if (!q) {
-        if (nameEl) nameEl.value = ''
-        closeDropdown()
-        return
-      }
+    function filterAndRender(q) {
       getCountryData().then(function(data) {
-        // 매칭 우선순위:
-        // 1순위: 국가코드 앞글자 일치 (US → US, USA 등)
-        // 2순위: 한글 국가명 앞글자 일치 (미 → 미국, 미얀마 등)
-        // 3순위: 영문 국가명 앞글자 일치 (Unit → United States 등)
-        // ※ 중간 포함(indexOf >= 0)은 사용하지 않음 → 무관한 결과 방지
-        var codeStartMatch  = []
-        var nameKoStartMatch = []
-        var nameEnStartMatch = []
+        if (!q) { renderDropdown(data); return }
+        var qU = q.toUpperCase()
+        var r1 = [], r2 = [], r3 = []
         data.forEach(function(c) {
           var code   = (c.country_code    || '').toUpperCase()
           var nameKo = (c.country_name_ko || '')
-          var nameKoU = nameKo.toUpperCase()
           var nameEn = (c.country_name_en || '').toUpperCase()
-          if (code.indexOf(q) === 0) {
-            codeStartMatch.push(c)
-          } else if (nameKoU.indexOf(q) === 0) {
-            nameKoStartMatch.push(c)
-          } else if (nameEn.indexOf(q) === 0) {
-            nameEnStartMatch.push(c)
+          // 1순위: 코드 앞글자 일치
+          if (code.indexOf(qU) === 0) {
+            r1.push(c)
+          // 2순위: 한글명 앞글자 일치 (원본 한글 그대로 비교)
+          } else if (nameKo.indexOf(q) === 0) {
+            r2.push(c)
+          // 3순위: 영문명 앞글자 일치
+          } else if (nameEn.indexOf(qU) === 0) {
+            r3.push(c)
           }
         })
-        var filtered = codeStartMatch.concat(nameKoStartMatch).concat(nameEnStartMatch)
-        renderDropdown(filtered)
+        renderDropdown(r1.concat(r2).concat(r3))
       })
+    }
+
+    function closeDropdown() { dd.style.display = 'none' }
+
+    // 입력 이벤트 — hidden input 초기화 + 필터링
+    searchEl.addEventListener('input', function() {
+      var raw = searchEl.value
+      if (codeHid) codeHid.value = ''
+      if (nameHid) nameHid.value = ''
+      if (clearEl) clearEl.style.display = raw ? 'block' : 'none'
+      filterAndRender(raw.trim())
     })
 
-    // 포커스 시 전체 목록 표시 (빈칸일 때)
-    codeEl.addEventListener('focus', function() {
-      if (!codeEl.value.trim()) {
-        getCountryData().then(function(data) { renderDropdown(data) })
+    // 포커스 시: 이미 선택값 있으면 지우고 전체 목록
+    searchEl.addEventListener('focus', function() {
+      if (codeHid && codeHid.value) {
+        searchEl.value = ''
+        if (codeHid) codeHid.value = ''
+        if (nameHid) nameHid.value = ''
       }
+      getCountryData().then(function(data) { renderDropdown(data) })
     })
 
-    // blur 시 드롭다운 닫기 (mousedown 처리 후 150ms)
-    codeEl.addEventListener('blur', function() { setTimeout(closeDropdown, 150) })
+    searchEl.addEventListener('blur', function() { setTimeout(closeDropdown, 180) })
+    searchEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeDropdown() })
 
-    // ESC 키
-    codeEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeDropdown() })
-
-    // 지우기 ✕ 버튼
     if (clearEl) {
       clearEl.addEventListener('click', function() {
-        codeEl.value = ''
-        if (nameEl) nameEl.value = ''
+        searchEl.value = ''
+        if (codeHid) codeHid.value = ''
+        if (nameHid) nameHid.value = ''
         clearEl.style.display = 'none'
-        codeEl.focus()
+        searchEl.focus()
         closeDropdown()
       })
     }
@@ -11093,7 +11086,7 @@ function excRuleOpenModal(editIdx, defaults) {
   }
 
   // 첫 입력창 포커스
-  setTimeout(function(){ var f=document.getElementById('_erf-country-code'); if(f)f.focus() }, 80)
+  setTimeout(function(){ var f=document.getElementById('_erf-country-search'); if(f)f.focus() }, 80)
 }
 
 function resetConstraints() {
