@@ -7972,7 +7972,7 @@ function alertModal(title, msg) {
   overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;'
 
   var box = document.createElement('div')
-  box.style.cssText = 'background:var(--bg-card,#1e1e2e);border:2px solid #f87171;border-radius:16px;box-shadow:0 0 48px rgba(248,113,113,.35),0 24px 64px rgba(0,0,0,.7);padding:36px 40px 28px;max-width:480px;width:90%;text-align:center;animation:_aModalIn .18s ease;'
+  box.style.cssText = 'background:#fff;border:2px solid #f87171;border-radius:16px;box-shadow:0 0 48px rgba(248,113,113,.35),0 24px 64px rgba(0,0,0,.7);padding:36px 40px 28px;max-width:480px;width:90%;text-align:center;animation:_aModalIn .18s ease;'
 
   var icon = document.createElement('div')
   icon.innerHTML = '<i class="fas fa-exclamation-triangle" style="font-size:42px;color:#f87171;"></i>'
@@ -7980,11 +7980,11 @@ function alertModal(title, msg) {
 
   var ttl = document.createElement('div')
   ttl.textContent = title
-  ttl.style.cssText = 'font-size:20px;font-weight:800;color:#f87171;margin-bottom:12px;'
+  ttl.style.cssText = 'font-size:20px;font-weight:800;color:#dc2626;margin-bottom:12px;'
 
   var body = document.createElement('div')
   body.innerHTML = msg
-  body.style.cssText = 'font-size:15px;color:var(--text,#e2e8f0);line-height:1.7;margin-bottom:28px;'
+  body.style.cssText = 'font-size:15px;color:#1e1e2e;line-height:1.7;margin-bottom:28px;'
 
   var btn = document.createElement('button')
   btn.textContent = '확인'
@@ -12289,7 +12289,7 @@ async function simGenerate() {
       || (_fromVal && !_toVal) || (!_fromVal && _toVal)) {
     if (_fromEl) _fromEl.style.borderColor = _fromVal && !_isValidDate(_fromVal) ? '#f87171' : ''
     if (_toEl)   _toEl.style.borderColor   = _toVal   && !_isValidDate(_toVal)   ? '#f87171' : ''
-    alertModal('날짜 형식 오류', '올바르지 않은 날짜 형식입니다.<br><br><b style="color:#fca5a5;font-size:16px;">YYYY-MM-DD</b> 형식으로<br>From / To 날짜를 모두 입력해주세요.')
+    alertModal('날짜 형식 오류', '올바르지 않은 날짜 형식입니다.<br><br><b style="color:#dc2626;font-size:16px;">YYYY-MM-DD</b> 형식으로<br>From / To 날짜를 모두 입력해주세요.')
     return
   }
   // 정상이면 테두리 초기화
