@@ -10832,17 +10832,28 @@ function excRuleOpenModal(editIdx, defaults) {
         return
       }
       getCountryData().then(function(data) {
-        var filtered = data.filter(function(c) {
+        // 매칭 우선순위:
+        // 1순위: 국가코드 앞글자 일치 (US → US, USA 등)
+        // 2순위: 한글 국가명 앞글자 일치 (미 → 미국, 미얀마 등)
+        // 3순위: 영문 국가명 앞글자 일치 (Unit → United States 등)
+        // ※ 중간 포함(indexOf >= 0)은 사용하지 않음 → 무관한 결과 방지
+        var codeStartMatch  = []
+        var nameKoStartMatch = []
+        var nameEnStartMatch = []
+        data.forEach(function(c) {
           var code   = (c.country_code    || '').toUpperCase()
-          var nameKo = (c.country_name_ko || '').toUpperCase()
+          var nameKo = (c.country_name_ko || '')
+          var nameKoU = nameKo.toUpperCase()
           var nameEn = (c.country_name_en || '').toUpperCase()
-          return code.indexOf(q) === 0 || nameKo.indexOf(q) >= 0 || nameEn.indexOf(q) >= 0
+          if (code.indexOf(q) === 0) {
+            codeStartMatch.push(c)
+          } else if (nameKoU.indexOf(q) === 0) {
+            nameKoStartMatch.push(c)
+          } else if (nameEn.indexOf(q) === 0) {
+            nameEnStartMatch.push(c)
+          }
         })
-        filtered.sort(function(a, b) {
-          var ai = (a.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
-          var bi = (b.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
-          return ai - bi
-        })
+        var filtered = codeStartMatch.concat(nameKoStartMatch).concat(nameEnStartMatch)
         renderDropdown(filtered)
       })
     })
