@@ -10095,17 +10095,6 @@ function saveConstraints() {
   updateSimConstraintSummary()
 }
 
-  const limit889Disp= document.getElementById('cst-889limit-disp')
-  if (mimiDisp)     mimiDisp.textContent     = (data['mimi']              || 30) + ' mm'
-  if (noprodDisp)   noprodDisp.textContent   = (data['noprod-limit']      || 625) + ' mm 이하'
-  if (limit889Disp) limit889Disp.textContent = (data['889-double-limit']  || 5) + ' T 이하'
-  constraintSetReadonly(true)
-  const banner = document.getElementById('constraint-save-banner')
-  if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
-  toast('제약조건이 저장되었습니다.','ok')
-  updateSimConstraintSummary()
-}
-
 /* ══════════════════════════════════════
    예외 오더 분리 규칙 관리
 ══════════════════════════════════════ */
@@ -10251,8 +10240,15 @@ function excRuleOpenModal(editIdx, defaults) {
   // 헤더
   var hdr = document.createElement('div')
   hdr.style.cssText = 'padding:16px 20px 12px;border-bottom:1px solid var(--border,#2e2e4e);display:flex;align-items:center;justify-content:space-between;'
-  hdr.innerHTML = '<span style="font-size:15px;font-weight:800;color:var(--text,#e2e8f0);"><i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가') + '</span>' +
-    '<button onclick="document.getElementById(\'_exc-rule-modal\').parentNode.removeChild(document.getElementById(\'_exc-rule-modal\'))" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;"><i class="fas fa-times"></i></button>'
+  var hdrTitle = document.createElement('span')
+  hdrTitle.style.cssText = 'font-size:15px;font-weight:800;color:var(--text,#e2e8f0);'
+  hdrTitle.innerHTML = '<i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가')
+  var hdrClose = document.createElement('button')
+  hdrClose.innerHTML = '<i class="fas fa-times"></i>'
+  hdrClose.style.cssText = 'background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;'
+  hdrClose.onclick = function(){ overlay.parentNode && overlay.parentNode.removeChild(overlay) }
+  hdr.appendChild(hdrTitle)
+  hdr.appendChild(hdrClose)
 
   // 안내
   var info = document.createElement('div')
