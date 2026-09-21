@@ -3190,6 +3190,25 @@ app.get('/klean-aps-api/master/countries/search', async (c) => {
 })
 
 // ============================================================
+// 오더유형 마스터 API — mst_order_type (D1)
+// ============================================================
+
+// GET /klean-aps-api/master/order-types — 전체 목록
+app.get('/klean-aps-api/master/order-types', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      `SELECT order_type, name_ko, category, remark, use_yn, sort_order
+       FROM mst_order_type WHERE use_yn='Y' ORDER BY sort_order, order_type`
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
 // 제약조건 API — aps_constraints (D1)
 // ============================================================
 
@@ -10606,14 +10625,35 @@ function excRuleDelete(idx) {
 }
 
 // 오더유형 옵션 목록 (판매오더 데이터에서 추출)
+// 오더유형 마스터 캐시 (mst_order_type DB → 메모리)
+var _orderTypeMaster = []  // [{ order_type, name_ko, category, remark }]
+
+// DB에서 오더유형 마스터 로드 (앱 시작 / 모달 오픈 시)
+function _loadOrderTypeMaster() {
+  if (_orderTypeMaster.length > 0) return Promise.resolve(_orderTypeMaster)
+  return fetch('/klean-aps-api/master/order-types')
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success && Array.isArray(j.data)) {
+        _orderTypeMaster = j.data
+      }
+      return _orderTypeMaster
+    })
+    .catch(function(){ return _orderTypeMaster })
+}
+
 function _getOrderTypeOptions() {
+  // DB 캐시 우선 → 없으면 현재 오더 데이터에서 추출 → 최종 fallback
+  if (_orderTypeMaster.length > 0) {
+    return _orderTypeMaster.map(function(t){ return t.order_type })
+  }
   var types = {}
   var data = window._allOrders || window.ORDERS_DATA || []
   if (Array.isArray(data)) {
     data.forEach(function(o){ if(o.orderType) types[o.orderType]=1 })
   }
   var list = Object.keys(types)
-  if (list.length === 0) list = ['내수','수출','일본수출','특수지']
+  if (list.length === 0) list = ['ZPLM','ZPLN','ZPOM','ZPOR','ZEOM','ZEOR']
   return list
 }
 
@@ -10757,15 +10797,45 @@ function excRuleOpenModal(editIdx, defaults) {
     '코드 | 명 형식으로 입력'
   ))
 
-  // ── ③ 오더유형 (드롭다운)
-  var otOpts = _getOrderTypeOptions()
+  // ── ③ 오더유형 (드롭다운 — mst_order_type DB 기반)
   var selectStyle = IS + 'cursor:pointer;appearance:auto;'
-  var otOptHtml = '<option value="" style="color:'+C.textMuted+'">-- 선택 안 함 --</option>' +
-    otOpts.map(function(t){ return '<option value="'+t+'"'+(defaults.orderType===t?' selected':'')+' style="color:'+C.text+';background:'+C.inputBg+'">'+t+'</option>' }).join('')
-  form.appendChild(fieldRow('오더유형',
-    '<select id="_erf-order-type" style="'+selectStyle+'">'+ otOptHtml +'</select>',
-    '판매오더의 오더유형과 일치'
-  ))
+  // 초기 렌더: 캐시 있으면 바로, 없으면 fallback 코드로 우선 렌더 후 비동기 교체
+  function _buildOtOptions(masterList) {
+    var base = '<option value="" style="color:'+C.textMuted+'">-- 선택 안 함 --</option>'
+    if (masterList && masterList.length > 0) {
+      return base + masterList.map(function(t) {
+        var label = t.order_type + '  ' + t.name_ko + (t.remark ? '  ['+t.remark+']' : '')
+        return '<option value="'+t.order_type+'"'+(defaults.orderType===t.order_type?' selected':'')+
+               ' style="color:'+C.text+';background:'+C.inputBg+'">'+label+'</option>'
+      }).join('')
+    }
+    // fallback: 코드만
+    var fallback = _getOrderTypeOptions()
+    return base + fallback.map(function(t){
+      return '<option value="'+t+'"'+(defaults.orderType===t?' selected':'')+
+             ' style="color:'+C.text+';background:'+C.inputBg+'">'+t+'</option>'
+    }).join('')
+  }
+  var otSelectEl = document.createElement('select')
+  otSelectEl.id = '_erf-order-type'
+  otSelectEl.style.cssText = selectStyle
+  otSelectEl.innerHTML = _buildOtOptions(_orderTypeMaster)
+  var otWrapper = document.createElement('div')
+  otWrapper.appendChild(otSelectEl)
+  var otHintEl = document.createElement('div')
+  otHintEl.style.cssText = 'font-size:11px;color:'+C.hintColor+';margin-top:4px;'
+  otHintEl.textContent = '판매오더의 오더유형과 일치 (코드 | 내역)'
+  otWrapper.appendChild(otHintEl)
+  var otRow = document.createElement('div')
+  otRow.style.cssText = 'display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:start;'
+  otRow.innerHTML = '<label style="font-size:12px;font-weight:700;color:'+C.labelColor+';padding-top:9px;text-align:right;">오더유형</label>'
+  otRow.appendChild(otWrapper)
+  form.appendChild(otRow)
+  // DB 비동기 로드 후 select 갱신
+  _loadOrderTypeMaster().then(function(masterList) {
+    var sel = document.getElementById('_erf-order-type')
+    if (sel) sel.innerHTML = _buildOtOptions(masterList)
+  })
 
   // ── ④ 지종코드 — MAT_MASTER_DATA에서 유니크 목록 + 명칭 자동 입력
   var ptDatalistId = '_erf-pt-list'
