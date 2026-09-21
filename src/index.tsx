@@ -3659,19 +3659,20 @@ app.post('/klean-aps-api/ai-recombine-parse', async (c) => {
 // ============================================================
 // UI
 // ============================================================
-// 빌드 시 고정되는 버전 태그 (캐시 버스팅용)
-const _BUILD_TS = Date.now().toString(36)
+// 빌드 시 Vite define으로 고정 주입되는 타임스탬프 (캐시 버스팅용)
+// - 같은 빌드의 모든 Worker 인스턴스가 동일한 값을 가짐
+// - 새 빌드/배포 시에만 값이 바뀜 → ETag 기반 304 캐시 정확 동작
+declare const __BUILD_TS__: string
+const _BUILD_TS: string = typeof __BUILD_TS__ !== 'undefined' ? __BUILD_TS__ : Date.now().toString(36)
 
 app.get('*', (c) => {
-  c.header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
-  c.header('Pragma', 'no-cache')
-  c.header('Expires', '0')
-  c.header('Surrogate-Control', 'no-store')
-  c.header('X-Build', _BUILD_TS)
-  // ETag를 빌드 타임스탬프로 설정 → 브라우저가 매번 서버 확인
+  // no-cache: 브라우저가 캐시를 저장하되, 사용 전 반드시 서버에 ETag 검증 요청
+  // (no-store는 캐시 자체를 금지 → ETag/304가 동작하지 않아 매번 전체 다운로드)
+  c.header('Cache-Control', 'no-cache')
   c.header('ETag', `"${_BUILD_TS}"`)
   const ifNoneMatch = c.req.header('If-None-Match')
   if (ifNoneMatch && ifNoneMatch === `"${_BUILD_TS}"`) {
+    // 콘텐츠 변경 없음 → 캐시된 버전 사용 (전체 다운로드 없이 즉시 표시)
     return c.body(null, 304)
   }
   return c.html(mainHtml)
