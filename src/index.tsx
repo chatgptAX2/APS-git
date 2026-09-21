@@ -8259,8 +8259,10 @@ function _dateApply(txtEl) {
     if (dateEl) { dateEl.value = ''; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
     return
   }
-  if (raw.length === 8) {
-    const y=raw.slice(0,4), m=raw.slice(4,6), d=raw.slice(6,8)
+  // 8자리 숫자(20260801) 또는 이미 YYYY-MM-DD 형식(2026-08-01) 모두 처리
+  const norm = raw.length >= 8 ? raw.slice(0,8) : null
+  if (norm && norm.length === 8) {
+    const y=norm.slice(0,4), m=norm.slice(4,6), d=norm.slice(6,8)
     const iso = y+'-'+m+'-'+d
     const dt = new Date(iso)
     if (!isNaN(dt.getTime()) && dt.getFullYear()===+y && dt.getMonth()+1===+m && dt.getDate()===+d) {
@@ -13686,6 +13688,9 @@ async function simGenerate() {
   // ── 날짜 유효성 검사 (생성 전 선행)
   const _fromEl = document.getElementById('sim-createdDateFrom')
   const _toEl   = document.getElementById('sim-createdDateTo')
+  // blur 없이 버튼 클릭한 경우를 대비해 강제 포맷 변환 적용
+  if (_fromEl) _dateApply(_fromEl)
+  if (_toEl)   _dateApply(_toEl)
   const _fromVal = _fromEl ? _fromEl.value.trim() : ''
   const _toVal   = _toEl   ? _toEl.value.trim()   : ''
   const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
