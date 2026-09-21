@@ -10380,6 +10380,11 @@ function excRuleOpenModal(editIdx, defaults) {
   // 첫 입력창 포커스
   setTimeout(function(){ var f=document.getElementById('_erf-country-code'); if(f)f.focus() }, 80)
 }
+
+function resetConstraints() {
+  localStorage.removeItem('klean-aps-constraints')
+  loadConstraintValues()
+  // 기본값 복원은 편집 모드에서만 호출되므로 편집 모드 유지
   constraintSetReadonly(false)
   toast('기본값으로 복원되었습니다.','ok')
 }
