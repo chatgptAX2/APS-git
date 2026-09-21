@@ -4580,8 +4580,9 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   border: 1px solid var(--border);
 }
 .cst-stat-val {
-  font-size: 20px; font-weight: 800; line-height: 1;
-  font-family: 'Courier New', monospace;
+  font-size: 20px; font-weight: 700; line-height: 1;
+  font-family: inherit;
+  letter-spacing: -0.02em;
 }
 .cst-stat-lbl {
   font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 6px;
