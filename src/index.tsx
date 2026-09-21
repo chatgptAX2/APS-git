@@ -6400,24 +6400,28 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           신규 생산 전 재고를 먼저 검토하는 순서입니다.
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
-          <div class="stock-row">
-            <span class="stock-num" style="background:#34d399;">1</span>
-            <span class="stock-label">밀롤창고 재고 활용</span>
+          <div class="stock-row" id="stock-row-millroll">
+            <span class="stock-num" id="stock-num-millroll" style="background:#34d399;">1</span>
+            <span class="stock-label" id="stock-lbl-millroll">밀롤창고 재고 활용</span>
             <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">기생산 밀롤 우선</span>
-            <input type="checkbox" id="c-stock-millroll" checked>
+            <input type="checkbox" id="c-stock-millroll" checked onchange="onStockCheckChange()">
           </div>
-          <div class="stock-row">
-            <span class="stock-num" style="background:#60a5fa;">2</span>
-            <span class="stock-label">공장 시트 장기재고 재단</span>
+          <div class="stock-row" id="stock-row-sheet">
+            <span class="stock-num" id="stock-num-sheet" style="background:#60a5fa;">2</span>
+            <span class="stock-label" id="stock-lbl-sheet">공장 시트 장기재고 재단</span>
             <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">장기 시트 소진</span>
-            <input type="checkbox" id="c-stock-sheet" checked>
+            <input type="checkbox" id="c-stock-sheet" checked onchange="onStockCheckChange()">
           </div>
-          <div class="stock-row">
-            <span class="stock-num" style="background:#a78bfa;">3</span>
-            <span class="stock-label">신규 생산</span>
+          <div class="stock-row" id="stock-row-new">
+            <span class="stock-num" id="stock-num-new" style="background:#a78bfa;">3</span>
+            <span class="stock-label" id="stock-lbl-new">신규 생산</span>
             <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">지폭조합 시뮬</span>
-            <input type="checkbox" id="c-stock-new" checked>
+            <input type="checkbox" id="c-stock-new" checked onchange="onStockCheckChange()">
           </div>
+        </div>
+        <div id="stock-new-warn" style="display:none;margin-top:10px;padding:8px 12px;border-radius:6px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.3);color:#f87171;font-size:12px;">
+          <i class="fas fa-exclamation-triangle" style="margin-right:6px;"></i>
+          <b>신규 생산</b> 체크 해제 시 지폭조합 시뮬레이션이 실행되지 않습니다.
         </div>
       </div>
     </div>
@@ -10264,6 +10268,8 @@ function _applyConstraintsToUI(saved) {
   constraintSetReadonly(true)
   // 예외 규칙 테이블 로드
   excRulesLoad()
+  // 재고 우선순위 체크박스 시각 상태 동기화
+  onStockCheckChange()
 }
 
 // 읽기 전용 ↔ 편집 모드 전환
@@ -10351,6 +10357,47 @@ function saveConstraints() {
   if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
   toast('제약조건이 저장되었습니다.','ok')
   updateSimConstraintSummary()
+  onStockCheckChange()
+}
+
+// 재고 우선순위 체크박스 상태 변경 → 시각적 피드백 + 경고 표시
+function onStockCheckChange() {
+  var chkMillroll = document.getElementById('c-stock-millroll')
+  var chkSheet    = document.getElementById('c-stock-sheet')
+  var chkNew      = document.getElementById('c-stock-new')
+  var warnEl      = document.getElementById('stock-new-warn')
+
+  // 각 행 비활성 스타일 처리
+  var rows = [
+    { id:'stock-row-millroll', numId:'stock-num-millroll', lblId:'stock-lbl-millroll', chk:chkMillroll, onColor:'#34d399' },
+    { id:'stock-row-sheet',    numId:'stock-num-sheet',    lblId:'stock-lbl-sheet',    chk:chkSheet,    onColor:'#60a5fa' },
+    { id:'stock-row-new',      numId:'stock-num-new',      lblId:'stock-lbl-new',      chk:chkNew,      onColor:'#a78bfa' },
+  ]
+  rows.forEach(function(row) {
+    var rowEl  = document.getElementById(row.id)
+    var numEl  = document.getElementById(row.numId)
+    var lblEl  = document.getElementById(row.lblId)
+    var isOn   = row.chk ? row.chk.checked : true
+    if (!rowEl) return
+    // 체크 ON: 정상 색상, OFF: 회색 처리
+    if (isOn) {
+      rowEl.style.opacity = '1'
+      if (numEl) numEl.style.background = row.onColor
+      if (lblEl) lblEl.style.textDecoration = ''
+      if (lblEl) lblEl.style.color = ''
+    } else {
+      rowEl.style.opacity = '0.4'
+      if (numEl) numEl.style.background = 'var(--text-faint)'
+      if (lblEl) lblEl.style.textDecoration = 'line-through'
+      if (lblEl) lblEl.style.color = 'var(--text-faint)'
+    }
+  })
+
+  // stock-new OFF 경고 표시
+  if (warnEl) {
+    var newOn = chkNew ? chkNew.checked : true
+    warnEl.style.display = newOn ? 'none' : 'flex'
+  }
 }
 
 /* ══════════════════════════════════════
@@ -13005,6 +13052,20 @@ function simSetProgress(pct, msg) {
 async function simGenerate() {
   if (simState === 'confirmed') {
     toast('확정된 시뮬레이션입니다. 확정취소 후 재생성하세요.','info'); return
+  }
+
+  // ── 재고 우선순위: stock-new 체크 OFF 시 시뮬레이션 차단
+  var chkNew = document.getElementById('c-stock-new')
+  if (chkNew && !chkNew.checked) {
+    alertModal(
+      '신규 생산 비활성화',
+      '<div style="line-height:1.7">' +
+      '제약조건 설정에서 <b style="color:#a78bfa;">신규 생산</b> 항목이 <b style="color:#f87171;">해제</b>되어 있습니다.<br>' +
+      '지폭조합 시뮬레이션은 신규 생산이 활성화된 경우에만 실행할 수 있습니다.<br><br>' +
+      '<b>제약조건 설정 → 재고 우선순위 → 신규 생산</b> 체크박스를 활성화한 후 다시 시도해 주세요.' +
+      '</div>'
+    )
+    return
   }
 
   // ── 날짜 유효성 검사 (생성 전 선행)
