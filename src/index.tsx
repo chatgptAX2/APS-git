@@ -12469,27 +12469,19 @@ function runCombinationAlgorithm(orders, mode) {
         var prodLen = null
         var N = nWidth && nWidth >= 1 ? nWidth : 1
 
-        if (isRollGroup) {
-          // ── 원지(Roll): 기계 maxLen ÷ N ──────────────────────────
-          // 지장이 없으므로 기계 최대길이를 N등분
+        // ── Roll / Sheet 모두 기계 maxLen ÷ N ──────────────────────
+        // 지장(paperLength)은 최종 재단 시 적용되는 값으로, 생산길이 계산에는 사용하지 않음
+        // (Roll: 원래부터 지장 없음 / Sheet: 지장은 나중에 재단할 때 적용)
+        {
           var sampleCoreInch = null
           for (var si = 0; si < sorted.length; si++) {
             if (sorted[si].coreInch) { sampleCoreInch = sorted[si].coreInch; break }
           }
-          var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
-          if (rl) prodLen = Math.floor(rl.maxLen / N)
-        } else {
-          // ── 시트(Sheet): 오더 지장(paperLength) ÷ N ────────────────
-          // 자재마스터에 지장이 고정돼 있으므로 그 값을 N등분
-          var samplePl = null
-          for (var si2 = 0; si2 < sorted.length; si2++) {
-            var _pl2 = sorted[si2]._pl || sorted[si2].paperLength
-            if (_pl2 && Number(_pl2) > 0) { samplePl = Number(_pl2); break }
-          }
-          if (samplePl && samplePl > 0) {
-            prodLen = Math.floor(samplePl / N)
+          if (isRollGroup) {
+            var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
+            if (rl) prodLen = Math.floor(rl.maxLen / N)
           } else {
-            // 지장 정보 없으면 sheetLimits fallback
+            // Sheet도 기계 최대길이 ÷ N (지장은 생산길이 계산 무관)
             if (mObj) {
               var sl = getSheetLimit(mObj, bw)
               if (sl) {
@@ -14241,33 +14233,19 @@ function calcNWidthJumboWidth(orders, machineObj) {
 }
 
 // ── N폭 배폭 생산 길이 계산 ───────────────────────────────────
-// Roll(원지): 기계 maxLen ÷ N  (지장 없음)
-// Sheet(시트): 오더 paperLength ÷ N  (지장 고정값)
+// Roll / Sheet 모두 기계 maxLen ÷ N 으로 통일
+// 지장(paperLength)은 최종 재단 시 적용되는 값으로, 생산길이 계산에는 무관
 function calcNWidthProdLength(orders, machineObj) {
   if (!orders || orders.length === 0) return null
   var N   = orders.length
   var bw  = Number(orders[0].basisWeight) || 0
-  var isRoll = orders.some(function(o){ return !!o._isRoll || o.prodType === 'Roll' })
 
-  if (isRoll) {
-    // 원지: 기계 maxLen ÷ N
-    var ll = getLengthLimit(machineObj, bw)
-    if (!ll) return null
-    var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
-    return Math.floor(baseLen / N)
-  } else {
-    // 시트: 오더 지장(paperLength) ÷ N
-    var pl = null
-    for (var i = 0; i < orders.length; i++) {
-      var v = orders[i]._pl || orders[i].paperLength
-      if (v && Number(v) > 0) { pl = Number(v); break }
-    }
-    if (pl && pl > 0) return Math.floor(pl / N)
-    // 지장 없으면 fallback: 기계 maxLen ÷ N
-    var ll2 = getLengthLimit(machineObj, bw)
-    if (!ll2) return null
-    return Math.floor((ll2.milrolLen != null ? ll2.milrolLen : ll2.maxLen) / N)
-  }
+  // Roll / Sheet 모두 기계 maxLen ÷ N으로 통일
+  // 지장(paperLength)은 최종 재단 시 적용되는 값으로, 생산길이 계산에는 사용하지 않음
+  var ll = getLengthLimit(machineObj, bw)
+  if (!ll) return null
+  var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
+  return Math.floor(baseLen / N)
 }
 
 // ── N폭 배폭 가능 여부 검증 ───────────────────────────────────
