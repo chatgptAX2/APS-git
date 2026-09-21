@@ -340,9 +340,9 @@ const MAT_MASTER_DATA: any[] = [
 ]
 
 const EXCEL_SALES_ORDERS_DATA = [
-  { orderId:1, sapOrderNo:'62316033', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'(주)신승아이엔씨', machineNo:'3', basisWeight:350, paperWidth:640, orderQtyKg:null, orderQtyTon:null, orderQtyR:26, orderQtySok:null, unit:'R', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'F3I11350-06400470A', desc:'IVory 350GSM 0640*0470 Ream (3)', prodType:'Ream', packCode:'A', unitPrice:1245.0, currency:'KRW', plant:'P100' },
-  { orderId:2, sapOrderNo:'62316030', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'주식회사 에스페랑스', machineNo:'2', basisWeight:220, paperWidth:1150, orderQtyKg:3566.0, orderQtyTon:3.566, orderQtyR:null, orderQtySok:null, unit:'KG', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'H2A11220-11500000', desc:'ACB 220GSM 1150*0000 Roll (2)', prodType:'Roll', packCode:'0', unitPrice:768.0, currency:'KRW', plant:'P100' },
-  { orderId:3, sapOrderNo:'62316024', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'양지페이퍼(주)', machineNo:'3', basisWeight:400, paperWidth:650, orderQtyKg:774.0, orderQtyTon:0.774, orderQtyR:null, orderQtySok:null, unit:'KG', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'H3S11400-06500000', desc:'SC Manila 400GSM 0650*0000 Roll (3)', prodType:'Roll', packCode:'0', unitPrice:764.0, currency:'KRW', plant:'P100' },
+  { orderId:1, sapOrderNo:'62316033', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'(주)신승아이엔씨', machineNo:'3', basisWeight:350, paperWidth:640, orderQtyKg:null, orderQtyTon:null, orderQtyR:26, orderQtySok:null, unit:'R', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'F3I11350-06400470A', desc:'IVory 350GSM 0640*0470 Ream (3)', prodType:'Ream', packCode:'A', unitPrice:1245.0, currency:'KRW', plant:'P100', remark1:'' },
+  { orderId:2, sapOrderNo:'62316030', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'주식회사 에스페랑스', machineNo:'2', basisWeight:220, paperWidth:1150, orderQtyKg:3566.0, orderQtyTon:3.566, orderQtyR:null, orderQtySok:null, unit:'KG', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'H2A11220-11500000', desc:'ACB 220GSM 1150*0000 Roll (2)', prodType:'Roll', packCode:'0', unitPrice:768.0, currency:'KRW', plant:'P100', remark1:'' },
+  { orderId:3, sapOrderNo:'62316024', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'양지페이퍼(주)', machineNo:'3', basisWeight:400, paperWidth:650, orderQtyKg:774.0, orderQtyTon:0.774, orderQtyR:null, orderQtySok:null, unit:'KG', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'H3S11400-06500000', desc:'SC Manila 400GSM 0650*0000 Roll (3)', prodType:'Roll', packCode:'0', unitPrice:764.0, currency:'KRW', plant:'P100', remark1:'' },
   { orderId:4, sapOrderNo:'62315999', sapItemNo:'000010', orderType:'내수', customerCode:'', customerName:'(주)흥아지업', machineNo:'2', basisWeight:240, paperWidth:530, orderQtyKg:null, orderQtyTon:null, orderQtyR:11, orderQtySok:null, unit:'R', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'F2S11240-05300850A', desc:'SC Manila 240GSM 0530*0850 Ream (2)', prodType:'Ream', packCode:'A', unitPrice:1002.0, currency:'KRW', plant:'P100' },
   { orderId:5, sapOrderNo:'62315999', sapItemNo:'000020', orderType:'내수', customerCode:'', customerName:'(주)흥아지업', machineNo:'2', basisWeight:240, paperWidth:540, orderQtyKg:null, orderQtyTon:null, orderQtyR:10, orderQtySok:null, unit:'R', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'F2S11240-05400900A', desc:'SC Manila 240GSM 0540*0900 Ream (2)', prodType:'Ream', packCode:'A', unitPrice:943.0, currency:'KRW', plant:'P100' },
   { orderId:6, sapOrderNo:'62315999', sapItemNo:'000030', orderType:'내수', customerCode:'', customerName:'(주)흥아지업', machineNo:'3', basisWeight:240, paperWidth:540, orderQtyKg:null, orderQtyTon:null, orderQtyR:3, orderQtySok:null, unit:'R', dueDate:'2026-06-26', orderDate:'2026-06-26', createdBy:'JSD050', status:'OPEN', isExcluded:false, excludeReason:null, matCode:'F3SM1240-05400900A', desc:'KSC (FSC) 240GSM 0540*0900 Ream (3)', prodType:'Ream', packCode:'A', unitPrice:943.0, currency:'KRW', plant:'P100' },
@@ -6136,74 +6136,80 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 예외 오더 + 재고 우선순위 나란히 -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
-
-      <div class="section-card">
-        <div class="section-title">
+    <!-- 예외 오더 분리 규정 (전체 너비) -->
+    <div class="section-card" style="margin-bottom:14px;">
+      <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span>
           <i class="fas fa-exclamation-triangle" style="color:#f87171;"></i>예외 오더 분리 규정
           <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#f87171;border:1px solid var(--border);">자동 분리 처리</span>
+        </span>
+        <button id="btn-exc-add" onclick="excRuleAdd()" style="padding:4px 14px;border-radius:6px;border:1px solid #a78bfa;background:transparent;color:#a78bfa;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5px;">
+          <i class="fas fa-plus"></i> 규칙 추가
+        </button>
+      </div>
+      <div class="section-body" style="padding:0;">
+        <div style="font-size:12px;color:var(--text-muted);padding:10px 16px 8px;display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--border);">
+          <i class="fas fa-info-circle" style="color:#f87171;"></i>
+          각 행의 조건을 모두 만족하는 오더는 일반 조합에서 분리됩니다. (빈 항목은 조건 무시)
         </div>
-        <div class="section-body">
-          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
-            <i class="fas fa-info-circle" style="color:#f87171;"></i>
-            시뮬레이션 시 아래 유형은 일반 오더와 자동 분리됩니다.
-          </div>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:16px;">
-            <label class="excl-row"><input type="checkbox" id="c-exc-japan" checked>
-              <span style="flex:1;">일본 수출</span>
-              <span style="font-size:10px;color:var(--text-faint);">수출 오더</span>
-            </label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-special" checked>
-              <span style="flex:1;">특수지</span>
-              <span style="font-size:10px;color:var(--text-faint);">특수 제품군</span>
-            </label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-flagged" checked>
-              <span style="flex:1;">예외처리 플래그 오더</span>
-              <span style="font-size:10px;color:var(--text-faint);">수동 예외 지정</span>
-            </label>
-            <label class="excl-row"><input type="checkbox" id="c-exc-phil">
-              <span style="flex:1;">필리핀 450G</span>
-              <span style="font-size:10px;color:var(--text-faint);">해외 수출</span>
-            </label>
-          </div>
-          <div class="form-group">
-            <label class="form-label"><i class="fas fa-building" style="color:#f87171;font-size:9px;margin-right:3px;"></i>추가 예외 거래처 코드 (쉼표 구분)</label>
-            <input type="text" class="form-input" id="c-exc-customers" placeholder="예: C005,C011">
-            <span class="form-hint">입력한 거래처 코드의 오더는 일반 조합에서 제외</span>
-          </div>
+        <!-- 규칙 테이블 헤더 -->
+        <div id="exc-rule-header" style="display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 44px;gap:0;background:var(--bg-base);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;">
+          <div style="padding:7px 8px;text-align:center;">No</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);">국가</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);">거래처</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);">오더유형</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);">지종코드</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);text-align:center;">평량</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);text-align:center;">호기</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);">비고텍스트</div>
+          <div style="padding:7px 8px;border-left:1px solid var(--border);text-align:center;"></div>
+        </div>
+        <!-- 규칙 행들 -->
+        <div id="exc-rule-list" style="min-height:56px;"></div>
+        <!-- 빈 상태 안내 -->
+        <div id="exc-rule-empty" style="display:none;padding:20px;text-align:center;font-size:12px;color:var(--text-faint);">
+          <i class="fas fa-inbox" style="font-size:20px;margin-bottom:6px;display:block;"></i>
+          등록된 예외 규칙이 없습니다. <b style="color:#a78bfa;">[규칙 추가]</b> 버튼으로 추가하세요.
         </div>
       </div>
+    </div>
 
-      <div class="section-card">
-        <div class="section-title">
-          <i class="fas fa-warehouse" style="color:#60a5fa;"></i>재고 우선순위
-          <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">신규 생산 전 검토 순서</span>
+    <!-- 예외처리 플래그 오더 전역 체크 (숨겨진 호환성용) -->
+    <input type="checkbox" id="c-exc-flagged" checked style="display:none;">
+    <input type="checkbox" id="c-exc-japan" style="display:none;">
+    <input type="checkbox" id="c-exc-special" style="display:none;">
+    <input type="checkbox" id="c-exc-phil" style="display:none;">
+    <input type="text" id="c-exc-customers" style="display:none;">
+
+    <!-- 재고 우선순위 -->
+    <div class="section-card">
+      <div class="section-title">
+        <i class="fas fa-warehouse" style="color:#60a5fa;"></i>재고 우선순위
+        <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#60a5fa;border:1px solid var(--border);">신규 생산 전 검토 순서</span>
+      </div>
+      <div class="section-body">
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
+          <i class="fas fa-info-circle" style="color:#60a5fa;"></i>
+          신규 생산 전 재고를 먼저 검토하는 순서입니다.
         </div>
-        <div class="section-body">
-          <div style="font-size:12px;color:var(--text-muted);margin-bottom:14px;display:flex;align-items:center;gap:6px;">
-            <i class="fas fa-info-circle" style="color:#60a5fa;"></i>
-            신규 생산 전 재고를 먼저 검토하는 순서입니다.
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="stock-row">
+            <span class="stock-num" style="background:#34d399;">1</span>
+            <span class="stock-label">밀롤창고 재고 활용</span>
+            <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">기생산 밀롤 우선</span>
+            <input type="checkbox" id="c-stock-millroll" checked>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <div class="stock-row">
-              <span class="stock-num" style="background:#34d399;">1</span>
-              <span class="stock-label">밀롤창고 재고 활용</span>
-              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">기생산 밀롤 우선</span>
-              <input type="checkbox" id="c-stock-millroll" checked>
-            </div>
-            <div class="stock-row">
-              <span class="stock-num" style="background:#60a5fa;">2</span>
-              <span class="stock-label">공장 시트 장기재고 재단</span>
-              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">장기 시트 소진</span>
-              <input type="checkbox" id="c-stock-sheet" checked>
-            </div>
-            <div class="stock-row">
-              <span class="stock-num" style="background:#a78bfa;">3</span>
-              <span class="stock-label">신규 생산</span>
-              <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">지폭조합 시뮬</span>
-              <input type="checkbox" id="c-stock-new" checked>
-            </div>
+          <div class="stock-row">
+            <span class="stock-num" style="background:#60a5fa;">2</span>
+            <span class="stock-label">공장 시트 장기재고 재단</span>
+            <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">장기 시트 소진</span>
+            <input type="checkbox" id="c-stock-sheet" checked>
+          </div>
+          <div class="stock-row">
+            <span class="stock-num" style="background:#a78bfa;">3</span>
+            <span class="stock-label">신규 생산</span>
+            <span style="font-size:10px;color:var(--text-faint);margin-right:8px;">지폭조합 시뮬</span>
+            <input type="checkbox" id="c-stock-new" checked>
           </div>
         </div>
       </div>
@@ -10006,6 +10012,8 @@ function loadConstraintValues() {
   if (limit889Disp) limit889Disp.textContent = g('889-double-limit') + ' T 이하'
   // 페이지 진입 시 읽기 전용 모드로 초기화
   constraintSetReadonly(true)
+  // 예외 규칙 테이블 로드
+  excRulesLoad()
 }
 
 // 읽기 전용 ↔ 편집 모드 전환
@@ -10087,10 +10095,291 @@ function saveConstraints() {
   updateSimConstraintSummary()
 }
 
-function resetConstraints() {
-  localStorage.removeItem('klean-aps-constraints')
-  loadConstraintValues()
-  // 기본값 복원은 편집 모드에서만 호출되므로 편집 모드 유지
+  const limit889Disp= document.getElementById('cst-889limit-disp')
+  if (mimiDisp)     mimiDisp.textContent     = (data['mimi']              || 30) + ' mm'
+  if (noprodDisp)   noprodDisp.textContent   = (data['noprod-limit']      || 625) + ' mm 이하'
+  if (limit889Disp) limit889Disp.textContent = (data['889-double-limit']  || 5) + ' T 이하'
+  constraintSetReadonly(true)
+  const banner = document.getElementById('constraint-save-banner')
+  if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
+  toast('제약조건이 저장되었습니다.','ok')
+  updateSimConstraintSummary()
+}
+
+/* ══════════════════════════════════════
+   예외 오더 분리 규칙 관리
+══════════════════════════════════════ */
+var _excRules = []  // [{id, countryCode, countryName, customerCode, customerName, orderType, paperTypeCode, paperTypeName, basisWeight, machineNo, remark, label}]
+
+function excRulesLoad() {
+  try {
+    var raw = localStorage.getItem('klean-aps-exc-rules')
+    _excRules = raw ? JSON.parse(raw) : []
+  } catch(e) { _excRules = [] }
+  excRulesRender()
+}
+
+function excRulesSave() {
+  localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules))
+}
+
+function excRulesRender() {
+  var list = document.getElementById('exc-rule-list')
+  var empty = document.getElementById('exc-rule-empty')
+  if (!list) return
+  list.innerHTML = ''
+  if (_excRules.length === 0) {
+    if (empty) empty.style.display = 'block'
+    return
+  }
+  if (empty) empty.style.display = 'none'
+  var NL10 = String.fromCharCode(10)
+  _excRules.forEach(function(r, idx) {
+    var row = document.createElement('div')
+    row.style.cssText = 'display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 44px;gap:0;border-bottom:1px solid var(--border);font-size:12px;align-items:stretch;'
+    if (idx % 2 === 0) row.style.background = 'var(--bg-card)'
+    else row.style.background = 'var(--bg-base)'
+
+    function cell(content, center) {
+      var d = document.createElement('div')
+      d.style.cssText = 'padding:6px 8px;border-left:1px solid var(--border);display:flex;align-items:center;' + (center ? 'justify-content:center;' : '') + 'min-width:0;overflow:hidden;'
+      d.innerHTML = content
+      return d
+    }
+
+    // No
+    var noCell = document.createElement('div')
+    noCell.style.cssText = 'padding:6px 4px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--text-faint);'
+    noCell.textContent = (idx+1)
+    row.appendChild(noCell)
+
+    // 국가
+    var cntryTxt = r.countryCode ? ('<b style="color:var(--text);">'+r.countryCode+'</b>' + (r.countryName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.countryName+'</span>' : '')) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(cntryTxt))
+    // 거래처
+    var custTxt = r.customerCode ? ('<b style="color:var(--text);">'+r.customerCode+'</b>' + (r.customerName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.customerName+'</span>' : '')) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(custTxt))
+    // 오더유형
+    var otTxt = r.orderType ? '<span style="background:var(--bg-base);border:1px solid var(--border);border-radius:4px;padding:1px 6px;font-size:11px;color:var(--text);">'+r.orderType+'</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(otTxt))
+    // 지종코드
+    var ptTxt = r.paperTypeCode ? ('<b style="color:#a78bfa;">'+r.paperTypeCode+'</b>' + (r.paperTypeName ? '<span style="color:var(--text-muted);margin-left:4px;font-size:11px;">'+r.paperTypeName+'</span>' : '')) : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(ptTxt))
+    // 평량
+    var bwTxt = r.basisWeight ? '<b style="color:var(--text);">'+r.basisWeight+'</b><span style="color:var(--text-faint);font-size:10px;margin-left:2px;">g</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(bwTxt, true))
+    // 호기
+    var mnTxt = r.machineNo ? '<b style="color:#60a5fa;">'+r.machineNo+'</b><span style="color:var(--text-faint);font-size:10px;margin-left:2px;">호</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(mnTxt, true))
+    // 비고텍스트
+    var rmkTxt = r.remark ? '<span style="color:var(--text-muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:140px;" title="'+r.remark+'">'+r.remark+'</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+    row.appendChild(cell(rmkTxt))
+    // 삭제버튼
+    var delCell = document.createElement('div')
+    delCell.style.cssText = 'padding:4px 6px;border-left:1px solid var(--border);display:flex;align-items:center;justify-content:center;gap:4px;'
+    var editBtn = document.createElement('button')
+    editBtn.innerHTML = '<i class="fas fa-pen"></i>'
+    editBtn.title = '수정'
+    editBtn.style.cssText = 'padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;font-size:11px;'
+    ;(function(i){ editBtn.onclick = function(){ excRuleEdit(i) } })(idx)
+    var delBtn = document.createElement('button')
+    delBtn.innerHTML = '<i class="fas fa-trash"></i>'
+    delBtn.title = '삭제'
+    delBtn.style.cssText = 'padding:3px 6px;border-radius:4px;border:1px solid #f87171;background:transparent;color:#f87171;cursor:pointer;font-size:11px;'
+    ;(function(i){ delBtn.onclick = function(){ excRuleDelete(i) } })(idx)
+    delCell.appendChild(editBtn)
+    delCell.appendChild(delBtn)
+    row.appendChild(delCell)
+    list.appendChild(row)
+  })
+}
+
+function excRuleAdd() {
+  excRuleOpenModal(-1, {})
+}
+
+function excRuleEdit(idx) {
+  excRuleOpenModal(idx, _excRules[idx] || {})
+}
+
+function excRuleDelete(idx) {
+  _excRules.splice(idx, 1)
+  excRulesSave()
+  excRulesRender()
+  toast('규칙이 삭제되었습니다.', 'warn')
+}
+
+// 오더유형 옵션 목록 (판매오더 데이터에서 추출)
+function _getOrderTypeOptions() {
+  var types = {}
+  var data = window._allOrders || window.ORDERS_DATA || []
+  if (Array.isArray(data)) {
+    data.forEach(function(o){ if(o.orderType) types[o.orderType]=1 })
+  }
+  var list = Object.keys(types)
+  if (list.length === 0) list = ['내수','수출','일본수출','특수지']
+  return list
+}
+
+// 호기 옵션 목록
+function _getMachineOptions() {
+  var mns = {}
+  var data = window._allOrders || window.ORDERS_DATA || []
+  if (Array.isArray(data)) {
+    data.forEach(function(o){
+      var m = o._machineNoResolved || o.machineNo || ''
+      if (m) mns[m]=1
+    })
+  }
+  var list = Object.keys(mns).sort()
+  if (list.length === 0) list = ['2','3']
+  return list
+}
+
+function excRuleOpenModal(editIdx, defaults) {
+  var old = document.getElementById('_exc-rule-modal')
+  if (old) old.parentNode.removeChild(old)
+
+  var isEdit = editIdx >= 0
+  var overlay = document.createElement('div')
+  overlay.id = '_exc-rule-modal'
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;'
+
+  var box = document.createElement('div')
+  box.style.cssText = 'background:var(--bg-card,#1e1e2e);border:1px solid var(--border,#2e2e4e);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.7);padding:0;max-width:560px;width:95%;overflow:hidden;animation:_aModalIn .18s ease;'
+
+  // 헤더
+  var hdr = document.createElement('div')
+  hdr.style.cssText = 'padding:16px 20px 12px;border-bottom:1px solid var(--border,#2e2e4e);display:flex;align-items:center;justify-content:space-between;'
+  hdr.innerHTML = '<span style="font-size:15px;font-weight:800;color:var(--text,#e2e8f0);"><i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가') + '</span>' +
+    '<button onclick="document.getElementById(\'_exc-rule-modal\').parentNode.removeChild(document.getElementById(\'_exc-rule-modal\'))" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;"><i class="fas fa-times"></i></button>'
+
+  // 안내
+  var info = document.createElement('div')
+  info.style.cssText = 'padding:10px 20px 0;font-size:12px;color:var(--text-muted,#888);'
+  info.innerHTML = '<i class="fas fa-info-circle" style="color:#a78bfa;margin-right:4px;"></i>모든 항목은 선택사항입니다. 입력한 조건을 <b>모두 만족</b>하는 오더가 분리됩니다.'
+
+  // 폼
+  var form = document.createElement('div')
+  form.style.cssText = 'padding:16px 20px;display:flex;flex-direction:column;gap:12px;'
+
+  // 필드 생성 헬퍼
+  function fieldRow(label, inputHtml, hint) {
+    var d = document.createElement('div')
+    d.style.cssText = 'display:grid;grid-template-columns:100px 1fr;gap:8px;align-items:start;'
+    d.innerHTML = '<label style="font-size:12px;font-weight:700;color:var(--text-muted,#888);padding-top:8px;text-align:right;">' + label + '</label>' +
+      '<div>' + inputHtml + (hint ? '<div style="font-size:11px;color:var(--text-faint,#666);margin-top:3px;">' + hint + '</div>' : '') + '</div>'
+    return d
+  }
+
+  var inputStyle = 'width:100%;box-sizing:border-box;padding:7px 10px;border-radius:7px;border:1px solid var(--border,#2e2e4e);background:var(--bg-base,#13131f);color:var(--text,#e2e8f0);font-size:13px;outline:none;'
+
+  // 국가
+  form.appendChild(fieldRow('국가',
+    '<div style="display:flex;gap:6px;">' +
+    '<input id="_erf-country-code" placeholder="코드 예) KR" value="'+(defaults.countryCode||'')+'" style="'+inputStyle+'width:90px;" maxlength="10">' +
+    '<input id="_erf-country-name" placeholder="명 예) 한국" value="'+(defaults.countryName||'')+'" style="'+inputStyle+'">' +
+    '</div>',
+    '코드 | 명 형식으로 입력 (예: KR | 한국)'
+  ))
+
+  // 거래처
+  form.appendChild(fieldRow('거래처',
+    '<div style="display:flex;gap:6px;">' +
+    '<input id="_erf-cust-code" placeholder="코드 예) 11111" value="'+(defaults.customerCode||'')+'" style="'+inputStyle+'width:110px;" maxlength="20">' +
+    '<input id="_erf-cust-name" placeholder="명 예) 깨끗한나라" value="'+(defaults.customerName||'')+'" style="'+inputStyle+'">' +
+    '</div>',
+    '코드 | 명 형식으로 입력'
+  ))
+
+  // 오더유형 (드롭다운 + 직접입력)
+  var otOpts = _getOrderTypeOptions()
+  var otOptHtml = '<option value="">-- 선택 안 함 --</option>' + otOpts.map(function(t){ return '<option value="'+t+'"'+(defaults.orderType===t?' selected':'')+'>'+t+'</option>' }).join('')
+  form.appendChild(fieldRow('오더유형',
+    '<select id="_erf-order-type" style="'+inputStyle+'cursor:pointer;">' + otOptHtml + '</select>',
+    '판매오더의 오더유형과 일치'
+  ))
+
+  // 지종코드
+  form.appendChild(fieldRow('지종코드',
+    '<div style="display:flex;gap:6px;">' +
+    '<input id="_erf-pt-code" placeholder="코드 예) H3SR" value="'+(defaults.paperTypeCode||'')+'" style="'+inputStyle+'width:100px;" maxlength="10">' +
+    '<input id="_erf-pt-name" placeholder="명 예) GS Manila" value="'+(defaults.paperTypeName||'')+'" style="'+inputStyle+'">' +
+    '</div>',
+    '자재코드 앞 4자리 기준 (예: H3SR, F2K1)'
+  ))
+
+  // 평량
+  form.appendChild(fieldRow('평량 (g/m²)',
+    '<input id="_erf-bw" type="number" placeholder="예) 300" value="'+(defaults.basisWeight||'')+'" style="'+inputStyle+'width:120px;" min="0" max="9999">',
+    '숫자만 입력 (g/m²)'
+  ))
+
+  // 호기
+  var mnOpts = _getMachineOptions()
+  var mnOptHtml = '<option value="">-- 선택 안 함 --</option>' + mnOpts.map(function(m){ return '<option value="'+m+'"'+(defaults.machineNo!=null && defaults.machineNo.toString()===m.toString()?' selected':'')+'>'+m+' 호기</option>' }).join('')
+  form.appendChild(fieldRow('호기',
+    '<select id="_erf-machine" style="'+inputStyle+'cursor:pointer;width:140px;">' + mnOptHtml + '</select>',
+    '생산 호기 번호'
+  ))
+
+  // 비고텍스트 (REMARK1)
+  form.appendChild(fieldRow('비고텍스트',
+    '<input id="_erf-remark" placeholder="포함 텍스트 검색 예) 수출전용" value="'+(defaults.remark||'')+'" style="'+inputStyle+'">',
+    'REMARK1 필드에 해당 텍스트가 포함된 오더 분리'
+  ))
+
+  // 버튼
+  var footer = document.createElement('div')
+  footer.style.cssText = 'padding:12px 20px 16px;border-top:1px solid var(--border,#2e2e4e);display:flex;justify-content:flex-end;gap:8px;'
+  var cancelBtn = document.createElement('button')
+  cancelBtn.textContent = '취소'
+  cancelBtn.style.cssText = 'padding:9px 24px;border-radius:8px;border:1px solid var(--border,#2e2e4e);background:transparent;color:var(--text-muted,#888);font-size:13px;font-weight:600;cursor:pointer;'
+  cancelBtn.onclick = function(){ overlay.parentNode && overlay.parentNode.removeChild(overlay) }
+  var saveBtn = document.createElement('button')
+  saveBtn.textContent = isEdit ? '수정 저장' : '규칙 추가'
+  saveBtn.style.cssText = 'padding:9px 28px;border-radius:8px;border:none;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(167,139,250,.35);'
+  saveBtn.onclick = function() {
+    var rule = {
+      id: defaults.id || ('rule_' + Date.now()),
+      countryCode:    (document.getElementById('_erf-country-code').value||'').trim(),
+      countryName:    (document.getElementById('_erf-country-name').value||'').trim(),
+      customerCode:   (document.getElementById('_erf-cust-code').value||'').trim(),
+      customerName:   (document.getElementById('_erf-cust-name').value||'').trim(),
+      orderType:      (document.getElementById('_erf-order-type').value||'').trim(),
+      paperTypeCode:  (document.getElementById('_erf-pt-code').value||'').trim(),
+      paperTypeName:  (document.getElementById('_erf-pt-name').value||'').trim(),
+      basisWeight:    (document.getElementById('_erf-bw').value||'').trim(),
+      machineNo:      (document.getElementById('_erf-machine').value||'').trim(),
+      remark:         (document.getElementById('_erf-remark').value||'').trim(),
+    }
+    // 모든 필드가 비어있으면 경고
+    var hasAny = rule.countryCode||rule.customerCode||rule.orderType||rule.paperTypeCode||rule.basisWeight||rule.machineNo||rule.remark
+    if (!hasAny) { toast('조건을 하나 이상 입력해주세요.', 'warn'); return }
+    if (isEdit) {
+      _excRules[editIdx] = rule
+    } else {
+      _excRules.push(rule)
+    }
+    excRulesSave()
+    excRulesRender()
+    overlay.parentNode && overlay.parentNode.removeChild(overlay)
+    toast(isEdit ? '규칙이 수정되었습니다.' : '규칙이 추가되었습니다.', 'ok')
+  }
+  footer.appendChild(cancelBtn)
+  footer.appendChild(saveBtn)
+
+  box.appendChild(hdr)
+  box.appendChild(info)
+  box.appendChild(form)
+  box.appendChild(footer)
+  overlay.appendChild(box)
+  document.body.appendChild(overlay)
+  overlay.addEventListener('click', function(e){ if(e.target===overlay) overlay.parentNode.removeChild(overlay) })
+  document.addEventListener('keydown', function esc(e){ if(e.key==='Escape'&&overlay.parentNode){ overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown',esc) } })
+  // 첫 입력창 포커스
+  setTimeout(function(){ var f=document.getElementById('_erf-country-code'); if(f)f.focus() }, 80)
+}
   constraintSetReadonly(false)
   toast('기본값으로 복원되었습니다.','ok')
 }
@@ -10100,12 +10389,18 @@ function getConstraints() {
   const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
 
   // 시뮬레이션 탭의 sim-exc-* 체크박스가 DOM에 존재하면 그 값을 우선 사용
-  // (시뮬레이션 탭에서 실시간으로 켜고 끄는 것이 즉시 반영되도록)
   function simChk(simId, fallbackKey) {
     const el = document.getElementById(simId)
-    if (el) return el.checked          // DOM 체크박스 우선
+    if (el) return el.checked
     return g(fallbackKey) !== false && g(fallbackKey) !== 'false'
   }
+
+  // 예외 규칙 목록 (새 그룹 기반)
+  var excRules = []
+  try {
+    var raw = localStorage.getItem('klean-aps-exc-rules')
+    if (raw) excRules = JSON.parse(raw)
+  } catch(e) { excRules = [] }
 
   return {
     m2Max:Number(g('m2-max')), m2Min:Number(g('m2-min')),
@@ -10119,11 +10414,13 @@ function getConstraints() {
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
     wjSeparate: g('wj-separate'),
+    // 구 호환성 유지 (isExcludedOrder 에서 excFlagged는 여전히 사용)
     excJapan:   simChk('sim-exc-japan',    'exc-japan'),
     excSpecial: simChk('sim-exc-special',  'exc-special'),
     excFlagged: simChk('sim-exc-flagged',  'exc-flagged'),
     excPhil:    g('exc-phil') !== false && g('exc-phil') !== 'false',
     excCustomers:(g('exc-customers')+'').split(',').map(s=>s.trim()).filter(Boolean),
+    excRules: excRules,
     stockMillroll: g('stock-millroll') !== false && g('stock-millroll') !== 'false',
     stockSheet   : g('stock-sheet')    !== false && g('stock-sheet')    !== 'false',
     stockNew     : g('stock-new')      !== false && g('stock-new')      !== 'false',
@@ -10134,6 +10431,21 @@ function updateSimConstraintSummary() {
   const c = getConstraints()
   const el = document.getElementById('sim-constraint-summary')
   if (!el) return
+  var excSummary = '없음'
+  if (c.excRules && c.excRules.length > 0) {
+    excSummary = c.excRules.length + '개 규칙'
+    var parts = []
+    c.excRules.slice(0,2).forEach(function(r,i) {
+      var desc = []
+      if (r.orderType) desc.push(r.orderType)
+      if (r.customerCode) desc.push(r.customerCode)
+      if (r.paperTypeCode) desc.push(r.paperTypeCode)
+      if (r.basisWeight) desc.push(r.basisWeight+'g')
+      parts.push('#'+(i+1)+(desc.length?' ('+desc.join('/')+'）':''))
+    })
+    if (c.excRules.length > 2) parts.push('...')
+    excSummary = parts.join(', ')
+  }
   el.innerHTML =
     '<div>2호기: '+c.m2Min.toLocaleString()+' ~ '+c.m2Max.toLocaleString()+'mm / 최대'+c.m2MaxPok+'폭</div>'+
     '<div>3호기: '+c.m3Min.toLocaleString()+' ~ '+c.m3Max.toLocaleString()+'mm / 최대'+c.m3MaxPok+'폭</div>'+
@@ -10142,11 +10454,7 @@ function updateSimConstraintSummary() {
     '<div>889mm 이하 배폭 허용: '+c.limit889Double+'T 이하</div>'+
     '<div>원지비중: '+c.wjRatio+'% 이상 | 배폭비중: '+c.dpokRatio+'% 기준</div>'+
     '<div>원지/시트 구분: '+(c.wjSeparate !== 'no' ? '분리 조합' : '혼합 허용')+'</div>'+
-    '<div>예외: '+(c.excJapan?'일본수출 ':'')+
-                  (c.excSpecial?'특수지 ':'')+
-                  (c.excFlagged?'예외플래그 ':'')+
-                  (c.excPhil?'필리핀450G ':'')+
-                  (c.excCustomers.length?'고객('+c.excCustomers.join(',')+') ':'')||'없음'+'</div>'
+    '<div>예외규칙: '+excSummary+'</div>'
 }
 
 /* ══════════════════════════════════════
@@ -10786,17 +11094,51 @@ function setSimState(state) {
 // 예외 오더 판별 — 제약조건 설정(localStorage)을 우선, 시뮬레이션 UI는 보조
 function isExcludedOrder(o) {
   const c = getConstraints()
-  // ① SAP 상태가 EXCLUDED인 오더 — c.excFlagged 설정에 따라 제어
-  //    "예외처리 플래그 오더" 체크박스를 해제하면 EXCLUDED 상태여도 배치에 포함
-  if (o.status === 'EXCLUDED' && c.excFlagged)                            return '예외처리 오더 (상태)'
-  // ② 사용자가 수동으로 설정한 예외 플래그(isExcluded) — c.excFlagged 설정에 따라 제어
-  //    "예외처리 플래그 오더" 체크박스를 해제하면 isExcluded=true여도 제외하지 않음
-  if (c.excFlagged  && o.isExcluded)                                       return '예외 플래그'
-  if (c.excJapan    && o.orderType === '일본수출')                         return '일본수출 분리'
-  if (c.excSpecial  && o.orderType === '특수지')                           return '특수지 분리'
-  if (c.excPhil     && o.basisWeight === 450
-      && (o.paperTypeCode === 'PHL' || (o.matCode||'').includes('PHL')))   return '필리핀 450G 분리'
-  if (c.excCustomers.length > 0 && c.excCustomers.includes(o.customerCode)) return '고객코드 분리 ('+o.customerCode+')'
+  // ① SAP 상태가 EXCLUDED인 오더 — excFlagged 호환성 유지
+  if (o.status === 'EXCLUDED' && c.excFlagged)   return '예외처리 오더 (상태)'
+  if (c.excFlagged  && o.isExcluded)              return '예외 플래그'
+
+  // ② 새 그룹 기반 예외 규칙 평가
+  var rules = c.excRules || []
+  for (var i = 0; i < rules.length; i++) {
+    var r = rules[i]
+    if (!r || r.disabled) continue
+    var match = true
+    // 국가 (국가코드)
+    if (r.countryCode && r.countryCode.trim()) {
+      var oCountry = (o.countryCode || o.exportCountry || '').trim().toUpperCase()
+      if (oCountry !== r.countryCode.trim().toUpperCase()) { match = false; continue }
+    }
+    // 거래처 (거래처코드)
+    if (r.customerCode && r.customerCode.trim()) {
+      var oCust = (o.customerCode || '').trim()
+      if (oCust !== r.customerCode.trim()) { match = false; continue }
+    }
+    // 오더유형
+    if (r.orderType && r.orderType.trim()) {
+      if ((o.orderType || '') !== r.orderType.trim()) { match = false; continue }
+    }
+    // 지종코드 (자재코드 앞 4자리 또는 paperTypeCode)
+    if (r.paperTypeCode && r.paperTypeCode.trim()) {
+      var oPTC = (o.paperTypeCode || (o.matCode || '').substring(0,4) || '').trim().toUpperCase()
+      if (oPTC !== r.paperTypeCode.trim().toUpperCase()) { match = false; continue }
+    }
+    // 평량
+    if (r.basisWeight && r.basisWeight.toString().trim()) {
+      if (Number(o.basisWeight) !== Number(r.basisWeight)) { match = false; continue }
+    }
+    // 호기
+    if (r.machineNo && r.machineNo.toString().trim()) {
+      var oMN = (o._machineNoResolved || o.machineNo || '').toString().trim()
+      if (oMN !== r.machineNo.toString().trim()) { match = false; continue }
+    }
+    // 비고텍스트 (REMARK1 포함 검색)
+    if (r.remark && r.remark.trim()) {
+      var oRmk = (o.remark1 || o.remark || o.excludeReason || '').toString()
+      if (oRmk.indexOf(r.remark.trim()) < 0) { match = false; continue }
+    }
+    if (match) return '예외규칙 #' + (i+1) + (r.label ? ' (' + r.label + ')' : '')
+  }
   return null
 }
 
