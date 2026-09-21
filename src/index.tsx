@@ -9478,7 +9478,7 @@ function renderMachineTable(data) {
   }
 
   const rows = data.map((m) => {
-    const fourPok = m.fourPokMinWidth ? m.fourPokMinWidth.toLocaleString() + ' mm 이상' : '<span style="color:var(--text-faint);">조건 없음</span>'
+    const fourPok = m.fourPokMinWidth ? '1폭 이상 ' + m.fourPokMinWidth.toLocaleString() + ' mm 이상' : '<span style="color:var(--text-faint);">조건 없음</span>'
     const bwExc   = m.bwExceptionList
       ? m.bwExceptionList + 'g/m² → 최대 ' + (m.bwExceptionMaxWidth ? m.bwExceptionMaxWidth.toLocaleString() + ' mm' : '-')
       : '<span style="color:var(--text-faint);">없음</span>'
@@ -12622,14 +12622,17 @@ function runCombinationAlgorithm(orders, mode) {
           return  // 일반폭은 BFD로
         }
 
-        // 2호기 4폭 조건 — evalPw 기준으로 체크
+        // 2호기 4폭 조건: "4폭 중 최소 1폭 ≥ fourPokMin(630mm)"
+        // evalPw < fourPokMin → 이 배폭 유닛 혼자서는 조건 충족 불가
+        //   → maxN을 (maxPok-1)로 제한: 나머지 슬롯에서 일반 오더가 충족해야 함
+        // evalPw ≥ fourPokMin → 이 배폭 유닛 혼자 조건 충족 → maxN 제한 불필요
         if (fourPokMin > 0 && evalPw < fourPokMin) {
           maxN = Math.min(maxN, maxPok - 1)
           if (maxN < 2) {
             if (mustDouble) {
               available.forEach(function(o) {
                 o._unassignedReason = o._unassignedReason ||
-                  '2호기 4폭 조건 미달 — 배폭 불가 (' + evalPw + 'mm < ' + fourPokMin + 'mm)'
+                  '2호기 4폭 조건 미달 — 배폭 불가 (배폭유닛 ' + evalPw + 'mm < ' + fourPokMin + 'mm, 단독 배폭 시 조건 충족 불가)'
                 var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
                 dwidthIds[_oid] = true
               })
@@ -12827,8 +12830,10 @@ function runCombinationAlgorithm(orders, mode) {
       }
 
       // ③ 4폭 최소 폭 조건 (2호기): 실제 지폭 수가 maxPok에 도달할 때
-      //    proxy는 내부 실제 폭(원래 오더의 _pw)으로 펼쳐서 체크
-      //    Ex) 970mm proxy(470×2) + 640 + 720 → allW=[470,470,640,720] → 470<630 → 거부
+      //    "4폭 중 최소 1폭이 fourPokMin(630mm) 이상"이어야 함
+      //    proxy는 내부 실제 폭으로 펼쳐서 체크
+      //    Ex) 970mm proxy(470×2) + 545 + 940 → allW=[470,470,545,940] → 940≥630 → OK ✅
+      //    Ex) 970mm proxy(470×2) + 545 + 545 → allW=[470,470,545,545] → 최대545<630 → 거부 ❌
       if (fourPokMin > 0 && curReal + addReal === maxPok) {
         var allW = []
         currentOrders.forEach(function(o) {
@@ -12849,7 +12854,8 @@ function runCombinationAlgorithm(orders, mode) {
         } else {
           allW.push(newOrder._pw)
         }
-        if (allW.some(function(w) { return w < fourPokMin })) return false
+        // 최소 1폭이 fourPokMin 이상이어야 함 (모두 미만이면 거부)
+        if (!allW.some(function(w) { return w >= fourPokMin })) return false
       }
       return true
     }
