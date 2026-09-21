@@ -11939,12 +11939,12 @@ async function simGenerate() {
   }
 
   // ── 날짜 유효성 검사 (생성 전 선행)
-  const _fromEl = document.getElementById('sim-createdDateFrom') as HTMLInputElement|null
-  const _toEl   = document.getElementById('sim-createdDateTo')   as HTMLInputElement|null
+  const _fromEl = document.getElementById('sim-createdDateFrom')
+  const _toEl   = document.getElementById('sim-createdDateTo')
   const _fromVal = _fromEl ? _fromEl.value.trim() : ''
   const _toVal   = _toEl   ? _toEl.value.trim()   : ''
   const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
-  const _isValidDate = (v:string) => {
+  const _isValidDate = (v) => {
     if (!_isoReg.test(v)) return false
     const dt = new Date(v)
     return !isNaN(dt.getTime())
