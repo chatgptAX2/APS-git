@@ -3666,7 +3666,14 @@ app.get('*', (c) => {
   c.header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
   c.header('Pragma', 'no-cache')
   c.header('Expires', '0')
+  c.header('Surrogate-Control', 'no-store')
   c.header('X-Build', _BUILD_TS)
+  // ETag를 빌드 타임스탬프로 설정 → 브라우저가 매번 서버 확인
+  c.header('ETag', `"${_BUILD_TS}"`)
+  const ifNoneMatch = c.req.header('If-None-Match')
+  if (ifNoneMatch && ifNoneMatch === `"${_BUILD_TS}"`) {
+    return c.body(null, 304)
+  }
   return c.html(mainHtml)
 })
 
@@ -3675,6 +3682,9 @@ const mainHtml = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Klean-APS · 판매오더 관리</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
