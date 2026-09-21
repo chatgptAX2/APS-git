@@ -3154,6 +3154,213 @@ app.delete('/klean-aps-api/reset-all-data', (c) => {
 })
 
 // ============================================================
+// 제약조건 API — aps_constraints (D1)
+// ============================================================
+
+// CONSTRAINT_DEFAULTS (서버 사이드 기본값 — 프론트와 동일하게 유지)
+const CONSTRAINT_DEFAULTS_SERVER: Record<string, any> = {
+  'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
+  'm3-max':3420,'m3-min':3300,'m3-maxpok':4,'m3-exc-max':3410,'m3-exc-bw':'300,500,550',
+  'mimi':30,'noprod-limit':625,'545-rule':'double','889-rule':'single','889-double-limit':5,
+  'moq':3,'moq-same':1.5,'wj-ratio':60,'dpok-ratio':30,'wj-separate':'yes',
+  'exc-japan':true,'exc-special':true,'exc-flagged':true,'exc-phil':false,'exc-customers':'',
+  'stock-millroll':true,'stock-sheet':true,'stock-new':true
+}
+
+// GET /klean-aps-api/constraints — 전체 제약조건 조회 (DB + 기본값 병합)
+app.get('/klean-aps-api/constraints', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare('SELECT key, value, value_type FROM aps_constraints').all()
+    const result: Record<string, any> = { ...CONSTRAINT_DEFAULTS_SERVER }
+    for (const row of (rows.results as any[])) {
+      const vt = row.value_type as string
+      if (vt === 'number')  result[row.key] = Number(row.value)
+      else if (vt === 'boolean') result[row.key] = row.value === 'true'
+      else if (vt === 'json') {
+        try { result[row.key] = JSON.parse(row.value) } catch { result[row.key] = row.value }
+      } else result[row.key] = row.value
+    }
+    return c.json({ success: true, data: result })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/constraints — 제약조건 저장 (upsert)
+// body: { constraints: { key: value, ... } }
+app.put('/klean-aps-api/constraints', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const constraints: Record<string, any> = body.constraints || {}
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    const stmts: D1PreparedStatement[] = []
+    for (const [key, val] of Object.entries(constraints)) {
+      let valueStr: string
+      let valueType: string
+      if (typeof val === 'boolean') { valueStr = String(val); valueType = 'boolean' }
+      else if (typeof val === 'number') { valueStr = String(val); valueType = 'number' }
+      else if (typeof val === 'object' && val !== null) { valueStr = JSON.stringify(val); valueType = 'json' }
+      else { valueStr = String(val); valueType = 'string' }
+      stmts.push(db.prepare(
+        `INSERT INTO aps_constraints (key, value, value_type, updated_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value=excluded.value, value_type=excluded.value_type, updated_at=excluded.updated_at`
+      ).bind(key, valueStr, valueType, ts))
+    }
+    if (stmts.length > 0) await db.batch(stmts)
+    return c.json({ success: true, updated: stmts.length })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// 예외 오더 분리 규칙 API — aps_exc_rules (D1)
+// ============================================================
+
+// GET /klean-aps-api/exc-rules — 전체 예외 규칙 목록
+app.get('/klean-aps-api/exc-rules', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT * FROM aps_exc_rules ORDER BY rule_order ASC, id ASC'
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// POST /klean-aps-api/exc-rules — 규칙 추가
+app.post('/klean-aps-api/exc-rules', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const countRow = await db.prepare('SELECT COUNT(*) as cnt FROM aps_exc_rules').first() as any
+    const nextOrder = (countRow?.cnt || 0) + 1
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    const result = await db.prepare(
+      `INSERT INTO aps_exc_rules
+        (rule_order, country_code, country_name, customer_code, customer_name,
+         order_type, paper_type_code, paper_type_name, basis_weight, machine_no,
+         remark, label, disabled, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(
+      body.rule_order ?? nextOrder,
+      body.country_code || null, body.country_name || null,
+      body.customer_code || null, body.customer_name || null,
+      body.order_type || null,
+      body.paper_type_code || null, body.paper_type_name || null,
+      body.basis_weight != null ? Number(body.basis_weight) : null,
+      body.machine_no || null,
+      body.remark || null, body.label || null,
+      body.disabled ? 1 : 0, ts, ts
+    ).run()
+    return c.json({ success: true, id: result.meta.last_row_id })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/exc-rules/:id — 규칙 수정
+app.put('/klean-aps-api/exc-rules/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    const body = await c.req.json()
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    await db.prepare(
+      `UPDATE aps_exc_rules SET
+        rule_order=?, country_code=?, country_name=?, customer_code=?, customer_name=?,
+        order_type=?, paper_type_code=?, paper_type_name=?, basis_weight=?, machine_no=?,
+        remark=?, label=?, disabled=?, updated_at=?
+       WHERE id=?`
+    ).bind(
+      body.rule_order ?? 0,
+      body.country_code || null, body.country_name || null,
+      body.customer_code || null, body.customer_name || null,
+      body.order_type || null,
+      body.paper_type_code || null, body.paper_type_name || null,
+      body.basis_weight != null ? Number(body.basis_weight) : null,
+      body.machine_no || null,
+      body.remark || null, body.label || null,
+      body.disabled ? 1 : 0, ts, id
+    ).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /klean-aps-api/exc-rules/:id — 규칙 삭제
+app.delete('/klean-aps-api/exc-rules/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    await db.prepare('DELETE FROM aps_exc_rules WHERE id=?').bind(id).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/exc-rules — 전체 규칙 일괄 교체 (순서 변경 포함)
+app.put('/klean-aps-api/exc-rules', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const rules: any[] = body.rules || []
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    // 전체 삭제 후 재삽입
+    const stmts: D1PreparedStatement[] = [db.prepare('DELETE FROM aps_exc_rules')]
+    rules.forEach((r, idx) => {
+      stmts.push(db.prepare(
+        `INSERT INTO aps_exc_rules
+          (rule_order, country_code, country_name, customer_code, customer_name,
+           order_type, paper_type_code, paper_type_name, basis_weight, machine_no,
+           remark, label, disabled, created_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+      ).bind(
+        idx + 1,
+        r.country_code || null, r.country_name || null,
+        r.customer_code || null, r.customer_name || null,
+        r.order_type || null,
+        r.paper_type_code || null, r.paper_type_name || null,
+        r.basis_weight != null ? Number(r.basis_weight) : null,
+        r.machine_no || null,
+        r.remark || null, r.label || null,
+        r.disabled ? 1 : 0, ts, ts
+      ))
+    })
+    await db.batch(stmts)
+    return c.json({ success: true, count: rules.length })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
 // AI Chat API — claude-opus-4-8 (SSE 스트리밍)
 // ============================================================
 app.post('/klean-aps-api/ai-chat', async (c) => {
@@ -9934,15 +10141,25 @@ function commonRuleSave() {
   if (isNaN(wjVal)   || wjVal   < 10) return toast('원지 비중 값이 올바르지 않습니다.', 'err')
   if (isNaN(dpVal)   || dpVal   < 10) return toast('두폭 비중 값이 올바르지 않습니다.', 'err')
 
-  // 기존 저장값 불러와 일부 키만 갱신
-  var saved = JSON.parse(localStorage.getItem('klean-aps-constraints') || '{}')
+  // 기존 캐시에서 일부 키만 갱신
+  var saved = Object.assign({}, _constraintsCache || {})
   saved['moq']              = moqVal
   saved['moq-same']         = moqsameVal
   saved['mimi']             = mimiVal
   saved['889-double-limit'] = l889Val
   saved['wj-ratio']         = wjVal
   saved['dpok-ratio']       = dpVal
-  localStorage.setItem('klean-aps-constraints', JSON.stringify(saved))
+  // 캐시 + localStorage + DB 동기화
+  _constraintsCache = saved
+  try { localStorage.setItem('klean-aps-constraints', JSON.stringify(saved)) } catch(e) {}
+  fetch('/klean-aps-api/constraints', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ constraints: {
+      'moq': moqVal, 'moq-same': moqsameVal, 'mimi': mimiVal,
+      '889-double-limit': l889Val, 'wj-ratio': wjVal, 'dpok-ratio': dpVal
+    }})
+  }).catch(function(e){ console.warn('commonRuleSave DB 저장 실패:', e) })
 
   _commonRuleEditing  = false
   _commonRuleSnapshot = null
@@ -9988,8 +10205,41 @@ const CONSTRAINT_DEFAULTS = {
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
 }
 
+// 제약조건 메모리 캐시 (DB 로드 후 저장 — getConstraints()가 동기 호출이므로 캐시 필수)
+var _constraintsCache = null
+
+// DB에서 제약조건을 로드하여 캐시 갱신 + 화면 반영
+async function _loadConstraintsFromDB() {
+  try {
+    var r = await fetch('/klean-aps-api/constraints')
+    if (r.ok) {
+      var j = await r.json()
+      if (j.success && j.data) {
+        _constraintsCache = j.data
+        // localStorage도 동기화 (하위 호환 + 오프라인 fallback)
+        try { localStorage.setItem('klean-aps-constraints', JSON.stringify(j.data)) } catch(e){}
+        return j.data
+      }
+    }
+  } catch(e) {}
+  // fallback: localStorage
+  try {
+    var raw = localStorage.getItem('klean-aps-constraints')
+    if (raw) { _constraintsCache = JSON.parse(raw); return _constraintsCache }
+  } catch(e) {}
+  _constraintsCache = {}
+  return _constraintsCache
+}
+
 function loadConstraintValues() {
-  const saved = JSON.parse(localStorage.getItem('klean-aps-constraints')||'{}')
+  // DB에서 비동기 로드 후 화면 반영
+  _loadConstraintsFromDB().then(function(saved) {
+    _applyConstraintsToUI(saved)
+  })
+}
+
+function _applyConstraintsToUI(saved) {
+  if (!saved) saved = {}
   Object.entries(CONSTRAINT_DEFAULTS).forEach(([k,def]) => {
     const el = document.getElementById('c-'+k)
     if (!el) return
@@ -10074,7 +10324,15 @@ function saveConstraints() {
               : el.type === 'number'   ? Number(el.value)
               : el.value
   })
-  localStorage.setItem('klean-aps-constraints', JSON.stringify(data))
+  // DB에 저장 (비동기) + 메모리 캐시 + localStorage 동기화
+  _constraintsCache = Object.assign({}, data)
+  try { localStorage.setItem('klean-aps-constraints', JSON.stringify(data)) } catch(e) {}
+  fetch('/klean-aps-api/constraints', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ constraints: data })
+  }).catch(function(e) { console.warn('제약조건 DB 저장 실패:', e) })
+
   _constraintSnapshot = null
   // sim-exc-* 체크박스 즉시 동기화
   ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
@@ -10098,18 +10356,74 @@ function saveConstraints() {
 /* ══════════════════════════════════════
    예외 오더 분리 규칙 관리
 ══════════════════════════════════════ */
-var _excRules = []  // [{id, countryCode, countryName, customerCode, customerName, orderType, paperTypeCode, paperTypeName, basisWeight, machineNo, remark, label}]
+var _excRules = []  // DB Row를 snake_case → camelCase로 매핑한 캐시 배열
+// DB row → 프론트엔드 객체 변환
+function _excRowToRule(row) {
+  return {
+    id:            row.id,
+    ruleOrder:     row.rule_order,
+    countryCode:   row.country_code  || '',
+    countryName:   row.country_name  || '',
+    customerCode:  row.customer_code || '',
+    customerName:  row.customer_name || '',
+    orderType:     row.order_type    || '',
+    paperTypeCode: row.paper_type_code || '',
+    paperTypeName: row.paper_type_name || '',
+    basisWeight:   row.basis_weight != null ? row.basis_weight : '',
+    machineNo:     row.machine_no    || '',
+    remark:        row.remark        || '',
+    label:         row.label         || '',
+    disabled:      row.disabled === 1 || row.disabled === true,
+  }
+}
+// 프론트엔드 객체 → DB 저장용 payload
+function _ruleToPayload(r, order) {
+  return {
+    rule_order:     order != null ? order : (r.ruleOrder || 0),
+    country_code:   r.countryCode  || null,
+    country_name:   r.countryName  || null,
+    customer_code:  r.customerCode || null,
+    customer_name:  r.customerName || null,
+    order_type:     r.orderType    || null,
+    paper_type_code: r.paperTypeCode || null,
+    paper_type_name: r.paperTypeName || null,
+    basis_weight:   r.basisWeight !== '' && r.basisWeight != null ? Number(r.basisWeight) : null,
+    machine_no:     r.machineNo    || null,
+    remark:         r.remark       || null,
+    label:          r.label        || null,
+    disabled:       r.disabled ? 1 : 0,
+  }
+}
 
 function excRulesLoad() {
-  try {
-    var raw = localStorage.getItem('klean-aps-exc-rules')
-    _excRules = raw ? JSON.parse(raw) : []
-  } catch(e) { _excRules = [] }
-  excRulesRender()
+  fetch('/klean-aps-api/exc-rules')
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success && Array.isArray(j.data)) {
+        _excRules = j.data.map(_excRowToRule)
+      } else {
+        _excRules = []
+      }
+      excRulesRender()
+      updateSimConstraintSummary()
+    })
+    .catch(function(e){
+      console.warn('excRulesLoad 실패:', e)
+      _excRules = []
+      excRulesRender()
+    })
 }
 
 function excRulesSave() {
-  localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules))
+  // 전체 규칙 일괄 교체 (순서 포함)
+  var payload = _excRules.map(function(r, idx){ return _ruleToPayload(r, idx+1) })
+  fetch('/klean-aps-api/exc-rules', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rules: payload })
+  }).catch(function(e){ console.warn('excRulesSave 실패:', e) })
+  // localStorage도 동기화 (하위 호환)
+  try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
 }
 
 function excRulesRender() {
@@ -10192,9 +10506,19 @@ function excRuleEdit(idx) {
 }
 
 function excRuleDelete(idx) {
+  var rule = _excRules[idx]
+  if (!rule) return
+  // DB에서 삭제 (id가 있으면 개별 DELETE, 없으면 전체 일괄 교체)
+  if (rule.id) {
+    fetch('/klean-aps-api/exc-rules/' + rule.id, { method: 'DELETE' })
+      .catch(function(e){ console.warn('excRuleDelete 실패:', e) })
+  }
   _excRules.splice(idx, 1)
+  // 순서 재정렬 후 일괄 저장
+  _excRules.forEach(function(r, i){ r.ruleOrder = i+1 })
   excRulesSave()
   excRulesRender()
+  updateSimConstraintSummary()
   toast('규칙이 삭제되었습니다.', 'warn')
 }
 
@@ -10337,30 +10661,78 @@ function excRuleOpenModal(editIdx, defaults) {
   saveBtn.style.cssText = 'padding:9px 28px;border-radius:8px;border:none;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(167,139,250,.35);'
   saveBtn.onclick = function() {
     var rule = {
-      id: defaults.id || ('rule_' + Date.now()),
-      countryCode:    (document.getElementById('_erf-country-code').value||'').trim(),
-      countryName:    (document.getElementById('_erf-country-name').value||'').trim(),
-      customerCode:   (document.getElementById('_erf-cust-code').value||'').trim(),
-      customerName:   (document.getElementById('_erf-cust-name').value||'').trim(),
-      orderType:      (document.getElementById('_erf-order-type').value||'').trim(),
-      paperTypeCode:  (document.getElementById('_erf-pt-code').value||'').trim(),
-      paperTypeName:  (document.getElementById('_erf-pt-name').value||'').trim(),
-      basisWeight:    (document.getElementById('_erf-bw').value||'').trim(),
-      machineNo:      (document.getElementById('_erf-machine').value||'').trim(),
-      remark:         (document.getElementById('_erf-remark').value||'').trim(),
+      id:            isEdit ? (defaults.id || null) : null,
+      ruleOrder:     isEdit ? (defaults.ruleOrder || editIdx+1) : (_excRules.length + 1),
+      countryCode:   (document.getElementById('_erf-country-code').value||'').trim(),
+      countryName:   (document.getElementById('_erf-country-name').value||'').trim(),
+      customerCode:  (document.getElementById('_erf-cust-code').value||'').trim(),
+      customerName:  (document.getElementById('_erf-cust-name').value||'').trim(),
+      orderType:     (document.getElementById('_erf-order-type').value||'').trim(),
+      paperTypeCode: (document.getElementById('_erf-pt-code').value||'').trim(),
+      paperTypeName: (document.getElementById('_erf-pt-name').value||'').trim(),
+      basisWeight:   (document.getElementById('_erf-bw').value||'').trim(),
+      machineNo:     (document.getElementById('_erf-machine').value||'').trim(),
+      remark:        (document.getElementById('_erf-remark').value||'').trim(),
+      disabled:      false,
     }
     // 모든 필드가 비어있으면 경고
     var hasAny = rule.countryCode||rule.customerCode||rule.orderType||rule.paperTypeCode||rule.basisWeight||rule.machineNo||rule.remark
     if (!hasAny) { toast('조건을 하나 이상 입력해주세요.', 'warn'); return }
-    if (isEdit) {
-      _excRules[editIdx] = rule
+    saveBtn.disabled = true
+    saveBtn.textContent = '저장 중...'
+    var payload = _ruleToPayload(rule, rule.ruleOrder)
+    if (isEdit && rule.id) {
+      // 수정: PUT /exc-rules/:id
+      fetch('/klean-aps-api/exc-rules/' + rule.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function(r){ return r.json() })
+        .then(function(j){
+          if (j.success) {
+            _excRules[editIdx] = rule
+            try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
+            excRulesRender()
+            updateSimConstraintSummary()
+            overlay.parentNode && overlay.parentNode.removeChild(overlay)
+            toast('규칙이 수정되었습니다.', 'ok')
+          } else {
+            saveBtn.disabled = false
+            saveBtn.textContent = '수정 저장'
+            toast('저장 실패: ' + (j.message||'오류'), 'err')
+          }
+        })
+        .catch(function(e){
+          saveBtn.disabled = false; saveBtn.textContent = '수정 저장'
+          toast('저장 중 오류가 발생했습니다.', 'err')
+        })
     } else {
-      _excRules.push(rule)
+      // 추가: POST /exc-rules
+      fetch('/klean-aps-api/exc-rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function(r){ return r.json() })
+        .then(function(j){
+          if (j.success) {
+            rule.id = j.id
+            _excRules.push(rule)
+            try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
+            excRulesRender()
+            updateSimConstraintSummary()
+            overlay.parentNode && overlay.parentNode.removeChild(overlay)
+            toast('규칙이 추가되었습니다.', 'ok')
+          } else {
+            saveBtn.disabled = false
+            saveBtn.textContent = '규칙 추가'
+            toast('저장 실패: ' + (j.message||'오류'), 'err')
+          }
+        })
+        .catch(function(e){
+          saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'
+          toast('저장 중 오류가 발생했습니다.', 'err')
+        })
     }
-    excRulesSave()
-    excRulesRender()
-    overlay.parentNode && overlay.parentNode.removeChild(overlay)
-    toast(isEdit ? '규칙이 수정되었습니다.' : '규칙이 추가되었습니다.', 'ok')
   }
   footer.appendChild(cancelBtn)
   footer.appendChild(saveBtn)
@@ -10378,16 +10750,32 @@ function excRuleOpenModal(editIdx, defaults) {
 }
 
 function resetConstraints() {
-  localStorage.removeItem('klean-aps-constraints')
-  loadConstraintValues()
+  // DB + localStorage + 캐시 모두 초기화
+  _constraintsCache = null
+  try { localStorage.removeItem('klean-aps-constraints') } catch(e) {}
+  // DB에 기본값으로 덮어쓰기
+  fetch('/klean-aps-api/constraints', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ constraints: CONSTRAINT_DEFAULTS })
+  }).catch(function(e){ console.warn('resetConstraints DB 저장 실패:', e) })
+  _constraintsCache = Object.assign({}, CONSTRAINT_DEFAULTS)
+  _applyConstraintsToUI(_constraintsCache)
   // 기본값 복원은 편집 모드에서만 호출되므로 편집 모드 유지
   constraintSetReadonly(false)
   toast('기본값으로 복원되었습니다.','ok')
 }
 
 function getConstraints() {
-  const saved = JSON.parse(localStorage.getItem('klean-aps-constraints')||'{}')
-  const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
+  // 메모리 캐시 우선 → localStorage fallback → CONSTRAINT_DEFAULTS
+  var saved = _constraintsCache
+  if (!saved) {
+    try {
+      var raw = localStorage.getItem('klean-aps-constraints')
+      saved = raw ? JSON.parse(raw) : {}
+    } catch(e) { saved = {} }
+  }
+  const g = k => (saved[k] !== undefined && saved[k] !== null) ? saved[k] : CONSTRAINT_DEFAULTS[k]
 
   // 시뮬레이션 탭의 sim-exc-* 체크박스가 DOM에 존재하면 그 값을 우선 사용
   function simChk(simId, fallbackKey) {
@@ -10396,12 +10784,13 @@ function getConstraints() {
     return g(fallbackKey) !== false && g(fallbackKey) !== 'false'
   }
 
-  // 예외 규칙 목록 (새 그룹 기반)
-  var excRules = []
-  try {
-    var raw = localStorage.getItem('klean-aps-exc-rules')
-    if (raw) excRules = JSON.parse(raw)
-  } catch(e) { excRules = [] }
+  // 예외 규칙: 메모리 캐시(_excRules) 우선, 없으면 localStorage fallback
+  var excRules = _excRules && _excRules.length > 0 ? _excRules : (function(){
+    try {
+      var raw = localStorage.getItem('klean-aps-exc-rules')
+      return raw ? JSON.parse(raw) : []
+    } catch(e) { return [] }
+  })()
 
   return {
     m2Max:Number(g('m2-max')), m2Min:Number(g('m2-min')),
@@ -10881,7 +11270,7 @@ async function applyAiRecombine() {
   // ── 3. 제약 임시 오버라이드 적용 ─────────────────────────────
   var prevOverride = null
   if (Object.keys(oc).some(function(k) { return oc[k] != null })) {
-    var saved2 = JSON.parse(localStorage.getItem('klean-aps-constraints') || '{}')
+    var saved2 = Object.assign({}, _constraintsCache || {})
     prevOverride = JSON.parse(JSON.stringify(saved2))   // 백업
     if (oc.m2Max)  saved2['m2-max']    = oc.m2Max
     if (oc.m2Min)  saved2['m2-min']    = oc.m2Min
@@ -10889,7 +11278,8 @@ async function applyAiRecombine() {
     if (oc.m3Min)  saved2['m3-min']    = oc.m3Min
     if (oc.maxPok) { saved2['m2-maxpok'] = oc.maxPok; saved2['m3-maxpok'] = oc.maxPok }
     if (oc.mimi != null) saved2['mimi'] = oc.mimi
-    localStorage.setItem('klean-aps-constraints', JSON.stringify(saved2))
+    _constraintsCache = saved2
+    try { localStorage.setItem('klean-aps-constraints', JSON.stringify(saved2)) } catch(e) {}
   }
 
   // ── 4. 알고리즘 실행 ─────────────────────────────────────────
@@ -10905,7 +11295,8 @@ async function applyAiRecombine() {
 
   // ── 5. 제약 원복 ─────────────────────────────────────────────
   if (prevOverride !== null) {
-    localStorage.setItem('klean-aps-constraints', JSON.stringify(prevOverride))
+    _constraintsCache = prevOverride
+    try { localStorage.setItem('klean-aps-constraints', JSON.stringify(prevOverride)) } catch(e) {}
   }
 
   // ── 6. 결과 병합 결정 ────────────────────────────────────────
