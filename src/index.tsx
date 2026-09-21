@@ -13693,18 +13693,33 @@ async function simGenerate() {
   if (_toEl)   _dateApply(_toEl)
   const _fromVal = _fromEl ? _fromEl.value.trim() : ''
   const _toVal   = _toEl   ? _toEl.value.trim()   : ''
+
+  // 날짜 정규화 함수: 20260801 → 2026-08-01, 2026-08-01 → 2026-08-01
+  const _normalizeDate = (v) => {
+    const d = v.replace(/-/g,'').replace(/\D/g,'')
+    if (d.length >= 8) return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)
+    return v
+  }
   const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
   const _isValidDate = (v) => {
-    if (!_isoReg.test(v)) return false
-    const dt = new Date(v)
-    return !isNaN(dt.getTime())
+    const norm = _normalizeDate(v)
+    if (!_isoReg.test(norm)) return false
+    const [y,m,d] = norm.split('-').map(Number)
+    const dt = new Date(norm)
+    return !isNaN(dt.getTime()) && dt.getFullYear()===y && dt.getMonth()+1===m && dt.getDate()===d
   }
+  // 유효한 날짜면 YYYY-MM-DD 로 필드값 교정
+  if (_fromEl && _fromVal && _isValidDate(_fromVal)) _fromEl.value = _normalizeDate(_fromVal)
+  if (_toEl   && _toVal   && _isValidDate(_toVal))   _toEl.value   = _normalizeDate(_toVal)
+  const fromVal = _fromEl ? _fromEl.value.trim() : ''
+  const toVal   = _toEl   ? _toEl.value.trim()   : ''
+
   // 한쪽만 입력됐거나, 형식이 잘못된 경우 차단
-  if ((_fromVal && !_isValidDate(_fromVal)) || (_toVal && !_isValidDate(_toVal))
-      || (_fromVal && !_toVal) || (!_fromVal && _toVal)) {
-    if (_fromEl) _fromEl.style.borderColor = _fromVal && !_isValidDate(_fromVal) ? '#f87171' : ''
-    if (_toEl)   _toEl.style.borderColor   = _toVal   && !_isValidDate(_toVal)   ? '#f87171' : ''
-    alertModal('날짜 형식 오류', '올바르지 않은 날짜 형식입니다.<br><br><b style="color:#dc2626;font-size:16px;">YYYY-MM-DD</b> 형식으로<br>From / To 날짜를 모두 입력해주세요.')
+  if ((fromVal && !_isValidDate(fromVal)) || (toVal && !_isValidDate(toVal))
+      || (fromVal && !toVal) || (!fromVal && toVal)) {
+    if (_fromEl) _fromEl.style.borderColor = fromVal && !_isValidDate(fromVal) ? '#f87171' : ''
+    if (_toEl)   _toEl.style.borderColor   = toVal   && !_isValidDate(toVal)   ? '#f87171' : ''
+    alertModal('날짜 형식 오류', '올바르지 않은 날짜 형식입니다.<br><br><b style="color:#dc2626;font-size:16px;">YYYYMMDD</b> 또는 <b style="color:#dc2626;font-size:16px;">YYYY-MM-DD</b> 형식으로<br>From / To 날짜를 모두 입력해주세요.')
     return
   }
   // 정상이면 테두리 초기화
