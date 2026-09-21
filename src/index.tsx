@@ -12582,26 +12582,39 @@ function runCombinationAlgorithm(orders, mode) {
         })
         if (!available.length) return
 
-        // 배폭 가능 최대 N 계산
-        var maxN = Math.floor((maxW + mimi) / (pw + mimi))
-        maxN = Math.min(maxN, maxPok, 4)
-
         var mustDouble = (pw <= noProdLim) || (pw < thresh545)
 
+        // thresh545 미만(mustDouble) 오더는 항상 2배폭으로만 생산
+        // → 모든 판단 기준을 jumboW(지폭×2+mimi)로 계산
+        // thresh545 이상 일반 오더는 원래 지폭 pw 그대로 사용
+        var evalPw = mustDouble ? (pw * 2 + mimi) : pw
+
+        // 배폭 가능 최대 N 계산 (evalPw 기준)
+        var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
+        maxN = Math.min(maxN, maxPok, 4)
+
         // ── [규칙1] thresh889 이상 → N폭 생산 불가 ──────────────────────
-        // thresh889 이상 지폭은 단독(1폭) 생산만 허용 → BFD로 넘김
-        // (수학적으로 maxN≥2가 나와도 제약 조건상 배폭 금지)
-        if (pw >= thresh889) {
-          return  // BFD로 넘김 (mustDouble 여부 관계없이 배폭 불가)
+        // mustDouble 오더는 evalPw(=jumboW) 기준으로 체크
+        // thresh545 미만 오더의 evalPw는 보통 600~1000mm 범위이므로 thresh889 걸릴 수 있음
+        if (evalPw >= thresh889) {
+          if (mustDouble) {
+            // 배폭 점보롤 자체가 thresh889 이상 → 생산 불가 → 미배치
+            available.forEach(function(o) {
+              o._unassignedReason = o._unassignedReason ||
+                '배폭 점보롤 지폭 ' + evalPw + 'mm ≥ ' + thresh889 + 'mm — N배폭 생산 불가'
+              var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+              dwidthIds[_oid] = true
+            })
+          }
+          return  // mustDouble 아닌 일반폭은 BFD로
         }
 
-        // 배폭 자체가 불가 (점보롤 지폭 초과)
+        // 배폭 자체가 불가 (점보롤 지폭 초과) — evalPw 기준
         if (maxN < 2) {
           if (mustDouble) {
             available.forEach(function(o) {
               o._unassignedReason = o._unassignedReason ||
-                '점보롤 지폭 초과 — 배폭 불가 (' + pw + 'mm × 2 + ' + mimi + 'mm > ' + maxW + 'mm)'
-              // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
+                '점보롤 지폭 초과 — 배폭 불가 (' + pw + 'mm × 2 + ' + mimi + 'mm = ' + evalPw + 'mm > ' + maxW + 'mm)'
               var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
               dwidthIds[_oid] = true
             })
@@ -12609,15 +12622,14 @@ function runCombinationAlgorithm(orders, mode) {
           return  // 일반폭은 BFD로
         }
 
-        // 2호기 4폭 조건
-        if (fourPokMin > 0 && pw < fourPokMin) {
+        // 2호기 4폭 조건 — evalPw 기준으로 체크
+        if (fourPokMin > 0 && evalPw < fourPokMin) {
           maxN = Math.min(maxN, maxPok - 1)
           if (maxN < 2) {
             if (mustDouble) {
               available.forEach(function(o) {
                 o._unassignedReason = o._unassignedReason ||
-                  '2호기 4폭 조건 미달 — 배폭 불가 (' + pw + 'mm < ' + fourPokMin + 'mm)'
-                // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
+                  '2호기 4폭 조건 미달 — 배폭 불가 (' + evalPw + 'mm < ' + fourPokMin + 'mm)'
                 var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
                 dwidthIds[_oid] = true
               })
@@ -12626,69 +12638,74 @@ function runCombinationAlgorithm(orders, mode) {
           }
         }
 
-        // 오더 1개여도 그 자체를 N배폭으로 생산 가능 (470mm×2=940mm+미미, 길이/N)
-        // 파트너 오더가 없어도 단독 N배폭 허용 → 미배치 처리 제거
-
-        // ── pool에서 N개씩 세트로 묶어 점보롤 콤보 구성 ──────────
-        // 오더가 1개인 경우에도 bestN=maxN으로 배폭 1세트 처리
+        // ── pool에서 배폭 버킷 구성 ──────────────────────────────
+        // mustDouble 오더: 오더 1개씩 꺼내 단독 2배폭 점보롤로 처리
+        // 일반 오더: bestN개씩 묶어 N배폭 점보롤로 처리
         var pool = available.slice()
 
         while (pool.length >= 1) {
-          var bestN = maxN
+          var bestN = mustDouble ? 1 : maxN  // mustDouble은 항상 오더 1개씩 처리
 
           // ── [규칙2] thresh889d 미만 — 2배폭만 허용 (3폭·4폭 불가), 5T 이하 조건 ──
-          // thresh889d 미만 지폭: 반드시 2폭(bestN=2)으로만 배폭, 3폭 이상 금지
-          if (pw < thresh889d) {
+          // evalPw 기준으로 체크
+          // mustDouble 오더: evalPw=jumboW이므로 이미 2배폭 → 규칙2 체크 불필요
+          if (!mustDouble && evalPw < thresh889d) {
             bestN = 2  // 2폭 한정 강제
             if (bestN >= 2) {
               var chkProdLen = calcProdLen(bestN)
               if (chkProdLen && bw > 0) {
-                var jumboTonPerRoll = (pw / 1000) * chkProdLen * bw / 1000000
+                // 5T 체크: evalPw 기준 (일반폭은 pw=evalPw)
+                var jumboTonPerRoll = (evalPw / 1000) * chkProdLen * bw / 1000000
                 if (jumboTonPerRoll >= 5) {
                   // 점보롤 1개 무게 ≥ 5T → 2배폭도 불가
-                  // mustDouble(thresh545 미만)이면 BFD 투입도 불가 → dwidthIds 등록으로 sorted 제거
-                  if (mustDouble) {
-                    pool.forEach(function(o) {
-                      o._unassignedReason = o._unassignedReason ||
-                        thresh889d+'mm 미만 2배폭 불가 — 점보롤 1개 무게 ' + jumboTonPerRoll.toFixed(3) + 'T ≥ 5T (' + pw + 'mm)'
-                      var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-                      dwidthIds[_oid] = true
-                    })
-                  }
-                  break
+                  break  // 일반폭(mustDouble 아님)이므로 BFD로
                 }
               }
             }
           }
+          // mustDouble 오더의 5T 체크: evalPw(=jumboW) 기준으로 별도 체크
+          if (mustDouble) {
+            var chkProdLen2 = calcProdLen(2)
+            if (chkProdLen2 && bw > 0) {
+              var jumboTonPerRoll2 = (evalPw / 1000) * chkProdLen2 * bw / 1000000
+              if (jumboTonPerRoll2 >= 5) {
+                pool.forEach(function(o) {
+                  o._unassignedReason = o._unassignedReason ||
+                    '2배폭 불가 — 점보롤 무게 ' + jumboTonPerRoll2.toFixed(3) + 'T ≥ 5T (' + evalPw + 'mm)'
+                  var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+                  dwidthIds[_oid] = true
+                })
+                break
+              }
+            }
+          }
 
-          // ── 이번 점보롤(1콤보): bestN개씩 1커팅분 뽑기 ──────────
-          // 오더 객체 수 = 1커팅당 슬롯 수 (N폭 배폭이면 N개)
-          // 커팅 횟수는 오더 수량(톤) 기반으로 별도 계산
-          var takeN = Math.min(bestN, pool.length)
-          // 단, 필수배폭이 아닌데 takeN=1이면 BFD로 넘김 (파트너 없는 단독)
+          // ── 이번 점보롤(1콤보): 오더 뽑기 ──────────────────────
+          // mustDouble: 오더 1개씩 꺼내 2배폭 점보롤(evalPw) 1개로 처리
+          // 일반폭: bestN개씩 묶어 N배폭 처리
+          var takeN = mustDouble ? 1 : Math.min(bestN, pool.length)
+          // 일반폭이고 takeN=1이면 BFD로 넘김 (파트너 없는 단독)
           if (takeN < 2 && !mustDouble) {
-            // 이 오더는 sorted에 남겨 BFD에서 처리
             break
           }
           var jumboTaken = pool.splice(0, takeN)
 
           if (!jumboTaken.length) break
 
-          // 실제 사용된 N (1커팅당 폭 수)
-          // mustDouble이고 단독(takeN=1)인 경우: 오더 객체는 1개지만
-          // 반드시 N배폭으로 생산해야 하므로 actualN = bestN으로 강제
-          // (점보롤 지폭 = pw * bestN + mimi * (bestN-1), 오더 1개를 N번 접어 생산)
-          var actualN = jumboTaken.length
-          if (mustDouble && actualN < bestN) {
-            actualN = bestN  // 단독 필수배폭: N슬롯 점보롤로 강제
+          // actualN: mustDouble은 항상 2 (오더 1개를 2배폭으로 생산)
+          //          일반폭은 jumboTaken.length (실제 묶인 오더 수)
+          var actualN = mustDouble ? 2 : jumboTaken.length
+          if (!mustDouble) {
+            actualN = Math.max(1, Math.min(actualN, bestN))
           }
-          actualN = Math.max(1, Math.min(actualN, bestN))
 
           // ── 커팅 횟수: 수량(톤) 기반으로 계산 ──────────────────
           // 1커팅분 오더들의 orderQtyTon과 tonPerRoll로 필요 커팅 횟수 산출
+          // mustDouble 오더: actualN=2, jumboW=evalPw(이미 pw*2+mimi)
+          // 일반폭 오더: jumboW = pw * actualN + mimi * (actualN-1)
           var setCount = calcDWidthCuttingCount(jumboTaken, actualN, pw)
 
-          var jumboW  = pw * actualN + mimi * (actualN - 1)
+          var jumboW  = mustDouble ? evalPw : (pw * actualN + mimi * (actualN - 1))
           var prodLen = calcProdLen(actualN)
 
           jumboTaken.forEach(function(o) {
@@ -12697,7 +12714,7 @@ function runCombinationAlgorithm(orders, mode) {
 
           dwidthLocked.push({
             orders    : jumboTaken,
-            rawWidth  : pw * actualN,
+            rawWidth  : mustDouble ? evalPw : (pw * actualN),
             locked    : true,
             _nWidth   : actualN,     // 1커팅당 폭 수 (지폭 방향 슬롯 수)
             _setCount : setCount,    // 실제 커팅 횟수 (1 ~ maxCutting)
@@ -12713,8 +12730,8 @@ function runCombinationAlgorithm(orders, mode) {
             pool.forEach(function(o) {
               o._unassignedReason = o._unassignedReason ||
                 (pw <= noProdLim
-                  ? '협폭 단독 배폭 불가 — 동일지폭 오더 부족 (' + pw + 'mm)'
-                  : '889mm 이하 배폭 필요 — 동일지폭 파트너 부족 (' + pw + 'mm)')
+                  ? '협폭 단독 배폭 불가 — 동일지폭 오더 부족 (' + pw + 'mm → 점보 ' + evalPw + 'mm)'
+                  : '배폭 필요 — 동일지폭 파트너 부족 (' + pw + 'mm → 점보 ' + evalPw + 'mm)')
               // thresh545 미만은 배폭 불가 시 BFD에도 투입 불가 → sorted에서 제거
               var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
               dwidthIds[_oid] = true
