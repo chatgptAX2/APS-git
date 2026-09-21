@@ -6615,7 +6615,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <!-- 붙여넣기 안내 -->
       <div style="padding:10px 13px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);border-radius:8px;font-size:12px;color:var(--text-subtle);line-height:1.6;">
         <b style="color:#a5b4fc;"><i class="fas fa-lightbulb"></i> 입력 방법</b><br>
-        • 오더번호 하나씩 줄바꿈 입력<br>
+        • 오더번호 하나씩 줄바꿈 입력 <b style="color:#a5b4fc;">(Enter 키 입력)</b><br>
         • 엑셀에서 한 열(50행 이내) 복사 후 <b style="color:#a5b4fc;">Ctrl+V</b> 붙여넣기<br>
         • 탭·쉼표·공백으로 구분된 값도 자동 분리
       </div>
