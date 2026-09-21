@@ -10753,7 +10753,15 @@ function excRuleOpenModal(editIdx, defaults) {
   form.appendChild(countryRow)
 
   // 국가 검색 UI 초기화
+  // countryRow 노드에서 직접 querySelector로 요소를 찾아 이벤트 바인딩
+  // (document.getElementById는 모달이 DOM에 붙기 전엔 null 반환하므로 사용 금지)
   ;(function initCountrySearch() {
+    var codeEl  = countryRow.querySelector('#_erf-country-code')
+    var nameEl  = countryRow.querySelector('#_erf-country-name')
+    var clearEl = countryRow.querySelector('#_erf-country-clear')
+    var dd      = countryRow.querySelector('#_erf-country-dropdown')
+    if (!codeEl || !dd) return
+
     // 전체 국가 목록 로드 (캐시)
     function getCountryData() {
       if (_erfCountryCache.length > 0) return Promise.resolve(_erfCountryCache)
@@ -10767,8 +10775,6 @@ function excRuleOpenModal(editIdx, defaults) {
     }
 
     function renderDropdown(list) {
-      var dd = document.getElementById('_erf-country-dropdown')
-      if (!dd) return
       // 기존 내용 초기화
       while (dd.firstChild) dd.removeChild(dd.firstChild)
 
@@ -10781,11 +10787,9 @@ function excRuleOpenModal(editIdx, defaults) {
         return
       }
 
-      // DOM 직접 생성 (innerHTML 이스케이프 문제 방지)
+      // DOM 직접 생성 — 클로저로 codeEl/nameEl/clearEl 직접 참조 (getElementById 불필요)
       list.slice(0, 50).forEach(function(c) {
         var item = document.createElement('div')
-        item.setAttribute('data-code', c.country_code)
-        item.setAttribute('data-name', c.country_name_ko || c.country_name_en || '')
         item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;font-size:13px;border-bottom:1px solid '+C.inputBorder+';color:'+C.text+';'
         item.addEventListener('mouseenter', function(){ item.style.background = C.accent + '22' })
         item.addEventListener('mouseleave', function(){ item.style.background = 'transparent' })
@@ -10797,6 +10801,14 @@ function excRuleOpenModal(editIdx, defaults) {
         nameSpan.textContent = c.country_name_ko || c.country_name_en || ''
         item.appendChild(codeSpan)
         item.appendChild(nameSpan)
+        // 클릭 시 코드/명칭 입력 — 클로저 변수 직접 사용
+        item.addEventListener('mousedown', function(e) {
+          e.preventDefault()
+          codeEl.value = c.country_code
+          if (nameEl) nameEl.value = c.country_name_ko || c.country_name_en || ''
+          if (clearEl) clearEl.style.display = 'block'
+          dd.style.display = 'none'
+        })
         dd.appendChild(item)
       })
       if (list.length > 50) {
@@ -10806,37 +10818,14 @@ function excRuleOpenModal(editIdx, defaults) {
         dd.appendChild(moreEl)
       }
       dd.style.display = 'block'
-
-      // 항목 클릭 이벤트
-      dd.querySelectorAll('[data-code]').forEach(function(el) {
-        el.addEventListener('mousedown', function(e) {
-          e.preventDefault()
-          var codeEl = document.getElementById('_erf-country-code')
-          var nameEl = document.getElementById('_erf-country-name')
-          var clearEl = document.getElementById('_erf-country-clear')
-          if (codeEl) codeEl.value = el.getAttribute('data-code')
-          if (nameEl) nameEl.value = el.getAttribute('data-name')
-          if (clearEl) clearEl.style.display = 'block'
-          dd.style.display = 'none'
-        })
-      })
     }
 
-    function closeDropdown() {
-      var dd = document.getElementById('_erf-country-dropdown')
-      if (dd) dd.style.display = 'none'
-    }
+    function closeDropdown() { dd.style.display = 'none' }
 
-    var codeEl = document.getElementById('_erf-country-code')
-    var clearEl = document.getElementById('_erf-country-clear')
-    if (!codeEl) return
-
-    // 입력 이벤트: 1글자 이상이면 필터링 검색
+    // 입력 이벤트: 필터링 검색
     codeEl.addEventListener('input', function() {
       var q = codeEl.value.trim().toUpperCase()
-      var clearBtn = document.getElementById('_erf-country-clear')
-      var nameEl = document.getElementById('_erf-country-name')
-      if (clearBtn) clearBtn.style.display = q ? 'block' : 'none'
+      if (clearEl) clearEl.style.display = q ? 'block' : 'none'
       if (!q) {
         if (nameEl) nameEl.value = ''
         closeDropdown()
@@ -10844,16 +10833,15 @@ function excRuleOpenModal(editIdx, defaults) {
       }
       getCountryData().then(function(data) {
         var filtered = data.filter(function(c) {
-          var code = (c.country_code || '').toUpperCase()
+          var code   = (c.country_code    || '').toUpperCase()
           var nameKo = (c.country_name_ko || '').toUpperCase()
           var nameEn = (c.country_name_en || '').toUpperCase()
           return code.indexOf(q) === 0 || nameKo.indexOf(q) >= 0 || nameEn.indexOf(q) >= 0
         })
-        // 코드 앞글자 일치 → 우선 정렬
         filtered.sort(function(a, b) {
-          var ac = (a.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
-          var bc = (b.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
-          return ac - bc
+          var ai = (a.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
+          var bi = (b.country_code||'').toUpperCase().indexOf(q) === 0 ? 0 : 1
+          return ai - bi
         })
         renderDropdown(filtered)
       })
@@ -10861,30 +10849,24 @@ function excRuleOpenModal(editIdx, defaults) {
 
     // 포커스 시 전체 목록 표시 (빈칸일 때)
     codeEl.addEventListener('focus', function() {
-      var q = codeEl.value.trim()
-      if (!q) {
+      if (!codeEl.value.trim()) {
         getCountryData().then(function(data) { renderDropdown(data) })
       }
     })
 
-    // blur 시 드롭다운 닫기 (mousedown 이벤트 처리 후)
-    codeEl.addEventListener('blur', function() {
-      setTimeout(closeDropdown, 150)
-    })
+    // blur 시 드롭다운 닫기 (mousedown 처리 후 150ms)
+    codeEl.addEventListener('blur', function() { setTimeout(closeDropdown, 150) })
 
-    // ESC 키로 닫기
-    codeEl.addEventListener('keydown', function(e) {
-      if (e.key === 'Escape') closeDropdown()
-    })
+    // ESC 키
+    codeEl.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeDropdown() })
 
-    // 지우기(✕) 버튼
+    // 지우기 ✕ 버튼
     if (clearEl) {
       clearEl.addEventListener('click', function() {
-        var cEl = document.getElementById('_erf-country-code')
-        var nEl = document.getElementById('_erf-country-name')
-        if (cEl) { cEl.value = ''; cEl.focus() }
-        if (nEl) nEl.value = ''
+        codeEl.value = ''
+        if (nameEl) nameEl.value = ''
         clearEl.style.display = 'none'
+        codeEl.focus()
         closeDropdown()
       })
     }
