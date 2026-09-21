@@ -3154,6 +3154,42 @@ app.delete('/klean-aps-api/reset-all-data', (c) => {
 })
 
 // ============================================================
+// 국가마스터 API — mst_country (D1)
+// ============================================================
+
+// GET /klean-aps-api/master/countries — 전체 국가 목록
+app.get('/klean-aps-api/master/countries', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT code AS country_code, name_ko AS country_name_ko, name_en AS country_name_en FROM mst_country WHERE use_yn=\'Y\' ORDER BY name_ko'
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /klean-aps-api/master/countries/search?q=KR — 검색
+app.get('/klean-aps-api/master/countries/search', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const q = (c.req.query('q') || '').trim().toUpperCase()
+  if (!q) return c.json({ success: true, data: [] })
+  try {
+    const rows = await db.prepare(
+      `SELECT code AS country_code, name_ko AS country_name_ko, name_en AS country_name_en FROM mst_country
+       WHERE use_yn='Y' AND (code LIKE ? OR name_ko LIKE ? OR name_en LIKE ?)
+       ORDER BY name_ko LIMIT 20`
+    ).bind('%'+q+'%', '%'+q+'%', '%'+q+'%').all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
 // 제약조건 API — aps_constraints (D1)
 // ============================================================
 
@@ -10605,103 +10641,203 @@ function excRuleOpenModal(editIdx, defaults) {
   overlay.id = '_exc-rule-modal'
   overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;'
 
+  // ── 테마 감지: 다크/라이트 분기
+  var isDark = !document.documentElement.dataset.theme || document.documentElement.dataset.theme !== 'light'
+  var C = {
+    bg:         isDark ? '#1e1e2e' : '#ffffff',
+    border:     isDark ? '#3a3a5e' : '#cbd5e1',
+    inputBg:    isDark ? '#13131f' : '#f8fafc',
+    inputBorder:isDark ? '#3a3a5e' : '#94a3b8',
+    inputFocus: isDark ? '#7c3aed' : '#6d28d9',
+    text:       isDark ? '#e2e8f0' : '#0f172a',
+    textMuted:  isDark ? '#94a3b8' : '#475569',
+    textFaint:  isDark ? '#64748b' : '#64748b',
+    labelColor: isDark ? '#c4b5fd' : '#5b21b6',
+    hintColor:  isDark ? '#64748b' : '#64748b',
+    shadow:     isDark ? '0 24px 64px rgba(0,0,0,.7)' : '0 24px 64px rgba(0,0,0,.18)',
+  }
+
   var box = document.createElement('div')
-  box.style.cssText = 'background:var(--bg-card,#1e1e2e);border:1px solid var(--border,#2e2e4e);border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.7);padding:0;max-width:560px;width:95%;overflow:hidden;animation:_aModalIn .18s ease;'
+  box.style.cssText = 'background:'+C.bg+';border:1px solid '+C.border+';border-radius:16px;box-shadow:'+C.shadow+';padding:0;max-width:580px;width:95%;overflow:hidden;animation:_aModalIn .18s ease;max-height:90vh;overflow-y:auto;'
 
   // 헤더
   var hdr = document.createElement('div')
-  hdr.style.cssText = 'padding:16px 20px 12px;border-bottom:1px solid var(--border,#2e2e4e);display:flex;align-items:center;justify-content:space-between;'
+  hdr.style.cssText = 'padding:16px 20px 12px;border-bottom:1px solid '+C.border+';display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:'+C.bg+';z-index:1;'
   var hdrTitle = document.createElement('span')
-  hdrTitle.style.cssText = 'font-size:15px;font-weight:800;color:var(--text,#e2e8f0);'
+  hdrTitle.style.cssText = 'font-size:15px;font-weight:800;color:'+C.text+';'
   hdrTitle.innerHTML = '<i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가')
   var hdrClose = document.createElement('button')
   hdrClose.innerHTML = '<i class="fas fa-times"></i>'
-  hdrClose.style.cssText = 'background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;'
+  hdrClose.style.cssText = 'background:transparent;border:none;color:'+C.textMuted+';cursor:pointer;font-size:18px;padding:4px 8px;'
   hdrClose.onclick = function(){ overlay.parentNode && overlay.parentNode.removeChild(overlay) }
   hdr.appendChild(hdrTitle)
   hdr.appendChild(hdrClose)
 
   // 안내
   var info = document.createElement('div')
-  info.style.cssText = 'padding:10px 20px 0;font-size:12px;color:var(--text-muted,#888);'
-  info.innerHTML = '<i class="fas fa-info-circle" style="color:#a78bfa;margin-right:4px;"></i>모든 항목은 선택사항입니다. 입력한 조건을 <b>모두 만족</b>하는 오더가 분리됩니다.'
+  info.style.cssText = 'padding:10px 20px 0;font-size:12px;color:'+C.textMuted+';'
+  info.innerHTML = '<i class="fas fa-info-circle" style="color:#a78bfa;margin-right:4px;"></i>모든 항목은 선택사항입니다. 입력한 조건을 <b style="color:'+C.text+'">모두 만족</b>하는 오더가 분리됩니다.'
 
   // 폼
   var form = document.createElement('div')
-  form.style.cssText = 'padding:16px 20px;display:flex;flex-direction:column;gap:12px;'
+  form.style.cssText = 'padding:16px 20px;display:flex;flex-direction:column;gap:14px;'
 
-  // 필드 생성 헬퍼
+  // ── 공통 입력 스타일
+  var IS = 'width:100%;box-sizing:border-box;padding:8px 11px;border-radius:8px;border:1.5px solid '+C.inputBorder+';background:'+C.inputBg+';color:'+C.text+';font-size:13px;font-weight:500;outline:none;transition:border-color .15s;'
+  var IS_SM = IS + 'width:auto;'
+
+  // ── 필드 생성 헬퍼
   function fieldRow(label, inputHtml, hint) {
     var d = document.createElement('div')
-    d.style.cssText = 'display:grid;grid-template-columns:100px 1fr;gap:8px;align-items:start;'
-    d.innerHTML = '<label style="font-size:12px;font-weight:700;color:var(--text-muted,#888);padding-top:8px;text-align:right;">' + label + '</label>' +
-      '<div>' + inputHtml + (hint ? '<div style="font-size:11px;color:var(--text-faint,#666);margin-top:3px;">' + hint + '</div>' : '') + '</div>'
+    d.style.cssText = 'display:grid;grid-template-columns:88px 1fr;gap:10px;align-items:start;'
+    d.innerHTML =
+      '<label style="font-size:12px;font-weight:700;color:'+C.labelColor+';padding-top:9px;text-align:right;">'+ label +'</label>'+
+      '<div>'+ inputHtml + (hint ? '<div style="font-size:11px;color:'+C.hintColor+';margin-top:4px;">'+ hint +'</div>' : '') +'</div>'
     return d
   }
 
-  var inputStyle = 'width:100%;box-sizing:border-box;padding:7px 10px;border-radius:7px;border:1px solid var(--border,#2e2e4e);background:var(--bg-base,#13131f);color:var(--text,#e2e8f0);font-size:13px;outline:none;'
-
-  // 국가
-  form.appendChild(fieldRow('국가',
-    '<div style="display:flex;gap:6px;">' +
-    '<input id="_erf-country-code" placeholder="코드 예) KR" value="'+(defaults.countryCode||'')+'" style="'+inputStyle+'width:90px;" maxlength="10">' +
-    '<input id="_erf-country-name" placeholder="명 예) 한국" value="'+(defaults.countryName||'')+'" style="'+inputStyle+'">' +
+  // ── ① 국가 — mst_country DB 드롭다운 + 직접입력 fallback
+  var countryDatalistId = '_erf-country-list'
+  var countryRow = fieldRow('국가',
+    '<div style="display:flex;gap:6px;">'+
+    '<div style="position:relative;width:110px;">'+
+      '<input id="_erf-country-code" list="'+countryDatalistId+'" placeholder="예) KR" value="'+(defaults.countryCode||'')+'" autocomplete="off"'+
+      ' style="'+IS+'width:110px;" maxlength="10">'+
+      '<datalist id="'+countryDatalistId+'"></datalist>'+
+    '</div>'+
+    '<input id="_erf-country-name" placeholder="명 예) 한국" value="'+(defaults.countryName||'')+'" style="'+IS+'">'+
     '</div>',
-    '코드 | 명 형식으로 입력 (예: KR | 한국)'
-  ))
+    '코드 입력 시 자동완성 — 코드 선택하면 명칭 자동 입력'
+  )
+  form.appendChild(countryRow)
 
-  // 거래처
+  // 국가코드 자동완성: mst_country API 호출
+  ;(function loadCountryList() {
+    fetch('/klean-aps-api/master/countries')
+      .then(function(r){ return r.json() })
+      .then(function(j) {
+        if (!j.success || !Array.isArray(j.data)) return
+        var dl = document.getElementById(countryDatalistId)
+        if (!dl) return
+        j.data.forEach(function(c) {
+          var opt = document.createElement('option')
+          opt.value = c.country_code
+          opt.label = c.country_name_ko || c.country_name_en || ''
+          dl.appendChild(opt)
+        })
+        // 코드 선택 시 명칭 자동 입력
+        var codeEl = document.getElementById('_erf-country-code')
+        var nameEl = document.getElementById('_erf-country-name')
+        if (codeEl && nameEl) {
+          codeEl.addEventListener('input', function() {
+            var found = j.data.find(function(c){ return c.country_code === codeEl.value.trim().toUpperCase() })
+            if (found) {
+              codeEl.value = found.country_code
+              nameEl.value = found.country_name_ko || found.country_name_en || ''
+            }
+          })
+          codeEl.addEventListener('change', function() {
+            var found = j.data.find(function(c){ return c.country_code === codeEl.value.trim().toUpperCase() })
+            if (found) {
+              codeEl.value = found.country_code
+              nameEl.value = found.country_name_ko || found.country_name_en || ''
+            }
+          })
+        }
+      })
+      .catch(function(){}) // API 실패 시 직접 입력으로 fallback
+  })()
+
+  // ── ② 거래처
   form.appendChild(fieldRow('거래처',
-    '<div style="display:flex;gap:6px;">' +
-    '<input id="_erf-cust-code" placeholder="코드 예) 11111" value="'+(defaults.customerCode||'')+'" style="'+inputStyle+'width:110px;" maxlength="20">' +
-    '<input id="_erf-cust-name" placeholder="명 예) 깨끗한나라" value="'+(defaults.customerName||'')+'" style="'+inputStyle+'">' +
+    '<div style="display:flex;gap:6px;">'+
+    '<input id="_erf-cust-code" placeholder="코드 예) 11111" value="'+(defaults.customerCode||'')+'" style="'+IS+'width:120px;" maxlength="20">'+
+    '<input id="_erf-cust-name" placeholder="명 예) 깨끗한나라" value="'+(defaults.customerName||'')+'" style="'+IS+'">'+
     '</div>',
     '코드 | 명 형식으로 입력'
   ))
 
-  // 오더유형 (드롭다운 + 직접입력)
+  // ── ③ 오더유형 (드롭다운)
   var otOpts = _getOrderTypeOptions()
-  var otOptHtml = '<option value="">-- 선택 안 함 --</option>' + otOpts.map(function(t){ return '<option value="'+t+'"'+(defaults.orderType===t?' selected':'')+'>'+t+'</option>' }).join('')
+  var selectStyle = IS + 'cursor:pointer;appearance:auto;'
+  var otOptHtml = '<option value="" style="color:'+C.textMuted+'">-- 선택 안 함 --</option>' +
+    otOpts.map(function(t){ return '<option value="'+t+'"'+(defaults.orderType===t?' selected':'')+' style="color:'+C.text+';background:'+C.inputBg+'">'+t+'</option>' }).join('')
   form.appendChild(fieldRow('오더유형',
-    '<select id="_erf-order-type" style="'+inputStyle+'cursor:pointer;">' + otOptHtml + '</select>',
+    '<select id="_erf-order-type" style="'+selectStyle+'">'+ otOptHtml +'</select>',
     '판매오더의 오더유형과 일치'
   ))
 
-  // 지종코드
-  form.appendChild(fieldRow('지종코드',
-    '<div style="display:flex;gap:6px;">' +
-    '<input id="_erf-pt-code" placeholder="코드 예) H3SR" value="'+(defaults.paperTypeCode||'')+'" style="'+inputStyle+'width:100px;" maxlength="10">' +
-    '<input id="_erf-pt-name" placeholder="명 예) GS Manila" value="'+(defaults.paperTypeName||'')+'" style="'+inputStyle+'">' +
-    '</div>',
-    '자재코드 앞 4자리 기준 (예: H3SR, F2K1)'
-  ))
+  // ── ④ 지종코드 — MAT_MASTER_DATA에서 유니크 목록 + 명칭 자동 입력
+  var ptDatalistId = '_erf-pt-list'
+  // 유니크 지종 목록 추출
+  var ptMap = {}
+  if (typeof MAT_MASTER_DATA !== 'undefined' && Array.isArray(MAT_MASTER_DATA)) {
+    MAT_MASTER_DATA.forEach(function(m) {
+      if (m.paperTypeCode && !ptMap[m.paperTypeCode]) {
+        ptMap[m.paperTypeCode] = m.paperTypeName || ''
+      }
+    })
+  }
+  var ptList = Object.keys(ptMap).sort()
 
-  // 평량
+  var ptDatalistHtml = '<datalist id="'+ptDatalistId+'">' +
+    ptList.map(function(code){ return '<option value="'+code+'" label="'+ptMap[code]+'">'+ptMap[code]+'</option>' }).join('') +
+    '</datalist>'
+
+  var ptRow = fieldRow('지종코드',
+    '<div style="display:flex;gap:6px;">'+
+    '<div style="position:relative;width:110px;">'+
+      '<input id="_erf-pt-code" list="'+ptDatalistId+'" placeholder="예) S11" value="'+(defaults.paperTypeCode||'')+'" autocomplete="off"'+
+      ' style="'+IS+'width:110px;" maxlength="10">'+
+      ptDatalistHtml+
+    '</div>'+
+    '<input id="_erf-pt-name" placeholder="명 예) SC Manila" value="'+(defaults.paperTypeName||'')+'" style="'+IS+'">'+
+    '</div>',
+    '자재코드 앞 3~4자리 기준 — 코드 선택 시 명칭 자동 입력'
+  )
+  form.appendChild(ptRow)
+
+  // 지종코드 선택 시 명칭 자동 입력
+  setTimeout(function() {
+    var ptCodeEl = document.getElementById('_erf-pt-code')
+    var ptNameEl = document.getElementById('_erf-pt-name')
+    if (ptCodeEl && ptNameEl) {
+      function syncPtName() {
+        var code = ptCodeEl.value.trim().toUpperCase()
+        if (ptMap[code]) ptNameEl.value = ptMap[code]
+      }
+      ptCodeEl.addEventListener('input',  syncPtName)
+      ptCodeEl.addEventListener('change', syncPtName)
+    }
+  }, 50)
+
+  // ── ⑤ 평량
   form.appendChild(fieldRow('평량 (g/m²)',
-    '<input id="_erf-bw" type="number" placeholder="예) 300" value="'+(defaults.basisWeight||'')+'" style="'+inputStyle+'width:120px;" min="0" max="9999">',
+    '<input id="_erf-bw" type="number" placeholder="예) 300" value="'+(defaults.basisWeight||'')+'" style="'+IS+'width:130px;" min="0" max="9999">',
     '숫자만 입력 (g/m²)'
   ))
 
-  // 호기
+  // ── ⑥ 호기 (드롭다운)
   var mnOpts = _getMachineOptions()
-  var mnOptHtml = '<option value="">-- 선택 안 함 --</option>' + mnOpts.map(function(m){ return '<option value="'+m+'"'+(defaults.machineNo!=null && defaults.machineNo.toString()===m.toString()?' selected':'')+'>'+m+' 호기</option>' }).join('')
+  var mnOptHtml = '<option value="" style="color:'+C.textMuted+'">-- 선택 안 함 --</option>' +
+    mnOpts.map(function(m){ return '<option value="'+m+'"'+(defaults.machineNo!=null && defaults.machineNo.toString()===m.toString()?' selected':'')+' style="color:'+C.text+';background:'+C.inputBg+'">'+ m +' 호기</option>' }).join('')
   form.appendChild(fieldRow('호기',
-    '<select id="_erf-machine" style="'+inputStyle+'cursor:pointer;width:140px;">' + mnOptHtml + '</select>',
+    '<select id="_erf-machine" style="'+selectStyle+'width:150px;">'+ mnOptHtml +'</select>',
     '생산 호기 번호'
   ))
 
-  // 비고텍스트 (REMARK1)
+  // ── ⑦ 비고텍스트 (REMARK1)
   form.appendChild(fieldRow('비고텍스트',
-    '<input id="_erf-remark" placeholder="포함 텍스트 검색 예) 수출전용" value="'+(defaults.remark||'')+'" style="'+inputStyle+'">',
+    '<input id="_erf-remark" placeholder="포함 텍스트 검색 예) 수출전용" value="'+(defaults.remark||'')+'" style="'+IS+'">',
     'REMARK1 필드에 해당 텍스트가 포함된 오더 분리'
   ))
 
-  // 버튼
+  // ── 푸터 버튼
   var footer = document.createElement('div')
-  footer.style.cssText = 'padding:12px 20px 16px;border-top:1px solid var(--border,#2e2e4e);display:flex;justify-content:flex-end;gap:8px;'
+  footer.style.cssText = 'padding:12px 20px 16px;border-top:1px solid '+C.border+';display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:'+C.bg+';'
   var cancelBtn = document.createElement('button')
   cancelBtn.textContent = '취소'
-  cancelBtn.style.cssText = 'padding:9px 24px;border-radius:8px;border:1px solid var(--border,#2e2e4e);background:transparent;color:var(--text-muted,#888);font-size:13px;font-weight:600;cursor:pointer;'
+  cancelBtn.style.cssText = 'padding:9px 24px;border-radius:8px;border:1.5px solid '+C.border+';background:transparent;color:'+C.textMuted+';font-size:13px;font-weight:600;cursor:pointer;'
   cancelBtn.onclick = function(){ overlay.parentNode && overlay.parentNode.removeChild(overlay) }
   var saveBtn = document.createElement('button')
   saveBtn.textContent = isEdit ? '수정 저장' : '규칙 추가'
@@ -10710,12 +10846,12 @@ function excRuleOpenModal(editIdx, defaults) {
     var rule = {
       id:            isEdit ? (defaults.id || null) : null,
       ruleOrder:     isEdit ? (defaults.ruleOrder || editIdx+1) : (_excRules.length + 1),
-      countryCode:   (document.getElementById('_erf-country-code').value||'').trim(),
+      countryCode:   (document.getElementById('_erf-country-code').value||'').trim().toUpperCase(),
       countryName:   (document.getElementById('_erf-country-name').value||'').trim(),
       customerCode:  (document.getElementById('_erf-cust-code').value||'').trim(),
       customerName:  (document.getElementById('_erf-cust-name').value||'').trim(),
       orderType:     (document.getElementById('_erf-order-type').value||'').trim(),
-      paperTypeCode: (document.getElementById('_erf-pt-code').value||'').trim(),
+      paperTypeCode: (document.getElementById('_erf-pt-code').value||'').trim().toUpperCase(),
       paperTypeName: (document.getElementById('_erf-pt-name').value||'').trim(),
       basisWeight:   (document.getElementById('_erf-bw').value||'').trim(),
       machineNo:     (document.getElementById('_erf-machine').value||'').trim(),
@@ -10729,7 +10865,6 @@ function excRuleOpenModal(editIdx, defaults) {
     saveBtn.textContent = '저장 중...'
     var payload = _ruleToPayload(rule, rule.ruleOrder)
     if (isEdit && rule.id) {
-      // 수정: PUT /exc-rules/:id
       fetch('/klean-aps-api/exc-rules/' + rule.id, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -10744,17 +10879,12 @@ function excRuleOpenModal(editIdx, defaults) {
             overlay.parentNode && overlay.parentNode.removeChild(overlay)
             toast('규칙이 수정되었습니다.', 'ok')
           } else {
-            saveBtn.disabled = false
-            saveBtn.textContent = '수정 저장'
+            saveBtn.disabled = false; saveBtn.textContent = '수정 저장'
             toast('저장 실패: ' + (j.message||'오류'), 'err')
           }
         })
-        .catch(function(e){
-          saveBtn.disabled = false; saveBtn.textContent = '수정 저장'
-          toast('저장 중 오류가 발생했습니다.', 'err')
-        })
+        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '수정 저장'; toast('저장 중 오류가 발생했습니다.', 'err') })
     } else {
-      // 추가: POST /exc-rules
       fetch('/klean-aps-api/exc-rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -10770,15 +10900,11 @@ function excRuleOpenModal(editIdx, defaults) {
             overlay.parentNode && overlay.parentNode.removeChild(overlay)
             toast('규칙이 추가되었습니다.', 'ok')
           } else {
-            saveBtn.disabled = false
-            saveBtn.textContent = '규칙 추가'
+            saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'
             toast('저장 실패: ' + (j.message||'오류'), 'err')
           }
         })
-        .catch(function(e){
-          saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'
-          toast('저장 중 오류가 발생했습니다.', 'err')
-        })
+        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'; toast('저장 중 오류가 발생했습니다.', 'err') })
     }
   }
   footer.appendChild(cancelBtn)
@@ -10792,6 +10918,15 @@ function excRuleOpenModal(editIdx, defaults) {
   document.body.appendChild(overlay)
   overlay.addEventListener('click', function(e){ if(e.target===overlay) overlay.parentNode.removeChild(overlay) })
   document.addEventListener('keydown', function esc(e){ if(e.key==='Escape'&&overlay.parentNode){ overlay.parentNode.removeChild(overlay); document.removeEventListener('keydown',esc) } })
+
+  // focus-ring 스타일 주입 (한 번만)
+  if (!document.getElementById('_erf-focus-style')) {
+    var st = document.createElement('style')
+    st.id = '_erf-focus-style'
+    st.textContent = '#_exc-rule-modal input:focus, #_exc-rule-modal select:focus { outline:none; border-color:#7c3aed !important; box-shadow:0 0 0 3px rgba(124,58,237,.18); }'
+    document.head.appendChild(st)
+  }
+
   // 첫 입력창 포커스
   setTimeout(function(){ var f=document.getElementById('_erf-country-code'); if(f)f.focus() }, 80)
 }
