@@ -35,7 +35,7 @@ const machines: any[] = [
     fourPokMinWidth: 630, mimi: 30, noProdLimit: 625,
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
-    note: '620×4폭 불가 / 620×3 + 640×1 가능',
+    note: '620×4폭 불가 | 545 + 940 + 470×2(배폭)+30 = 총 2,455mm 가능',
     // ── 점보롤 평량별 최대 권취 길이 (m) ──────────────────────
     lengthLimits: [
       { basisWeight: 200, maxLen: 23000 },
@@ -6193,7 +6193,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px;">메모</div>
       <div style="margin-bottom:4px;">
         <label class="form-label">비고 / 특이사항</label>
-        <textarea id="mf-note" class="form-input" rows="2" placeholder="예: 620×4폭 불가 / 620×3 + 640×1 가능" style="resize:vertical;min-height:52px;"></textarea>
+        <textarea id="mf-note" class="form-input" rows="2" placeholder="예: 620×4폭 불가 | 545 + 940 + 470×2(배폭)+30 = 총 2,455mm 가능" style="resize:vertical;min-height:52px;"></textarea>
       </div>
     </div>
 
@@ -6295,7 +6295,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <div class="form-group">
                   <label class="form-label"><i class="fas fa-compress-arrows-alt" style="color:#fbbf24;font-size:9px;margin-right:3px;"></i>4폭 최소 1폭 크기 (mm)</label>
                   <input type="number" class="form-input" id="c-m2-4pok-min" value="630" min="0" max="9999">
-                  <span class="form-hint">4폭 조합 시 각 지폭 최소값</span>
+                  <span class="form-hint">4폭 조합 시 최소 1폭 이상이 이 값 이상이어야 함</span>
                 </div>
               </div>
             </div>
@@ -9478,7 +9478,9 @@ function renderMachineTable(data) {
   }
 
   const rows = data.map((m) => {
-    const fourPok = m.fourPokMinWidth ? '1폭 이상 ' + m.fourPokMinWidth.toLocaleString() + ' mm 이상' : '<span style="color:var(--text-faint);">조건 없음</span>'
+    const fourPok = m.fourPokMinWidth
+      ? '4폭 중 <b>1폭 이상</b> ' + m.fourPokMinWidth.toLocaleString() + ' mm 이상'
+      : '<span style="color:var(--text-faint);">조건 없음</span>'
     const bwExc   = m.bwExceptionList
       ? m.bwExceptionList + 'g/m² → 최대 ' + (m.bwExceptionMaxWidth ? m.bwExceptionMaxWidth.toLocaleString() + ' mm' : '-')
       : '<span style="color:var(--text-faint);">없음</span>'
@@ -9658,6 +9660,7 @@ function renderMachineTable(data) {
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">4폭 최소조건</div>' +
           '<div style="font-size:12px;font-weight:600;color:var(--text-muted);">'+fourPok+'</div>' +
+          (m.fourPokMinWidth ? '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">최소 1폭 ≥ '+m.fourPokMinWidth+'mm</div>' : '') +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">배폭 미미</div>' +
