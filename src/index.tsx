@@ -12616,20 +12616,8 @@ function runCombinationAlgorithm(orders, mode) {
           }
         }
 
-        // 필수배폭: 오더가 1개도 없으면 (위에서 return됐을 것이므로 여기선 ≥1 보장)
-        // 필수배폭인데 오더 1개 → 미배치 (파트너 없음)
-        if (mustDouble && available.length < 2) {
-          available.forEach(function(o) {
-            o._unassignedReason = o._unassignedReason ||
-              (pw <= noProdLim
-                ? '협폭 단독 배폭 불가 — 동일지폭 오더 부족 (' + pw + 'mm)'
-                : '889mm 이하 배폭 필요 — 동일지폭 파트너 부족 (' + pw + 'mm)')
-          })
-          return
-        }
-
-        // 선택배폭: 오더 1개여도 배폭 가능 (N배폭으로 점보롤 1개 생산)
-        // 단, maxN < 2이면 이미 위에서 return됨
+        // 오더 1개여도 그 자체를 N배폭으로 생산 가능 (470mm×2=940mm+미미, 길이/N)
+        // 파트너 오더가 없어도 단독 N배폭 허용 → 미배치 처리 제거
 
         // ── pool에서 N개씩 세트로 묶어 점보롤 콤보 구성 ──────────
         // 오더가 1개인 경우에도 bestN=maxN으로 배폭 1세트 처리
@@ -13591,49 +13579,42 @@ function runCombinationAlgorithm(orders, mode) {
     var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + pl_
     var grpWidths = (grpWidthMap[grpKey_] || []).filter(function(w){ return w > 0 })
     var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+    var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
     if (pw < thresh889_) {
-      // 그룹 내 자기 혼자 → 배폭 파트너 없음
+      // 그룹 내 자기 혼자인 경우
       if (grpWidths.length === 1) {
-        var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
         if (pw >= thresh889d_) {
+          // thresh889d 이상 ~ thresh889 미만: 단독 1폭 불가, 배폭도 불가 기준 초과
           o._unassignedReason = thresh889d_+'mm 이상 단독 1폭 — 배폭 불가 기준 초과 ('+pw+'mm)'
           return
         }
-        // thresh889d 미만 → 배폭 가능하지만 파트너 없음
-        o._unassignedReason = thresh889_+'mm 미만 배폭 필요 — 묶을 파트너 오더 없음 ('+pw+'mm)'
-        return
+        // thresh889d 미만 → 단독 N배폭 생산 가능 (파트너 불필요) → 미배치 아님, 계속 진행
       }
     }
 
-    // ④ 협폭 단독 생산 불가 (noProdLimit 이하인데 그룹에 자기 혼자)
-    if (noprod > 0 && pw <= noprod && grpWidths.length === 1) {
-      o._unassignedReason = '협폭 단독 (' + pw + 'mm ≤ ' + noprod + 'mm, 묶을 오더 없음)'
-      return
-    }
+    // ④ 협폭(noProdLimit 이하): 단독 N배폭으로 생산 가능하므로 미배치 처리 안 함
+    // (470mm × 2 = 940mm+미미 점보롤 단독 생산 가능)
 
-    // ⑤ [Fix3] 그룹 내 최소지폭 달성 불가 판별 (정확한 계산)
-    // 그룹 전체 오더 지폭을 내림차순 정렬 후 상위 maxPok개 선택 → 실제 달성 가능 최대 totalW 계산
+    // ⑤ [Fix3] 그룹 내 최소지폭 달성 불가 판별 (배폭 고려)
+    // 단독 오더도 N배폭으로 minW 달성 가능한지 확인
     if (mnW > 0) {
+      // N배폭으로 달성 가능한 최대폭 = pw * maxPok + mimi * (maxPok-1)
+      var maxNpok = Math.min(mxPok, Math.floor((mxW + mimi_) / (pw + mimi_)))
+      var bestDoubleW = pw * maxNpok + mimi_ * (maxNpok - 1)
+      // 여러 오더 조합으로 달성 가능한 최대폭도 계산
       var sortedWidths = grpWidths.slice().sort(function(a,b){return b-a})
       var topN = sortedWidths.slice(0, mxPok)
-      // topN개의 지폭으로 달성 가능한 최대 totalW = 합 + 미미*(폭수-1)
       var bestTotal = topN.reduce(function(s, w, i) { return s + w + (i > 0 ? mimi_ : 0) }, 0)
-      if (bestTotal < mnW) {
-        // 최선 조합으로도 minW 미달 → 물리적으로 불가능
+      var bestPossible = Math.max(bestDoubleW, bestTotal)
+      if (bestPossible < mnW) {
         o._unassignedReason = '그룹 내 최소지폭(' + mnW + 'mm) 달성불가' +
-          ' [최선=' + bestTotal + 'mm, ' + topN.length + '폭: ' + topN.join('+') + ']'
+          ' [최선=' + bestPossible + 'mm]'
         return
       }
     }
 
-    // ⑥ 단독 1폭 배치 시 minW 달성 불가 (그룹 전체는 가능하지만 이 오더만 남음)
-    if (mnW > 0 && grpWidths.length === 1) {
-      var solo1Pok = pw  // 미미 없음
-      if (solo1Pok < mnW) {
-        o._unassignedReason = '단독 1폭 최소지폭 미달 (' + pw + 'mm < ' + mnW + 'mm)'
-        return
-      }
-    }
+    // ⑥ 단독일 때 1폭으로는 minW 미달이지만 N배폭으로 달성 가능 → 미배치 아님, 배폭 알고리즘으로 처리
+    // (예: 470mm × maxN배폭 ≥ minWidth → 배폭 처리 가능)
 
     // ⑦ 일반 조합 미배치 — BFD 알고리즘이 버킷에 넣지 못한 경우
     // 그룹은 있고 제약도 위반 없지만 BFD 단계에서 배치 못함
