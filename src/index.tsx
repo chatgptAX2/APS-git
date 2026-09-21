@@ -12784,35 +12784,71 @@ function runCombinationAlgorithm(orders, mode) {
       return rawWidth
     }
 
+    // BFD 슬롯 하나가 proxy(_isDWidthProxy)일 때 실제 지폭 개수를 반환
+    // 일반 오더: 1, 배폭 proxy: _dwidthBkt._nWidth (예: 470mm×2 → 2)
+    function orderRealPokCount(o) {
+      if (o._isDWidthProxy && o._dwidthBkt) return (o._dwidthBkt._nWidth || 1)
+      return 1
+    }
+    // 현재 버킷의 실제 지폭 총합 (proxy nWidth 반영)
+    function realPokCount(orders) {
+      var cnt = 0
+      for (var i = 0; i < orders.length; i++) cnt += orderRealPokCount(orders[i])
+      return cnt
+    }
+
     function checkConstraints(currentOrders, currentRaw, newOrder) {
-      var n = currentOrders.length  // 추가 전 폭 수
-      if (n >= maxPok) return false
+      // ── 슬롯 수 체크: proxy는 실제 nWidth만큼 슬롯 소비 ──────────────────
+      var curReal  = realPokCount(currentOrders)
+      var addReal  = orderRealPokCount(newOrder)
+      if (curReal + addReal > maxPok) return false
+
       var newRaw    = currentRaw + newOrder._pw
-      var newTotal  = calcTotalW(newRaw, n + 1)
+      var newTotal  = calcTotalW(newRaw, curReal + addReal)
 
       // ① 최대 지폭 초과 → 항상 거부
       if (newTotal > maxW) return false
 
       // ② 최소 지폭 검사 (모든 슬롯에서 적용)
       if (minW > 0) {
-        var newPokCount = n + 1
-        if (newPokCount === maxPok) {
+        var newRealCount = curReal + addReal
+        if (newRealCount === maxPok) {
           // 마지막 슬롯: 완성된 totalW가 minW 미달이면 거부
           if (newTotal < minW) return false
         } else {
           // 중간 슬롯: 남은 슬롯을 최대로 채워도 minW에 못 미치면 거부
           // 남은 슬롯 * (슬롯당 최대 기여 = maxW/maxPok) 이 minW-newTotal 보다 작으면 불가
           // BFD 혼폭 조합에서 미미는 없음 — rawWidth 합산만으로 판단
-          var slotsLeft = maxPok - newPokCount
+          var slotsLeft = maxPok - newRealCount
           var maxPerSlot = Math.floor(maxW / maxPok)
           var bestCaseTotal = newTotal + slotsLeft * maxPerSlot
           if (bestCaseTotal < minW) return false
         }
       }
 
-      // ③ 4폭 최소 폭 조건 (2호기): 마지막 슬롯에서 모든 폭 ≥ fourPokMin
-      if (fourPokMin > 0 && n + 1 === maxPok) {
-        var allW = currentOrders.map(function(o) { return o._pw }).concat([newOrder._pw])
+      // ③ 4폭 최소 폭 조건 (2호기): 실제 지폭 수가 maxPok에 도달할 때
+      //    proxy는 내부 실제 폭(원래 오더의 _pw)으로 펼쳐서 체크
+      //    Ex) 970mm proxy(470×2) + 640 + 720 → allW=[470,470,640,720] → 470<630 → 거부
+      if (fourPokMin > 0 && curReal + addReal === maxPok) {
+        var allW = []
+        currentOrders.forEach(function(o) {
+          if (o._isDWidthProxy && o._dwidthBkt) {
+            // proxy → 내부 실제 오더들의 폭으로 펼침
+            o._dwidthBkt.orders.forEach(function(ro) {
+              allW.push(ro._pw || ro.paperWidth || 0)
+            })
+          } else {
+            allW.push(o._pw)
+          }
+        })
+        // 추가 오더도 동일하게 처리
+        if (newOrder._isDWidthProxy && newOrder._dwidthBkt) {
+          newOrder._dwidthBkt.orders.forEach(function(ro) {
+            allW.push(ro._pw || ro.paperWidth || 0)
+          })
+        } else {
+          allW.push(newOrder._pw)
+        }
         if (allW.some(function(w) { return w < fourPokMin })) return false
       }
       return true
