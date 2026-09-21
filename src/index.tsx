@@ -12796,7 +12796,20 @@ function runCombinationAlgorithm(orders, mode) {
     //  • 납기 긴급도 높은 오더를 우선 포함
     //  • DP subset-sum 방식 (오더 수 제한으로 성능 안전)
     // ════════════════════════════════════════════════════════════
-    var remaining = sorted.slice()  // 아직 배치되지 않은 오더
+    var remaining = sorted.filter(function(o) {
+      // 545mm 미만(mustDouble) 오더는 buildDoubleWidthBuckets에서 반드시
+      // dwidthLocked로 처리되거나 _unassignedReason이 붙어야 함.
+      // 혹시라도 sorted에 남은 mustDouble 오더가 있으면 BFD에 직접 투입하지 않음.
+      // → 미배치로 처리 (already tagged or tag now)
+      var opw = o._pw || o.paperWidth || 0
+      if (opw > 0 && opw < thresh545) {
+        if (!o._unassignedReason) {
+          o._unassignedReason = '545mm 미만 단독 1폭 생산 불가 — 배폭 처리 누락 (' + opw + 'mm)'
+        }
+        return false  // BFD remaining에서 제외
+      }
+      return true
+    })  // 아직 배치되지 않은 오더
     var lockedBuckets = []          // Zero-loss 확정 버킷
 
     // Exact Fit 탐색 반복 (남은 오더로 계속 시도)
