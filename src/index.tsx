@@ -10769,23 +10769,41 @@ function excRuleOpenModal(editIdx, defaults) {
     function renderDropdown(list) {
       var dd = document.getElementById('_erf-country-dropdown')
       if (!dd) return
+      // 기존 내용 초기화
+      while (dd.firstChild) dd.removeChild(dd.firstChild)
+
       if (!list || list.length === 0) {
-        dd.innerHTML = '<div style="padding:10px 14px;font-size:12px;color:'+C.textMuted+';">검색 결과 없음</div>'
+        var emptyEl = document.createElement('div')
+        emptyEl.style.cssText = 'padding:10px 14px;font-size:12px;color:'+C.textMuted+';'
+        emptyEl.textContent = '검색 결과 없음'
+        dd.appendChild(emptyEl)
         dd.style.display = 'block'
         return
       }
-      dd.innerHTML = list.slice(0, 50).map(function(c, i) {
-        return '<div data-code="'+c.country_code+'" data-name="'+(c.country_name_ko||c.country_name_en||'')+'"'+
-          ' style="padding:8px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:13px;border-bottom:1px solid '+C.inputBorder+';color:'+C.text+';"'+
-          ' onmouseenter="this.style.background=\''+C.accent+'22\'"'+
-          ' onmouseleave="this.style.background=\'transparent\'"'+
-          '>'+
-          '<span style="font-weight:700;color:'+C.accent+';min-width:36px;">'+c.country_code+'</span>'+
-          '<span style="flex:1;padding-left:10px;color:'+C.text+';">'+( c.country_name_ko || c.country_name_en || '')+'</span>'+
-          '</div>'
-      }).join('')
+
+      // DOM 직접 생성 (innerHTML 이스케이프 문제 방지)
+      list.slice(0, 50).forEach(function(c) {
+        var item = document.createElement('div')
+        item.setAttribute('data-code', c.country_code)
+        item.setAttribute('data-name', c.country_name_ko || c.country_name_en || '')
+        item.style.cssText = 'padding:8px 14px;cursor:pointer;display:flex;align-items:center;font-size:13px;border-bottom:1px solid '+C.inputBorder+';color:'+C.text+';'
+        item.addEventListener('mouseenter', function(){ item.style.background = C.accent + '22' })
+        item.addEventListener('mouseleave', function(){ item.style.background = 'transparent' })
+        var codeSpan = document.createElement('span')
+        codeSpan.style.cssText = 'font-weight:700;color:'+C.accent+';min-width:40px;flex-shrink:0;'
+        codeSpan.textContent = c.country_code
+        var nameSpan = document.createElement('span')
+        nameSpan.style.cssText = 'flex:1;padding-left:10px;color:'+C.text+';'
+        nameSpan.textContent = c.country_name_ko || c.country_name_en || ''
+        item.appendChild(codeSpan)
+        item.appendChild(nameSpan)
+        dd.appendChild(item)
+      })
       if (list.length > 50) {
-        dd.innerHTML += '<div style="padding:7px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;">'+list.length+'건 중 50건 표시 — 더 입력하면 좁혀짐</div>'
+        var moreEl = document.createElement('div')
+        moreEl.style.cssText = 'padding:7px 14px;font-size:11px;color:'+C.textMuted+';text-align:center;'
+        moreEl.textContent = list.length+'건 중 50건 표시 — 더 입력하면 좁혀짐'
+        dd.appendChild(moreEl)
       }
       dd.style.display = 'block'
 
