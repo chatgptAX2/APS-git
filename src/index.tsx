@@ -6279,6 +6279,30 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div class="section-card">
           <div class="section-title"><i class="fas fa-search" style="color:#60a5fa;"></i>조회 조건</div>
           <div class="section-body" style="display:flex;flex-direction:column;gap:10px;">
+            <!-- 판매오더번호 (단건 + 복수선택) -->
+            <div class="form-group">
+              <label class="form-label">판매오더번호</label>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <input type="text" class="form-input" id="sim-orderNo"
+                  placeholder="전체"
+                  style="flex:1;min-width:0;"
+                  title="단일 오더번호 입력 또는 복수선택 버튼 사용">
+                <button id="btn-sim-multi-order" onclick="openOrderNoModal()"
+                  title="복수 오더번호 선택"
+                  style="flex-shrink:0;padding:0 9px;height:32px;border-radius:6px;border:1px solid #6366f1;background:rgba(99,102,241,.15);color:#a5b4fc;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;transition:all .15s;white-space:nowrap;">
+                  <i class="fas fa-list-check"></i> 복수선택
+                </button>
+              </div>
+              <!-- 복수선택된 오더 수 표시 -->
+              <div id="sim-orderNo-count" style="display:none;margin-top:4px;font-size:11px;color:#a5b4fc;display:flex;align-items:center;gap:6px;">
+                <i class="fas fa-check-circle" style="color:#6366f1;"></i>
+                <span id="sim-orderNo-count-text"></span>
+                <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:11px;padding:0 2px;" title="초기화">
+                  <i class="fas fa-times"></i>
+                </button>
+              </div>
+            </div>
+
             <div class="form-group">
               <label class="form-label">플랜트</label>
               <select class="form-select" id="sim-plant">
@@ -6568,6 +6592,74 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   </div>
 </div><!-- /page-simulation -->
+
+<!-- ══ 판매오더번호 복수선택 모달 ══ -->
+<div id="order-no-modal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,.75);backdrop-filter:blur(4px);">
+  <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(540px,95vw);background:var(--bg-card);border-radius:14px;border:1.5px solid #6366f144;box-shadow:0 24px 64px rgba(0,0,0,.7);display:flex;flex-direction:column;max-height:85vh;overflow:hidden;">
+
+    <!-- 헤더 -->
+    <div style="padding:18px 20px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0;">
+      <i class="fas fa-list-check" style="color:#818cf8;font-size:16px;"></i>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:15px;font-weight:700;color:var(--text);">판매오더번호 복수선택</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">오더번호를 입력하거나 엑셀에서 복사하여 붙여넣기 하세요 (최대 50개)</div>
+      </div>
+      <button onclick="closeOrderNoModal()" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;padding:4px;line-height:1;">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+
+    <!-- 입력 영역 -->
+    <div style="padding:16px 20px;flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+
+      <!-- 붙여넣기 안내 -->
+      <div style="padding:10px 13px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);border-radius:8px;font-size:12px;color:var(--text-subtle);line-height:1.6;">
+        <b style="color:#a5b4fc;"><i class="fas fa-lightbulb"></i> 입력 방법</b><br>
+        • 오더번호 하나씩 줄바꿈 입력<br>
+        • 엑셀에서 한 열(50행 이내) 복사 후 <b style="color:#a5b4fc;">Ctrl+V</b> 붙여넣기<br>
+        • 탭·쉼표·공백으로 구분된 값도 자동 분리
+      </div>
+
+      <!-- 텍스트 입력 영역 -->
+      <div style="position:relative;">
+        <textarea id="order-no-textarea"
+          placeholder="50137471&#10;50138882&#10;50139001&#10;..."
+          maxlength="5000"
+          oninput="onOrderNoInput()"
+          onpaste="onOrderNoPaste(event)"
+          style="width:100%;height:180px;resize:vertical;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:13px;font-family:monospace;line-height:1.7;outline:none;box-sizing:border-box;"
+        ></textarea>
+        <div id="order-no-char-hint" style="position:absolute;bottom:8px;right:10px;font-size:10px;color:var(--text-faint);pointer-events:none;">0 / 50</div>
+      </div>
+
+      <!-- 미리보기 태그 영역 -->
+      <div id="order-no-preview" style="display:none;">
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;font-weight:600;">
+          <i class="fas fa-eye" style="color:#6366f1;"></i> 인식된 오더번호
+          <span id="order-no-preview-count" style="margin-left:6px;padding:1px 7px;border-radius:9px;background:rgba(99,102,241,.2);color:#a5b4fc;font-size:11px;font-weight:700;"></span>
+          <span id="order-no-warn" style="margin-left:6px;font-size:11px;color:#f87171;display:none;"></span>
+        </div>
+        <div id="order-no-tags" style="display:flex;flex-wrap:wrap;gap:5px;max-height:120px;overflow-y:auto;padding:8px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border);"></div>
+      </div>
+    </div>
+
+    <!-- 푸터 -->
+    <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0;background:var(--bg-card);">
+      <button onclick="clearOrderNoModal()"
+        style="padding:8px 16px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;">
+        <i class="fas fa-eraser"></i> 초기화
+      </button>
+      <button onclick="closeOrderNoModal()"
+        style="padding:8px 16px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);font-size:13px;font-weight:600;cursor:pointer;">
+        취소
+      </button>
+      <button id="btn-order-no-apply" onclick="applyOrderNos()" disabled
+        style="padding:8px 20px;border-radius:7px;border:none;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-size:13px;font-weight:700;cursor:pointer;opacity:.5;transition:opacity .15s;">
+        <i class="fas fa-check"></i> 적용
+      </button>
+    </div>
+  </div>
+</div>
 
 <!-- ══ 수기 조합 생성/편집 모달 ══ -->
 <div id="manual-combo-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);overflow:auto;">
@@ -7641,6 +7733,193 @@ function goPage(p) {
        <input type="date"  id="FOO"     style="display:none">
      </div>
 ══════════════════════════════════════ */
+
+/* ══════════════════════════════════════════════════════════
+   판매오더번호 복수선택 모달
+══════════════════════════════════════════════════════════ */
+
+// 최종 적용된 오더번호 배열 (전역)
+var _selectedOrderNos = []
+
+/** 모달 열기 */
+function openOrderNoModal() {
+  const modal = document.getElementById('order-no-modal')
+  if (!modal) return
+  modal.style.display = 'block'
+  // 기존 선택값 복원
+  const ta = document.getElementById('order-no-textarea')
+  if (ta) {
+    ta.value = _selectedOrderNos.join('\n')
+    onOrderNoInput()
+    setTimeout(() => ta.focus(), 100)
+  }
+}
+
+/** 모달 닫기 */
+function closeOrderNoModal() {
+  const modal = document.getElementById('order-no-modal')
+  if (modal) modal.style.display = 'none'
+}
+
+/** 모달 초기화 */
+function clearOrderNoModal() {
+  const ta = document.getElementById('order-no-textarea')
+  if (ta) { ta.value = ''; onOrderNoInput() }
+}
+
+/** 텍스트 입력 변화 처리 */
+function onOrderNoInput() {
+  const ta = document.getElementById('order-no-textarea')
+  if (!ta) return
+  const parsed = _parseOrderNos(ta.value)
+  _renderOrderNoPreview(parsed)
+}
+
+/** 붙여넣기 이벤트 — 탭/쉼표/공백 구분자 일괄 처리 */
+function onOrderNoPaste(e) {
+  e.preventDefault()
+  const raw = (e.clipboardData || window.clipboardData).getData('text')
+  const ta  = document.getElementById('order-no-textarea')
+  if (!ta) return
+  // 탭/쉼표를 줄바꿈으로 통일 후 삽입
+  const converted = raw.replace(/\t/g, '\n').replace(/,/g, '\n')
+  // 현재 커서 위치에 삽입
+  const start = ta.selectionStart
+  const end   = ta.selectionEnd
+  const before = ta.value.substring(0, start)
+  const after  = ta.value.substring(end)
+  ta.value = before + converted + after
+  ta.selectionStart = ta.selectionEnd = start + converted.length
+  onOrderNoInput()
+}
+
+/** 문자열 → 오더번호 배열 파싱 (최대 50개) */
+function _parseOrderNos(raw) {
+  if (!raw || !raw.trim()) return []
+  return raw
+    .split(/[\n\r\t,]+/)          // 줄바꿈·탭·쉼표 분리
+    .map(function(s){ return s.replace(/\s+/g,'') }) // 공백 제거
+    .filter(function(s){ return s.length > 0 })       // 빈값 제거
+    .filter(function(s,i,a){ return a.indexOf(s)===i }) // 중복 제거
+    .slice(0, 50)                  // 최대 50개
+}
+
+/** 미리보기 태그 렌더링 */
+function _renderOrderNoPreview(nos) {
+  const preview  = document.getElementById('order-no-preview')
+  const tags     = document.getElementById('order-no-tags')
+  const countEl  = document.getElementById('order-no-preview-count')
+  const warnEl   = document.getElementById('order-no-warn')
+  const hint     = document.getElementById('order-no-char-hint')
+  const applyBtn = document.getElementById('btn-order-no-apply')
+  const ta       = document.getElementById('order-no-textarea')
+
+  // 글자수 힌트
+  if (hint) hint.textContent = nos.length + ' / 50'
+
+  if (nos.length === 0) {
+    if (preview)  preview.style.display  = 'none'
+    if (applyBtn) { applyBtn.disabled = true; applyBtn.style.opacity = '.5' }
+    return
+  }
+
+  if (preview) preview.style.display = 'block'
+  if (countEl) countEl.textContent = nos.length + '개'
+
+  // 50개 초과 경고 (이미 slice했으므로 원본 비교)
+  const rawNos = _parseOrderNos(ta ? ta.value : '')
+  if (warnEl) {
+    const total = (ta ? ta.value : '')
+      .split(/[\n\r\t,]+/).map(function(s){ return s.replace(/\s+/g,'') })
+      .filter(function(s){ return s.length > 0 })
+    if (total.length > 50) {
+      warnEl.style.display = 'inline'
+      warnEl.textContent = '⚠ ' + total.length + '개 입력됨 — 50개 초과분 제거됨'
+    } else {
+      warnEl.style.display = 'none'
+    }
+  }
+
+  // 태그 렌더링
+  if (tags) {
+    tags.innerHTML = nos.map(function(no) {
+      return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:12px;background:rgba(99,102,241,.2);border:1px solid rgba(99,102,241,.35);color:#c7d2fe;font-size:12px;font-family:monospace;font-weight:600;">'
+           + '<i class="fas fa-hashtag" style="font-size:9px;color:#818cf8;"></i>'
+           + no
+           + '</span>'
+    }).join('')
+  }
+
+  if (applyBtn) { applyBtn.disabled = false; applyBtn.style.opacity = '1' }
+}
+
+/** 적용 버튼 → 선택 오더번호 확정 */
+function applyOrderNos() {
+  const ta = document.getElementById('order-no-textarea')
+  if (!ta) return
+  const nos = _parseOrderNos(ta.value)
+  if (nos.length === 0) { clearOrderNos(); closeOrderNoModal(); return }
+
+  _selectedOrderNos = nos
+
+  // 단건 입력 필드 업데이트
+  const singleInput = document.getElementById('sim-orderNo')
+  if (singleInput) {
+    if (nos.length === 1) {
+      singleInput.value = nos[0]
+      singleInput.style.opacity = '1'
+    } else {
+      singleInput.value = ''
+      singleInput.placeholder = nos.length + '개 오더번호 선택됨'
+      singleInput.style.opacity = '.5'
+    }
+  }
+
+  // 카운트 배지 표시
+  _updateOrderNoCountBadge()
+  closeOrderNoModal()
+  toast(nos.length + '개 오더번호가 조회조건에 적용되었습니다.', 'ok')
+}
+
+/** 카운트 배지 갱신 */
+function _updateOrderNoCountBadge() {
+  const countDiv  = document.getElementById('sim-orderNo-count')
+  const countText = document.getElementById('sim-orderNo-count-text')
+  if (!countDiv || !countText) return
+  if (_selectedOrderNos.length > 1) {
+    countDiv.style.display = 'flex'
+    countText.textContent  = _selectedOrderNos.length + '개 오더번호 선택됨'
+  } else {
+    countDiv.style.display = 'none'
+  }
+}
+
+/** 오더번호 선택 초기화 */
+function clearOrderNos() {
+  _selectedOrderNos = []
+  const singleInput = document.getElementById('sim-orderNo')
+  if (singleInput) { singleInput.value = ''; singleInput.placeholder = '전체'; singleInput.style.opacity = '1' }
+  const countDiv = document.getElementById('sim-orderNo-count')
+  if (countDiv) countDiv.style.display = 'none'
+}
+
+/** ESC 키로 모달 닫기 */
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') {
+    if (document.getElementById('order-no-modal') &&
+        document.getElementById('order-no-modal').style.display === 'block') {
+      closeOrderNoModal()
+    }
+  }
+})
+
+/** 모달 바깥 클릭 시 닫기 */
+document.getElementById('order-no-modal') && document.getElementById('order-no-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeOrderNoModal()
+})
+
+/* ══════════════════════════════════════════════════════════ */
+
 function _dateRawKey(el, e) {
   if (e.key === 'Enter') { e.preventDefault(); _dateApply(el) }
 }
@@ -11976,12 +12255,19 @@ async function simGenerate() {
   const simOrderStatusEl      = document.getElementById('sim-orderStatus')
   const simCreatedDateFromEl  = document.getElementById('sim-createdDateFrom')
   const simCreatedDateToEl    = document.getElementById('sim-createdDateTo')
+  const simOrderNoEl          = document.getElementById('sim-orderNo')
   const simPlant            = simPlantEl            ? simPlantEl.value            : ''
   const simMachineNo        = simMachineNoEl        ? simMachineNoEl.value        : ''
   const simBasisWeight      = simBasisWeightEl      ? simBasisWeightEl.value      : ''
   const simOrderStatus      = simOrderStatusEl      ? simOrderStatusEl.value      : ''
   const simCreatedDateFrom  = simCreatedDateFromEl  ? simCreatedDateFromEl.value  : ''
   const simCreatedDateTo    = simCreatedDateToEl    ? simCreatedDateToEl.value    : ''
+
+  // 판매오더번호 수집 — 복수선택(_selectedOrderNos) 우선, 없으면 단건 입력
+  let simOrderNos = _selectedOrderNos.slice()
+  if (simOrderNos.length === 0 && simOrderNoEl && simOrderNoEl.value.trim()) {
+    simOrderNos = [simOrderNoEl.value.trim()]
+  }
 
   // 조회조건 → query string 구성
   const qp = new URLSearchParams()
@@ -11991,6 +12277,9 @@ async function simGenerate() {
   if (simOrderStatus)     qp.set('status', simOrderStatus)
   if (simCreatedDateFrom) qp.set('createdDateFrom', simCreatedDateFrom)
   if (simCreatedDateTo)   qp.set('createdDateTo', simCreatedDateTo)
+  // 판매오더번호 필터: 복수이면 콤마 구분 전달 (백엔드 지원 시), 단건이면 sapOrderNo
+  if (simOrderNos.length === 1)  qp.set('sapOrderNo', simOrderNos[0])
+  if (simOrderNos.length > 1)    qp.set('sapOrderNos', simOrderNos.join(','))
   const queryStr = qp.toString() ? '?' + qp.toString() : ''
 
   try {
@@ -11998,6 +12287,11 @@ async function simGenerate() {
     if (!r.ok) throw new Error('HTTP '+r.status)
     const d = await r.json()
     allOrders = d.data || []
+    // 복수 오더번호 필터 — 백엔드가 sapOrderNos 미지원 시 프론트에서 추가 필터링
+    if (simOrderNos.length > 1) {
+      const nosSet = new Set(simOrderNos.map(function(n){ return n.trim() }))
+      allOrders = allOrders.filter(function(o){ return nosSet.has((o.sapOrderNo || '').trim()) })
+    }
     updateBwDatalist(allOrders)
   } catch(e) {
     simSetProgress(null, '')
