@@ -35,7 +35,7 @@ const machines: any[] = [
     fourPokMinWidth: 630, mimi: 30, noProdLimit: 625,
     bwExceptionList: '', bwExceptionMaxWidth: null,
     description: '크라프트 / 골판지 원지',
-    note: '620×4폭 불가 | 545 + 940 + 470×2(배폭)+30 = 총 2,455mm 가능',
+    note: '620×4폭 불가 | 545 + 940 + 470×2+30 = 2,455 가능',
     // ── 점보롤 평량별 최대 권취 길이 (m) ──────────────────────
     lengthLimits: [
       { basisWeight: 200, maxLen: 23000 },
@@ -6194,7 +6194,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <div style="font-size:11px;font-weight:700;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px;">메모</div>
       <div style="margin-bottom:4px;">
         <label class="form-label">비고 / 특이사항</label>
-        <textarea id="mf-note" class="form-input" rows="2" placeholder="예: 620×4폭 불가 | 545 + 940 + 470×2(배폭)+30 = 총 2,455mm 가능" style="resize:vertical;min-height:52px;"></textarea>
+        <textarea id="mf-note" class="form-input" rows="2" placeholder="예: 620×4폭 불가 | 545 + 940 + 470×2+30 = 2,455 가능" style="resize:vertical;min-height:52px;"></textarea>
       </div>
     </div>
 
