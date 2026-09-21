@@ -12467,27 +12467,39 @@ function runCombinationAlgorithm(orders, mode) {
         })
 
         var prodLen = null
+        var N = nWidth && nWidth >= 1 ? nWidth : 1
 
         if (isRollGroup) {
-          // 밀롤(원지) 오더: coreInch 기반 길이
+          // ── 원지(Roll): 기계 maxLen ÷ N ──────────────────────────
+          // 지장이 없으므로 기계 최대길이를 N등분
           var sampleCoreInch = null
           for (var si = 0; si < sorted.length; si++) {
             if (sorted[si].coreInch) { sampleCoreInch = sorted[si].coreInch; break }
           }
           var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
-          if (rl) prodLen = rl.maxLen
+          if (rl) prodLen = Math.floor(rl.maxLen / N)
         } else {
-          // 시트 오더: sheetLimits 기준
-          if (mObj) {
-            var sl = getSheetLimit(mObj, bw)
-            if (sl) {
-              // 밀롤적치용 시트(ZPLM/ZPOM)는 milrolLen 우선, 없으면 maxLen
-              prodLen = (isMilrolSheet && sl.milrolLen != null) ? sl.milrolLen : sl.maxLen
+          // ── 시트(Sheet): 오더 지장(paperLength) ÷ N ────────────────
+          // 자재마스터에 지장이 고정돼 있으므로 그 값을 N등분
+          var samplePl = null
+          for (var si2 = 0; si2 < sorted.length; si2++) {
+            var _pl2 = sorted[si2]._pl || sorted[si2].paperLength
+            if (_pl2 && Number(_pl2) > 0) { samplePl = Number(_pl2); break }
+          }
+          if (samplePl && samplePl > 0) {
+            prodLen = Math.floor(samplePl / N)
+          } else {
+            // 지장 정보 없으면 sheetLimits fallback
+            if (mObj) {
+              var sl = getSheetLimit(mObj, bw)
+              if (sl) {
+                prodLen = Math.floor(((isMilrolSheet && sl.milrolLen != null) ? sl.milrolLen : sl.maxLen) / N)
+              }
             }
           }
         }
 
-        // 점보롤 최대길이 상한 캡 (시트/밀롤 기준이 점보롤보다 크면 점보롤로 제한)
+        // 점보롤 최대길이 상한 캡 (나눈 결과가 점보롤 상한보다 클 수 없음)
         if (prodLen && mObj) {
           var jl = getLengthLimit(mObj, bw)
           if (jl && jl.maxLen && prodLen > jl.maxLen) prodLen = jl.maxLen
@@ -12710,6 +12722,31 @@ function runCombinationAlgorithm(orders, mode) {
           sorted.splice(si, 1)
         }
       }
+
+      // ── 배폭 유닛을 가상 오더로 만들어 BFD에 참여시킴 ────────────
+      // 배폭 묶음(jumboW)을 단일 폭으로 취급해 남은 오더와 혼폭 조합 가능
+      // Ex) 470mm×4=2080mm 배폭유닛 + 640mm + 788mm = 3508mm → maxWidth 이하면 조합
+      dwidthLocked.forEach(function(bkt) {
+        if (!bkt.orders || !bkt.orders.length) return
+        var jumboW = bkt._jumboW || 0
+        if (!jumboW) return
+        // 가상 오더: 지폭 = jumboW, 원본 배폭 버킷 참조 포함
+        var proxyOrder = {
+          _isDWidthProxy : true,       // 배폭 프록시 플래그
+          _dwidthBkt     : bkt,        // 원본 배폭 버킷
+          _pw            : jumboW,     // BFD에서 폭으로 사용
+          paperWidth     : jumboW,
+          basisWeight    : bkt.orders[0].basisWeight,
+          paperTypeCode  : bkt.orders[0].paperTypeCode || ptCode,
+          machineNo      : machineNo,
+          _pl            : bkt.orders[0]._pl || bkt.orders[0].paperLength || pl,
+          _isRoll        : bkt.orders[0]._isRoll || false,
+          _machineNoResolved : machineNo,
+          sapOrderNo     : '_dw_' + bkt.orders[0].sapOrderNo,
+          orderId        : '_dw_' + (bkt.orders[0].orderId || bkt.orders[0].sapOrderNo),
+        }
+        sorted.push(proxyOrder)
+      })
     })()
 
     // ── 제약 검사 헬퍼 ──────────────────────────────────────────
@@ -13167,6 +13204,27 @@ function runCombinationAlgorithm(orders, mode) {
     buckets.forEach(function(bkt) {
       if (!bkt.orders.length) return
 
+      // ── _isDWidthProxy 처리: 배폭 프록시 오더를 실제 오더들로 교체 ──────────
+      // BFD 버킷에 배폭 프록시(가상 오더)가 포함된 경우,
+      // 해당 프록시를 _dwidthBkt.orders의 실제 오더들로 펼쳐서 combos에 포함
+      var expandedOrders = []         // 프록시 교체 후 최종 오더 목록
+      var hasDWidthProxy = false      // 이 버킷에 배폭 프록시가 포함됐는지
+      var embeddedDwidthBkts = []     // 버킷 내 배폭 버킷 참조 목록 (나중에 _isDWidth 표시용)
+      bkt.orders.forEach(function(o) {
+        if (o._isDWidthProxy && o._dwidthBkt) {
+          hasDWidthProxy = true
+          embeddedDwidthBkts.push(o._dwidthBkt)
+          // 실제 오더들을 펼쳐서 추가
+          o._dwidthBkt.orders.forEach(function(realO) {
+            expandedOrders.push(realO)
+          })
+        } else {
+          expandedOrders.push(o)
+        }
+      })
+      // expandedOrders 기준으로 이후 처리 (원래 bkt.orders 대신)
+      var finalOrders = hasDWidthProxy ? expandedOrders : bkt.orders
+
       // BFD 커팅 묶음 버킷: totalW는 1커팅(nWidth개) 기준으로 계산
       var bfdSetCount = bkt._setCount || 1
       var bfdNWidth   = bkt._nWidth   || bkt.orders.length
@@ -13179,17 +13237,20 @@ function runCombinationAlgorithm(orders, mode) {
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
       // totalTon: BFD-SET은 1커팅분 × setCount (orders는 1커팅분만 유지하므로 별도 곱셈)
-      var oneSetTon = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
+      // 프록시가 있을 때는 expandedOrders 기준으로 ton 합산
+      var oneSetTon = finalOrders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
       var totalTon  = bfdSetCount > 1 ? oneSetTon * bfdSetCount : oneSetTon
-      var isSingleNarrow = bkt.orders.length === 1 && bkt.orders[0]._pw <= noProdLim
+      // isSingleNarrow: 프록시 포함 버킷은 항상 false (이미 배폭 처리됨)
+      var isSingleNarrow = !hasDWidthProxy && bkt.orders.length === 1 && bkt.orders[0]._pw <= noProdLim
 
       // ── minW 미달 버킷 처리 ─────────────────────────────────
       // totalW < minW 인 버킷은 무조건 pendingBelowMin으로 격리
       // (더 추가 가능 여부에 관계없이: 이미 BFD 패스가 끝난 후이므로 더 이상 오더가 들어오지 않음)
       if (minW > 0 && totalW < minW) {
         // Roll/Sheet 분리를 위해 rollTag 포함: Roll 오더(_isRoll=true)는 'R', Sheet는 'S'
-        var _hasRoll2  = bkt.orders.some(function(o){ return !!o._isRoll })
-        var _hasSheet2 = bkt.orders.some(function(o){ return !o._isRoll })
+        // 프록시 포함 버킷은 finalOrders 기준으로 roll/sheet 판단
+        var _hasRoll2  = finalOrders.some(function(o){ return !!o._isRoll })
+        var _hasSheet2 = finalOrders.some(function(o){ return !o._isRoll })
         // wjSeparate='no'이면 'X'(혼합허용), 아니면 R/S 분리
         var _rtag2 = (c.wjSeparate === 'no') ? 'X'
           : (_hasRoll2 && !_hasSheet2) ? 'R' : (_hasSheet2 && !_hasRoll2) ? 'S' : 'M'
@@ -13197,7 +13258,8 @@ function runCombinationAlgorithm(orders, mode) {
         if (!pendingBelowMin[pKey]) {
           pendingBelowMin[pKey] = { orders: [], maxW: maxW, minW: minW, maxPok: maxPok, fourPokMin: fourPokMin, rollTag: _rtag2 }
         }
-        bkt.orders.forEach(function(o) { pendingBelowMin[pKey].orders.push(o) })
+        // 프록시가 있으면 실제 오더들(finalOrders)을 pendingBelowMin에 추가
+        finalOrders.forEach(function(o) { pendingBelowMin[pKey].orders.push(o) })
         return
       }
 
@@ -13207,6 +13269,13 @@ function runCombinationAlgorithm(orders, mode) {
       var isZeroLoss = (loss === 0)
       // BFD 커팅 묶음 콤보 여부
       var isBFDSet   = bfdSetCount > 1
+      // 이 버킷이 배폭 프록시 포함 혼폭 콤보인지 여부 (DWIDTH-BFD 태그)
+      var isDWidthMixed = hasDWidthProxy
+
+      // 배폭 프록시 포함 버킷: 배폭 버킷 정보 병합
+      // _nWidth, _setCount, _prodLen은 embedded 배폭 버킷에서 가져옴
+      var dwidthNWidth  = isDWidthMixed && embeddedDwidthBkts.length > 0 ? embeddedDwidthBkts[0]._nWidth   : undefined
+      var dwidthProdLen = isDWidthMixed && embeddedDwidthBkts.length > 0 ? embeddedDwidthBkts[0]._prodLen  : undefined
 
       combos.push({
         comboId       : comboIdx++,
@@ -13214,21 +13283,33 @@ function runCombinationAlgorithm(orders, mode) {
         paperTypeCode : ptCode,
         basisWeight   : bw,
         paperLength   : pl,
-        orders        : bkt.orders.slice(),
+        // 프록시 포함 버킷은 실제 오더들(finalOrders)로 combos에 등록
+        orders        : finalOrders.slice(),
         widthSum      : totalW,
         maxWidth      : maxW,
         minWidth      : minW,
         loss          : loss,
         lossRate      : lossRate.toFixed(1),
         totalTon      : totalTon.toFixed(3),
-        pokCount      : isBFDSet ? bfdNWidth : bkt.orders.length,  // 1커팅당 폭 수
+        // pokCount: 프록시 포함 버킷은 원래 BFD 슬롯 수 유지 (프록시 1개가 N개 오더로 펼쳐짐)
+        pokCount      : isBFDSet ? bfdNWidth : bkt.orders.length,
         isSingleNarrow: isSingleNarrow,
         belowMinWidth : belowMinWidth,
         isZeroLoss    : isZeroLoss,
-        algoTag       : isBFDSet ? 'BFD-SET' : (isZeroLoss ? 'ZERO-LOSS' : 'BFD'),
+        // algoTag: 배폭+BFD 혼폭 조합은 'DWIDTH-BFD', 그 외 BFD-SET/ZERO-LOSS/BFD
+        algoTag       : isDWidthMixed ? 'DWIDTH-BFD'
+                      : isBFDSet     ? 'BFD-SET'
+                      : isZeroLoss   ? 'ZERO-LOSS'
+                      : 'BFD',
         _setCount     : isBFDSet ? bfdSetCount : undefined,
-        _nWidth       : isBFDSet ? bfdNWidth   : undefined,
-        _isBFDSet     : isBFDSet
+        _nWidth       : isBFDSet ? bfdNWidth   : (dwidthNWidth || undefined),
+        _isBFDSet     : isBFDSet,
+        // 배폭 프록시 포함 혼폭 콤보 플래그
+        _isDWidth     : isDWidthMixed || undefined,
+        _isDWidthMixed: isDWidthMixed || undefined,
+        // 배폭 버킷 정보 (렌더링에서 배폭 세부 표시 가능)
+        _dwidthBkts   : isDWidthMixed ? embeddedDwidthBkts : undefined,
+        _prodLen      : dwidthProdLen || undefined,
       })
     })
   })
@@ -13248,9 +13329,9 @@ function runCombinationAlgorithm(orders, mode) {
         // Zero-loss 조합은 항상 goodIdx (잠금 — 절대 해체하지 않음)
         goodIdx.push(i)
       } else if (parseFloat(cb.lossRate) > REPACK_THRESHOLD) {
-        // BFD-SET/_isDWidth 콤보는 loss가 높더라도 poorIdx에 넣지 않음
+        // BFD-SET/_isDWidth/_isDWidthMixed 콤보는 loss가 높더라도 poorIdx에 넣지 않음
         // → repack 시 오더 증발 방지 (해체해도 재조합 안 하고 삭제만 됨)
-        if (cb._isBFDSet || cb._isDWidth) {
+        if (cb._isBFDSet || cb._isDWidth || cb._isDWidthMixed) {
           goodIdx.push(i)
         } else {
           poorIdx.push(i)
@@ -14160,15 +14241,33 @@ function calcNWidthJumboWidth(orders, machineObj) {
 }
 
 // ── N폭 배폭 생산 길이 계산 ───────────────────────────────────
-// 생산 길이 = (milrolLen || maxLen) ÷ N
-// N이 클수록 생산 길이 단축
+// Roll(원지): 기계 maxLen ÷ N  (지장 없음)
+// Sheet(시트): 오더 paperLength ÷ N  (지장 고정값)
 function calcNWidthProdLength(orders, machineObj) {
   if (!orders || orders.length === 0) return null
-  var bw = Number(orders[0].basisWeight) || 0
-  var ll = getLengthLimit(machineObj, bw)
-  if (!ll) return null
-  var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
-  return Math.floor(baseLen / orders.length)
+  var N   = orders.length
+  var bw  = Number(orders[0].basisWeight) || 0
+  var isRoll = orders.some(function(o){ return !!o._isRoll || o.prodType === 'Roll' })
+
+  if (isRoll) {
+    // 원지: 기계 maxLen ÷ N
+    var ll = getLengthLimit(machineObj, bw)
+    if (!ll) return null
+    var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
+    return Math.floor(baseLen / N)
+  } else {
+    // 시트: 오더 지장(paperLength) ÷ N
+    var pl = null
+    for (var i = 0; i < orders.length; i++) {
+      var v = orders[i]._pl || orders[i].paperLength
+      if (v && Number(v) > 0) { pl = Number(v); break }
+    }
+    if (pl && pl > 0) return Math.floor(pl / N)
+    // 지장 없으면 fallback: 기계 maxLen ÷ N
+    var ll2 = getLengthLimit(machineObj, bw)
+    if (!ll2) return null
+    return Math.floor((ll2.milrolLen != null ? ll2.milrolLen : ll2.maxLen) / N)
+  }
 }
 
 // ── N폭 배폭 가능 여부 검증 ───────────────────────────────────
@@ -14349,8 +14448,8 @@ function calcOrderActualProduction(combo, o) {
   var prodLen = null
   if (combo._prodLen) {
     prodLen = combo._prodLen
-  } else if (combo._isDWidth && combo._nWidth) {
-    // DWIDTH인데 _prodLen 없으면 rollLengthCache에서 조회
+  } else if ((combo._isDWidth || combo._isDWidthMixed) && combo._nWidth) {
+    // DWIDTH/DWIDTH-BFD인데 _prodLen 없으면 rollLengthCache에서 조회
     var _ci2 = o.coreInch || 12
     var _rl  = getRollLengthLimit(_ci2, bw2, _rollLengthCache)
     if (_rl && _rl.maxLen) prodLen = _rl.maxLen
@@ -14844,15 +14943,16 @@ function _buildComboCardHtml(combo) {
 
     // ── 배폭생산 뱃지 ─────────────────────────────────────────
     var _dwidthProdLen = combo._prodLen
-    if (!_dwidthProdLen && combo._isDWidth && combo._nWidth) {
+    if (!_dwidthProdLen && (combo._isDWidth || combo._isDWidthMixed) && combo._nWidth) {
       // _prodLen 미계산 시 Roll 12인치 기준으로 실시간 계산
       var _dwBw = Number(combo.basisWeight) || 0
       var _dwNw = combo._nWidth || 1
       var _dwRl = getRollLengthLimit(12, _dwBw, _rollLengthCache)
       if (_dwRl) _dwidthProdLen = Math.floor(_dwRl.maxLen / _dwNw)
     }
-    const dwidthBadge = combo._isDWidth
-      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+combo._nWidth+'폭배폭'+
+    const dwidthBadge = (combo._isDWidth || combo._isDWidthMixed)
+      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+
+        (combo._isDWidthMixed ? '배폭+혼폭' : (combo._nWidth||2)+'폭배폭')+
         (combo._setCount && combo._setCount > 1 ? ' · '+combo._setCount+'커팅' : '')+
         (_dwidthProdLen ? ' · 생산'+_dwidthProdLen.toLocaleString()+'m' : '')+
         '</span>'
