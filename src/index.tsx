@@ -3252,7 +3252,7 @@ app.get('/klean-aps-api/master/order-types', async (c) => {
 const CONSTRAINT_DEFAULTS_SERVER: Record<string, any> = {
   'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
   'm3-max':3420,'m3-min':3300,'m3-maxpok':4,'m3-exc-max':3410,'m3-exc-bw':'300,500,550',
-  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-limit':5,
+  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-thresh':889,
   'moq':3,'moq-same':1.5,'wj-ratio':60,'dpok-ratio':30,'wj-separate':'yes',
   'exc-japan':true,'exc-special':true,'exc-flagged':true,'exc-phil':false,'exc-customers':'',
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
@@ -5883,17 +5883,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <td><span class="badge b-cancel" style="font-size:10px;">단독 2폭 생산 불가</span></td>
                 <td style="color:#fbbf24;font-weight:700;">
                   <span id="cr-889limit-view"></span>
-                  <span id="cr-889limit-edit" style="display:none;">
-                    <input id="cr-889limit-input" type="number" step="0.5" min="1" style="width:52px;font-size:11px;font-weight:700;color:#fbbf24;background:var(--bg-card);border:1px solid #fbbf24;border-radius:4px;padding:2px 4px;text-align:center;" />
-                    <span>톤 이상 배폭 불가</span>
-                  </span>
+                  <span id="cr-889limit-edit" style="display:none;font-size:11px;color:var(--text-faint);">← 제약조건 설정에서 변경</span>
                 </td>
               </tr>
               <tr>
                 <td>889mm 미만 2폭</td>
                 <td style="color:var(--text-muted);">
                   <span id="cr-889limit-view2"></span>
-                  <span id="cr-889limit-edit2" style="display:none;font-size:11px;color:var(--text-faint);">← 상단 입력값 연동</span>
+                  <span id="cr-889limit-edit2" style="display:none;font-size:11px;color:var(--text-faint);">← 제약조건 설정에서 변경</span>
                 </td>
                 <td style="color:var(--text-faint);">
                   <span id="cr-889limit-view3"></span>
@@ -6351,8 +6348,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div class="section-body">
 
-          <!-- 강조 수치 카드 3개 -->
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;">
+          <!-- 강조 수치 카드 4개 -->
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;">
             <div class="cst-stat-card">
               <div class="cst-stat-val" style="color:#60a5fa;" id="cst-mimi-disp">30 mm</div>
               <div class="cst-stat-lbl">배폭 미미 (간격)</div>
@@ -6364,6 +6361,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <div class="cst-stat-card">
               <div class="cst-stat-val" style="color:#34d399;" id="cst-889thresh-disp">899 mm</div>
               <div class="cst-stat-lbl">N배폭 생산 불가 기준</div>
+            </div>
+            <div class="cst-stat-card">
+              <div class="cst-stat-val" style="color:#fbbf24;" id="cst-889double-disp">889 mm</div>
+              <div class="cst-stat-lbl">2폭 배폭 가능 기준</div>
             </div>
           </div>
 
@@ -6397,9 +6398,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
 
           <div class="form-group">
-            <label class="form-label"><i class="fas fa-weight" style="color:#fbbf24;font-size:9px;margin-right:3px;"></i>889mm 배폭 허용 기준 (점보롤 1개 무게, TON 이하)</label>
-            <input type="number" class="form-input" id="c-889-double-limit" value="5" min="0" max="999" style="max-width:180px;">
-            <span class="form-hint">889mm 미만 지폭의 점보롤 1개 생산 무게가 이 값 미만이면 N배폭 허용</span>
+            <label class="form-label"><i class="fas fa-weight" style="color:#fbbf24;font-size:9px;margin-right:3px;"></i>2폭 5톤 이하 배폭 가능 기준</label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" class="form-input" id="c-889-double-thresh" value="889" min="0" max="9999" style="max-width:110px;">
+              <span style="font-size:12px;font-weight:600;color:var(--text-faint);">mm</span>
+            </div>
+            <span class="form-hint">기준 지폭 미만이며, 5t 이하 일 경우 배폭 가능</span>
           </div>
         </div>
       </div>
@@ -10151,9 +10155,9 @@ function _updateCommonRuleView(c) {
   var vWj    = document.getElementById('cr-wjratio-view')
   var vDp    = document.getElementById('cr-dpokratio-view')
 
-  if (v889)   v889.textContent   = c.limit889Double + '톤 이상은 배폭 불가'
-  if (v889_2) v889_2.textContent = c.limit889Double + '톤 이하만 배폭 가능'
-  if (v889_3) v889_3.textContent = c.limit889Double + '톤 초과 → 배폭 불가'
+  if (v889)   v889.textContent   = c.thresh889Double + 'mm 미만 배폭 가능'
+  if (v889_2) v889_2.textContent = c.thresh889Double + 'mm 미만, 5t 이하 배폭 허용'
+  if (v889_3) v889_3.textContent = c.thresh889Double + 'mm 이상 → 배폭 불가'
   if (vWj)    vWj.innerHTML      = '<span class="badge b-open" style="font-size:10px;">' + c.wjRatio + '% 이상</span>'
   if (vDp)    vDp.innerHTML      = '<span class="badge b-assigned" style="font-size:10px;">' + c.dpokRatio + '% 이상</span>'
 }
@@ -10161,19 +10165,17 @@ function _updateCommonRuleView(c) {
 function commonRuleStartEdit() {
   _commonRuleEditing  = true
   var c = getConstraints()
-  _commonRuleSnapshot = { moq: c.moq, moqSame: c.moqSame, mimi: c.mimi, limit889Double: c.limit889Double, wjRatio: c.wjRatio, dpokRatio: c.dpokRatio }
+  _commonRuleSnapshot = { moq: c.moq, moqSame: c.moqSame, mimi: c.mimi, wjRatio: c.wjRatio, dpokRatio: c.dpokRatio }
 
   // 입력 초기값 설정
   var moqInput     = document.getElementById('cr-moq-input')
   var moqsameInput = document.getElementById('cr-moqsame-input')
   var mimiInput    = document.getElementById('cr-mimi-input')
-  var l889Input    = document.getElementById('cr-889limit-input')
   var wjInput      = document.getElementById('cr-wjratio-input')
   var dpInput      = document.getElementById('cr-dpokratio-input')
   if (moqInput)     moqInput.value     = c.moq
   if (moqsameInput) moqsameInput.value = c.moqSame
   if (mimiInput)    mimiInput.value    = c.mimi
-  if (l889Input)    l889Input.value    = c.limit889Double
   if (wjInput)      wjInput.value      = c.wjRatio
   if (dpInput)      dpInput.value      = c.dpokRatio
 
@@ -10234,7 +10236,6 @@ function commonRuleSave() {
   var moqVal     = Number(document.getElementById('cr-moq-input').value)
   var moqsameVal = Number(document.getElementById('cr-moqsame-input').value)
   var mimiVal    = Number(document.getElementById('cr-mimi-input').value)
-  var l889Val    = Number(document.getElementById('cr-889limit-input').value)
   var wjVal      = Number(document.getElementById('cr-wjratio-input').value)
   var dpVal      = Number(document.getElementById('cr-dpokratio-input').value)
 
@@ -10242,7 +10243,6 @@ function commonRuleSave() {
   if (isNaN(moqVal)  || moqVal  <= 0) return toast('규격당 MOQ 값이 올바르지 않습니다.', 'err')
   if (isNaN(moqsameVal) || moqsameVal <= 0) return toast('동일규격 MOQ 값이 올바르지 않습니다.', 'err')
   if (isNaN(mimiVal) || mimiVal < 0)  return toast('미미 값이 올바르지 않습니다.', 'err')
-  if (isNaN(l889Val) || l889Val <= 0) return toast('889mm 허용 톤수 값이 올바르지 않습니다.', 'err')
   if (isNaN(wjVal)   || wjVal   < 10) return toast('원지 비중 값이 올바르지 않습니다.', 'err')
   if (isNaN(dpVal)   || dpVal   < 10) return toast('두폭 비중 값이 올바르지 않습니다.', 'err')
 
@@ -10251,7 +10251,6 @@ function commonRuleSave() {
   saved['moq']              = moqVal
   saved['moq-same']         = moqsameVal
   saved['mimi']             = mimiVal
-  saved['889-double-limit'] = l889Val
   saved['wj-ratio']         = wjVal
   saved['dpok-ratio']       = dpVal
   // 캐시 + localStorage + DB 동기화
@@ -10262,7 +10261,7 @@ function commonRuleSave() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ constraints: {
       'moq': moqVal, 'moq-same': moqsameVal, 'mimi': mimiVal,
-      '889-double-limit': l889Val, 'wj-ratio': wjVal, 'dpok-ratio': dpVal
+      'wj-ratio': wjVal, 'dpok-ratio': dpVal
     }})
   }).catch(function(e){ console.warn('commonRuleSave DB 저장 실패:', e) })
 
@@ -10304,7 +10303,7 @@ function commonRuleSave() {
 const CONSTRAINT_DEFAULTS = {
   'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
   'm3-max':3420,'m3-min':3300,'m3-maxpok':4,'m3-exc-max':3410,'m3-exc-bw':'300,500,550',
-  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-limit':5,
+  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-thresh':889,
   'moq':3,'moq-same':1.5,'wj-ratio':60,'dpok-ratio':30,'wj-separate':'yes',
   'exc-japan':true,'exc-special':true,'exc-flagged':true,'exc-phil':false,'exc-customers':'',
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
@@ -10359,12 +10358,14 @@ function _applyConstraintsToUI(saved) {
     if (el) el.checked = g(cKey) !== false && g(cKey) !== 'false'
   })
   // 강조 수치 카드 업데이트
-  const mimiDisp       = document.getElementById('cst-mimi-disp')
-  const thresh545Disp  = document.getElementById('cst-545thresh-disp')
-  const thresh889Disp  = document.getElementById('cst-889thresh-disp')
-  if (mimiDisp)      mimiDisp.textContent      = g('mimi')        + ' mm'
-  if (thresh545Disp) thresh545Disp.textContent = g('545-thresh')  + ' mm'
-  if (thresh889Disp) thresh889Disp.textContent = g('889-thresh')  + ' mm'
+  const mimiDisp        = document.getElementById('cst-mimi-disp')
+  const thresh545Disp   = document.getElementById('cst-545thresh-disp')
+  const thresh889Disp   = document.getElementById('cst-889thresh-disp')
+  const thresh889dDisp  = document.getElementById('cst-889double-disp')
+  if (mimiDisp)       mimiDisp.textContent       = g('mimi')               + ' mm'
+  if (thresh545Disp)  thresh545Disp.textContent  = g('545-thresh')         + ' mm'
+  if (thresh889Disp)  thresh889Disp.textContent  = g('889-thresh')         + ' mm'
+  if (thresh889dDisp) thresh889dDisp.textContent = g('889-double-thresh')  + ' mm'
   // 페이지 진입 시 읽기 전용 모드로 초기화
   constraintSetReadonly(true)
   // 예외 규칙 테이블 로드
@@ -10447,12 +10448,14 @@ function saveConstraints() {
     if (el) el.checked = data[cKey] !== false && data[cKey] !== 'false'
   })
   // 강조 수치 카드 갱신
-  const mimiDisp       = document.getElementById('cst-mimi-disp')
-  const thresh545Disp  = document.getElementById('cst-545thresh-disp')
-  const thresh889Disp  = document.getElementById('cst-889thresh-disp')
-  if (mimiDisp)      mimiDisp.textContent      = (data['mimi']         || 30)  + ' mm'
-  if (thresh545Disp) thresh545Disp.textContent = (data['545-thresh']   || 545) + ' mm'
-  if (thresh889Disp) thresh889Disp.textContent = (data['889-thresh']   || 899) + ' mm'
+  const mimiDisp        = document.getElementById('cst-mimi-disp')
+  const thresh545Disp   = document.getElementById('cst-545thresh-disp')
+  const thresh889Disp   = document.getElementById('cst-889thresh-disp')
+  const thresh889dDisp  = document.getElementById('cst-889double-disp')
+  if (mimiDisp)       mimiDisp.textContent       = (data['mimi']              || 30)  + ' mm'
+  if (thresh545Disp)  thresh545Disp.textContent  = (data['545-thresh']        || 545) + ' mm'
+  if (thresh889Disp)  thresh889Disp.textContent  = (data['889-thresh']        || 899) + ' mm'
+  if (thresh889dDisp) thresh889dDisp.textContent = (data['889-double-thresh'] || 889) + ' mm'
   constraintSetReadonly(true)
   const banner = document.getElementById('constraint-save-banner')
   if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
@@ -11449,7 +11452,7 @@ function getConstraints() {
     m3ExcBw:(g('m3-exc-bw')+'').split(',').map(v=>Number(v.trim())),
     mimi:Number(g('mimi')), noprodLimit:Number(g('noprod-limit')),
     thresh545:Number(g('545-thresh')) || 545, thresh889:Number(g('889-thresh')) || 899,
-    limit889Double:Number(g('889-double-limit')),
+    thresh889Double:Number(g('889-double-thresh')) || 889,
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
     wjSeparate: g('wj-separate'),
@@ -11491,7 +11494,7 @@ function updateSimConstraintSummary() {
     '<div>배폭 미미: '+c.mimi+'mm | 단독생산불가: '+c.noprodLimit+'mm 이하</div>'+
     '<div>배폭필수 기준: '+c.thresh545+'mm 미만 | N배폭 불가 기준: '+c.thresh889+'mm 이상</div>'+
     '<div>MOQ: '+c.moq+'TON / 동일규격 속포장: '+c.moqSame+'TON</div>'+
-    '<div>889mm 이하 배폭 허용: '+c.limit889Double+'T 이하</div>'+
+    '<div>2폭 배폭 가능 기준: '+c.thresh889Double+'mm 미만 & 5T 이하</div>'+
     '<div>원지비중: '+c.wjRatio+'% 이상 | 배폭비중: '+c.dpokRatio+'% 기준</div>'+
     '<div>원지/시트 구분: '+(c.wjSeparate !== 'no' ? '분리 조합' : '혼합 허용')+'</div>'+
     '<div>예외규칙: '+excSummary+'</div>'
@@ -12373,10 +12376,10 @@ function runCombinationAlgorithm(orders, mode) {
     var minW   = machineNo === '2' ? (c.m2Min || 0) : (c.m3Min || 0)
     var maxPok = machineNo === '2' ? c.m2MaxPok : c.m3MaxPok
     var fourPokMin = machineNo === '2' ? (c.m2FourPokMin || 0) : 0
-    var noProdLim  = c.noprodLimit || 625
-    var limit889   = c.limit889Double != null ? c.limit889Double : 5
-    var thresh545  = c.thresh545 != null ? c.thresh545 : 545   // 배폭필수 기준 지폭 (미만)
-    var thresh889  = c.thresh889 != null ? c.thresh889 : 899   // N배폭 불가 기준 지폭 (이상)
+    var noProdLim     = c.noprodLimit || 625
+    var thresh545     = c.thresh545 != null ? c.thresh545 : 545        // 배폭필수 기준 지폭 (미만)
+    var thresh889     = c.thresh889 != null ? c.thresh889 : 899        // N배폭 불가 기준 지폭 (이상)
+    var thresh889d    = c.thresh889Double != null ? c.thresh889Double : 889  // 2폭 배폭 가능 기준 지폭 (미만)
     var mimi = c.mimi
 
     // ── 오더 유효 지폭 갱신 + 정렬: 지폭 DESC ──────────────────
@@ -12625,20 +12628,19 @@ function runCombinationAlgorithm(orders, mode) {
         while (pool.length >= 1) {
           var bestN = maxN
 
-          // ── [규칙2] thresh889 미만 — 점보롤 1개 무게 < limit889(5T)일 때만 N배폭 허용 ──
-          // 점보롤 1개 무게(ton) = 지폭(m) × 생산길이(m) × 평량(g/m²) / 1,000,000
-          // 이 값이 limit889 이상이면 단독 1폭 생산 → BFD로 넘김
-          if (pw < thresh889 && bestN >= 2 && limit889 > 0) {
+          // ── [규칙2] thresh889d 미만 — 배폭 가능 기준 지폭, 5T 이하일 경우만 N배폭 허용 ──
+          // 이 지폭(thresh889d) 이상이면 단독 1폭 생산 → BFD로 넘김
+          if (pw < thresh889d && bestN >= 2) {
             var chkProdLen = calcProdLen(bestN)
             if (chkProdLen && bw > 0) {
               var jumboTonPerRoll = (pw / 1000) * chkProdLen * bw / 1000000
-              if (jumboTonPerRoll >= limit889) {
+              if (jumboTonPerRoll >= 5) {
                 // 점보롤 1개 무게 ≥ 5T → N배폭 불가, BFD로
                 if (mustDouble) {
                   // 필수배폭인데 단독불가 → 미배치
                   pool.forEach(function(o) {
                     o._unassignedReason = o._unassignedReason ||
-                      thresh889+'mm 미만 배폭 불가 — 점보롤 1개 무게 ' + jumboTonPerRoll.toFixed(3) + 'T ≥ 기준 ' + limit889 + 'T (' + pw + 'mm)'
+                      thresh889d+'mm 미만 배폭 불가 — 점보롤 1개 무게 ' + jumboTonPerRoll.toFixed(3) + 'T ≥ 5T (' + pw + 'mm)'
                   })
                 }
                 break  // BFD로
@@ -13580,13 +13582,12 @@ function runCombinationAlgorithm(orders, mode) {
     if (pw < thresh889_) {
       // 그룹 내 자기 혼자 → 배폭 파트너 없음
       if (grpWidths.length === 1) {
-        var ton889 = o.orderQtyTon || 0
-        var lim889 = c.limit889Double != null ? c.limit889Double : 5
-        if (ton889 > lim889) {
-          o._unassignedReason = thresh889_+'mm 미만 단독 1폭 불가 — '+ton889.toFixed(3)+'T > '+lim889+'T 배폭 한도 초과'
+        var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
+        if (pw >= thresh889d_) {
+          o._unassignedReason = thresh889d_+'mm 이상 단독 1폭 — 배폭 불가 기준 초과 ('+pw+'mm)'
           return
         }
-        // 5톤 이하 → 배폭 가능하지만 파트너 없음
+        // thresh889d 미만 → 배폭 가능하지만 파트너 없음
         o._unassignedReason = thresh889_+'mm 미만 배폭 필요 — 묶을 파트너 오더 없음 ('+pw+'mm)'
         return
       }
@@ -14205,15 +14206,15 @@ function validateNWidthGroup(orders, machineObj, constraints) {
     }
   }
 
-  // ③ thresh889 미만 2폭: 5톤(limit889Double) 이하만 배폭 가능
-  var limit889   = c.limit889Double != null ? c.limit889Double : 5
-  var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+  // ③ thresh889d 미만 2폭: 5톤 이하만 배폭 가능 (배폭 가능 기준 지폭)
+  var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
+  var thresh889_  = c.thresh889 != null ? c.thresh889 : 899
   if (n === 2) {
-    var allBelowThresh = widths.every(function(w){ return w < thresh889_ })
+    var allBelowThresh = widths.every(function(w){ return w < thresh889d_ })
     if (allBelowThresh) {
       var totalTon = orders.reduce(function(s,o){ return s + (getOrderTon(o)||0) }, 0)
-      if (totalTon > limit889) {
-        return { ok: false, reason: thresh889_+'mm 미만 2폭 배폭: '+totalTon.toFixed(2)+'T > '+limit889+'T 한도 초과' }
+      if (totalTon > 5) {
+        return { ok: false, reason: thresh889d_+'mm 미만 2폭 배폭: '+totalTon.toFixed(2)+'T > 5T 한도 초과' }
       }
     }
   }
