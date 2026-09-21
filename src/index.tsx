@@ -7749,7 +7749,7 @@ function openOrderNoModal() {
   // 기존 선택값 복원
   const ta = document.getElementById('order-no-textarea')
   if (ta) {
-    ta.value = _selectedOrderNos.join('\n')
+    ta.value = _selectedOrderNos.join(String.fromCharCode(10))
     onOrderNoInput()
     setTimeout(() => ta.focus(), 100)
   }
@@ -7782,7 +7782,8 @@ function onOrderNoPaste(e) {
   const ta  = document.getElementById('order-no-textarea')
   if (!ta) return
   // 탭/쉼표를 줄바꿈으로 통일 후 삽입
-  const converted = raw.replace(/\t/g, '\n').replace(/,/g, '\n')
+  const NL = String.fromCharCode(10)
+  const converted = raw.replace(/\t/g, NL).replace(/,/g, NL)
   // 현재 커서 위치에 삽입
   const start = ta.selectionStart
   const end   = ta.selectionEnd
