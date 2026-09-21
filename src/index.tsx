@@ -13693,39 +13693,35 @@ async function simGenerate() {
   }
 
   // ── 날짜 유효성 검사 (생성 전 선행)
+  // 인라인 헬퍼 — 외부 함수 의존 없이 완전 독립 동작
+  // 숫자 8자리(20260801) 또는 YYYY-MM-DD 모두 허용, new Date() 미사용(UTC 오프셋 버그 회피)
+  const _simNorm = (v) => {
+    const s = String(v).replace(/-/g,'').replace(/\D/g,'')
+    if (s.length >= 8) return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)
+    return String(v)
+  }
+  const _simChk = (v) => {
+    const n = _simNorm(v)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n)) return false
+    const p = n.split('-').map(Number), y=p[0], m=p[1], d=p[2]
+    if (y<1900||y>2100||m<1||m>12||d<1) return false
+    const md=[0,31,28,31,30,31,30,31,31,30,31,30,31]
+    const mx = (m===2&&((y%4===0&&y%100!==0)||y%400===0)) ? 29 : md[m]
+    return d <= mx
+  }
   const _fromEl = document.getElementById('sim-createdDateFrom')
   const _toEl   = document.getElementById('sim-createdDateTo')
-  // blur 없이 버튼 클릭한 경우를 대비해 강제 포맷 변환 적용
-  if (_fromEl) _dateApply(_fromEl)
-  if (_toEl)   _dateApply(_toEl)
-  const _fromVal = _fromEl ? _fromEl.value.trim() : ''
-  const _toVal   = _toEl   ? _toEl.value.trim()   : ''
-
-  // 날짜 정규화 함수: 20260801 → 2026-08-01, 2026-08-01 → 2026-08-01
-  const _normalizeDate = (v) => {
-    const d = v.replace(/-/g,'').replace(/\D/g,'')
-    if (d.length >= 8) return d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)
-    return v
-  }
-  const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
-  // new Date() UTC 파싱 → 타임존 오프셋 문제 회피: 숫자 범위만 검사
-  const _isValidDate = (v) => {
-    const norm = _normalizeDate(v)
-    if (!_isoReg.test(norm)) return false
-    const [y,m,d] = norm.split('-').map(Number)
-    return _isValidDatePure(y, m, d)
-  }
-  // 유효한 날짜면 YYYY-MM-DD 로 필드값 교정
-  if (_fromEl && _fromVal && _isValidDate(_fromVal)) _fromEl.value = _normalizeDate(_fromVal)
-  if (_toEl   && _toVal   && _isValidDate(_toVal))   _toEl.value   = _normalizeDate(_toVal)
-  const fromVal = _fromEl ? _fromEl.value.trim() : ''
-  const toVal   = _toEl   ? _toEl.value.trim()   : ''
-
+  // 입력값 읽기 (blur 미발생 케이스 포함)
+  let fromVal = _fromEl ? _fromEl.value.trim() : ''
+  let toVal   = _toEl   ? _toEl.value.trim()   : ''
+  // YYYYMMDD → YYYY-MM-DD 자동 교정 후 필드에도 반영
+  if (fromVal && _simChk(fromVal)) { fromVal = _simNorm(fromVal); if (_fromEl) _fromEl.value = fromVal }
+  if (toVal   && _simChk(toVal))   { toVal   = _simNorm(toVal);   if (_toEl)   _toEl.value   = toVal   }
   // 한쪽만 입력됐거나, 형식이 잘못된 경우 차단
-  if ((fromVal && !_isValidDate(fromVal)) || (toVal && !_isValidDate(toVal))
+  if ((fromVal && !_simChk(fromVal)) || (toVal && !_simChk(toVal))
       || (fromVal && !toVal) || (!fromVal && toVal)) {
-    if (_fromEl) _fromEl.style.borderColor = fromVal && !_isValidDate(fromVal) ? '#f87171' : ''
-    if (_toEl)   _toEl.style.borderColor   = toVal   && !_isValidDate(toVal)   ? '#f87171' : ''
+    if (_fromEl) _fromEl.style.borderColor = (fromVal && !_simChk(fromVal)) ? '#f87171' : ''
+    if (_toEl)   _toEl.style.borderColor   = (toVal   && !_simChk(toVal))   ? '#f87171' : ''
     alertModal('날짜 형식 오류', '올바르지 않은 날짜 형식입니다.<br><br><b style="color:#dc2626;font-size:16px;">YYYYMMDD</b> 또는 <b style="color:#dc2626;font-size:16px;">YYYY-MM-DD</b> 형식으로<br>From / To 날짜를 모두 입력해주세요.')
     return
   }
