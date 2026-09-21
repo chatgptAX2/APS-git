@@ -8248,6 +8248,14 @@ document.getElementById('order-no-modal') && document.getElementById('order-no-m
 function _dateRawKey(el, e) {
   if (e.key === 'Enter') { e.preventDefault(); _dateApply(el) }
 }
+// 날짜 유효성을 타임존 독립적으로 검사 (new Date() UTC 파싱 문제 회피)
+function _isValidDatePure(y, m, d) {
+  if (y < 1900 || y > 2100) return false
+  if (m < 1 || m > 12) return false
+  var maxD = [0,31,28,31,30,31,30,31,31,30,31,30,31][m]
+  if (m === 2 && ((y%4===0&&y%100!==0)||y%400===0)) maxD = 29
+  return d >= 1 && d <= maxD
+}
 function _dateApply(txtEl) {
   const raw = txtEl.value.replace(/-/g,'').replace(/\D/g,'')
   // 숨김 date 필드 id = text 필드 id + '_date' 또는 text 필드 data-target
@@ -8262,10 +8270,9 @@ function _dateApply(txtEl) {
   // 8자리 숫자(20260801) 또는 이미 YYYY-MM-DD 형식(2026-08-01) 모두 처리
   const norm = raw.length >= 8 ? raw.slice(0,8) : null
   if (norm && norm.length === 8) {
-    const y=norm.slice(0,4), m=norm.slice(4,6), d=norm.slice(6,8)
-    const iso = y+'-'+m+'-'+d
-    const dt = new Date(iso)
-    if (!isNaN(dt.getTime()) && dt.getFullYear()===+y && dt.getMonth()+1===+m && dt.getDate()===+d) {
+    const y=+norm.slice(0,4), m=+norm.slice(4,6), d=+norm.slice(6,8)
+    const iso = String(y)+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')
+    if (_isValidDatePure(y, m, d)) {
       txtEl.value = iso          // text 필드에도 YYYY-MM-DD 표시
       txtEl.style.borderColor = ''
       if (dateEl) { dateEl.value = iso; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
@@ -13701,12 +13708,12 @@ async function simGenerate() {
     return v
   }
   const _isoReg  = /^\d{4}-\d{2}-\d{2}$/
+  // new Date() UTC 파싱 → 타임존 오프셋 문제 회피: 숫자 범위만 검사
   const _isValidDate = (v) => {
     const norm = _normalizeDate(v)
     if (!_isoReg.test(norm)) return false
     const [y,m,d] = norm.split('-').map(Number)
-    const dt = new Date(norm)
-    return !isNaN(dt.getTime()) && dt.getFullYear()===y && dt.getMonth()+1===m && dt.getDate()===d
+    return _isValidDatePure(y, m, d)
   }
   // 유효한 날짜면 YYYY-MM-DD 로 필드값 교정
   if (_fromEl && _fromVal && _isValidDate(_fromVal)) _fromEl.value = _normalizeDate(_fromVal)
