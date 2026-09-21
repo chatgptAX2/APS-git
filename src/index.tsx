@@ -92,7 +92,7 @@ const machines: any[] = [
     fourPokMinWidth: null, mimi: 30, noProdLimit: 625,
     bwExceptionList: '300,500,550', bwExceptionMaxWidth: 3410,
     description: '크라프트 / 중량지 / 특수지',
-    note: '300/500/550g/m² 평량은 최대지폭 3,410mm 적용',
+    note: '300/500/550g/m² 평량은 최대지폭 3,410mm 적용 | 4폭 최소조건 없음 (fourPokMin=null)',
     // ── 점보롤 평량별 최대 권취 길이 (m) ──────────────────────
     // 380g은 400g 기준 적용
     lengthLimits: [
@@ -6027,6 +6027,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div>
           <label class="form-label">4폭 최소조건 (mm)</label>
           <input id="mf-fourPokMinWidth" class="form-input" type="number" placeholder="비어있으면 조건 없음" min="0">
+          <span class="form-hint">4폭 조합 시 <b>최소 1폭</b> 이상이 이 값 이상이어야 함 (예: 630 → 4폭 중 1폭 ≥ 630mm)</span>
         </div>
         <div>
           <label class="form-label">배폭 미미 (mm)</label>
