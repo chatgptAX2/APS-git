@@ -1,5 +1,6 @@
 -- ============================================================
 -- mst_material 초기 데이터 (MariaDB mat_master 113건 마이그레이션)
+-- 컬럼명: packing_type (0008에서 생성된 실제 D1 컬럼명)
 -- 생성일: 2026-09-22
 -- ============================================================
 -- 총 113건
@@ -7,7 +8,7 @@ INSERT OR IGNORE INTO mst_material
   (plant, material_code, material_name, base_unit, item_group, item_type, item_type_name,
    conv_kg, conv_r, conv_ton, conv_sok, conv_ea,
    paper_type_code, paper_type_name, basis_weight, paper_width, paper_length,
-   pack_code, machine_no, prod_type) VALUES
+   packing_type, machine_no, prod_type) VALUES
   ('P100', 'F3I11300-06400940A', 'IVory 300GSM 0640*0940 Ream (3)', 'R', 'FERT', 'F', '제품', NULL, NULL, NULL, NULL, NULL, 'I11', NULL, 300, 0640, 0940, 'A', '3', 'Ream'),
   ('P100', 'F3I11300-07200585B', 'IVory 300GSM 0720*0585 Bulk (3)', 'R', 'FERT', 'F', '제품', NULL, NULL, NULL, NULL, NULL, 'I11', NULL, 300, 0720, 0585, 'B', '3', 'Bulk'),
   ('P100', 'F3I11300-07881091A', 'IVory 300GSM 0788*1091 Ream (3)', 'R', 'FERT', 'F', '제품', NULL, NULL, NULL, NULL, NULL, 'I11', NULL, 300, 0788, 1091, 'A', '3', 'Ream'),
@@ -120,4 +121,4 @@ INSERT OR IGNORE INTO mst_material
   ('P100', 'H3SM1260-09750000', 'KSC (FSC) 260GSM 0975*0000 Roll (3)', 'KG', 'HALB', 'H', '반제품', NULL, NULL, NULL, NULL, NULL, 'SM1', NULL, 260, 0975, 0000, '0', '3', 'Roll'),
   ('P100', 'H3SM1280-07100000', 'KSC (FSC) 280GSM 0710*0000 Roll (3)', 'KG', 'HALB', 'H', '반제품', NULL, NULL, NULL, NULL, NULL, 'SM1', NULL, 280, 0710, 0000, '0', '3', 'Roll'),
   ('P100', 'H3SM1280-09800000', 'KSC (FSC) 280GSM 0980*0000 Roll (3)', 'KG', 'HALB', 'H', '반제품', NULL, NULL, NULL, NULL, NULL, 'SM1', NULL, 280, 0980, 0000, '0', '3', 'Roll'),
-  ('P100', 'H3SM1280-14500000', 'KSC (FSC) 280GSM 1450*0000 Roll (3)', 'KG', 'HALB', NULL, '상품', NULL, NULL, NULL, NULL, NULL, 'SM1', NULL, 280, 1450, 0000, '0', '3', 'Roll');
+  ('P100', 'H3SM1280-14500000', 'KSC (FSC) 280GSM 1450*0000 Roll (3)', 'KG', 'HALB', '', '상품', NULL, NULL, NULL, NULL, NULL, 'SM1', NULL, 280, 1450, 0000, '0', '3', 'Roll');
