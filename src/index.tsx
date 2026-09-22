@@ -11195,7 +11195,7 @@ function downloadExcelParamTemplate() {
   } else {
     // SheetJS 미로드 시 CSV 파일 fallback
     var csvRows = rows.map(function(r) { return r.join(',') })
-    var csvContent = csvRows.join('\n')
+    var csvContent = csvRows.join(String.fromCharCode(10))
     var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     var url  = URL.createObjectURL(blob)
     var a    = document.createElement('a')
