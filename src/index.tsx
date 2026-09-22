@@ -9453,13 +9453,30 @@ async function loadMatMaster(reset) {
   }
 }
 
+// API 응답의 cuttingExceptions[].basisWeight → 로컬에서 .bw 로 정규화
+function normalizeMachineData(machines) {
+  return (machines || []).map(function(m) {
+    return Object.assign({}, m, {
+      cuttingExceptions: (m.cuttingExceptions || []).map(function(e) {
+        return {
+          bw:        e.bw != null ? e.bw : (e.basisWeight || 0),
+          cutting3:  e.cutting3  != null ? e.cutting3  : 7,
+          cutting6:  e.cutting6  != null ? e.cutting6  : 7,
+          cutting12: e.cutting12 != null ? e.cutting12 : 4,
+        }
+      })
+    })
+  })
+}
+
 async function loadMachine() {
   try {
     const res = await fetch('/klean-aps-api/machines')
     const json = await res.json()
     if (!json.success) throw new Error(json.message || 'API 오류')
-    _machinesCache = json.data   // 전역 캐시 저장
-    renderMachineTable(json.data)
+    const normalized = normalizeMachineData(json.data)
+    _machinesCache = normalized   // 전역 캐시 저장
+    renderMachineTable(normalized)
     toast('기계 마스터 정보를 불러왔습니다.', 'ok')
   } catch(e) {
     alertModal('오류', '기계 데이터 로드 실패: ' + e.message)
@@ -10020,10 +10037,10 @@ function collectCuttingExceptions() {
     var c12 = inputs[3].value.trim()
     if (!bwV) return  // 평량 없으면 건너뜀
     result.push({
-      bw:        Number(bwV),
-      cutting3:  c3  ? Number(c3)  : 7,
-      cutting6:  c6  ? Number(c6)  : 7,
-      cutting12: c12 ? Number(c12) : 4,
+      basisWeight: Number(bwV),
+      cutting3:    c3  ? Number(c3)  : 7,
+      cutting6:    c6  ? Number(c6)  : 7,
+      cutting12:   c12 ? Number(c12) : 4,
     })
   })
   return result
@@ -12063,7 +12080,7 @@ async function loadSimulation() {
   try {
     const mr = await fetch('/klean-aps-api/machines')
     const mj = await mr.json()
-    if (mj.success) _machinesCache = mj.data || []
+    if (mj.success) _machinesCache = normalizeMachineData(mj.data || [])
   } catch(e) { /* 무시 */ }
 
   // DB 저장 상태 확인 + allOrders 갱신
