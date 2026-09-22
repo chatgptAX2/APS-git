@@ -3881,6 +3881,7 @@ const mainHtml = `<!DOCTYPE html>
 <title>Klean-APS · 판매오더 관리</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════
    커스텀 폰트
@@ -7776,8 +7777,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div>
             <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
-            <input id="sync-mat-params" type="text" placeholder='예) {"PLANT":"P100"}'
-                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="sync-mat-params" type="text" placeholder='예) {"PLANT":"P100"}'
+                     style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <button onclick="openExcelParamUpload('mat')"
+                      title="엑셀 파일로 파라미터 업로드"
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-file-excel"></i>
+              </button>
+            </div>
+            <input id="sync-mat-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none"
+                   onchange="handleExcelParamFile(this, 'mat')">
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -7817,8 +7827,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div>
             <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
-            <input id="sync-customer-params" type="text" placeholder='예) {}'
-                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="sync-customer-params" type="text" placeholder='예) {}'
+                     style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <button onclick="openExcelParamUpload('customer')"
+                      title="엑셀 파일로 파라미터 업로드"
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-file-excel"></i>
+              </button>
+            </div>
+            <input id="sync-customer-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none"
+                   onchange="handleExcelParamFile(this, 'customer')">
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -7858,8 +7877,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div>
             <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
-            <input id="sync-papertype-params" type="text" placeholder='예) {}'
-                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="sync-papertype-params" type="text" placeholder='예) {}'
+                     style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <button onclick="openExcelParamUpload('papertype')"
+                      title="엑셀 파일로 파라미터 업로드"
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-file-excel"></i>
+              </button>
+            </div>
+            <input id="sync-papertype-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none"
+                   onchange="handleExcelParamFile(this, 'papertype')">
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -7928,6 +7956,74 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="display:flex;gap:8px;justify-content:flex-end;">
       <button class="btn btn-ghost" onclick="closeModal()">취소</button>
       <button class="btn btn-danger" onclick="doExclude()"><i class="fas fa-ban"></i> 예외처리</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     엑셀 파라미터 업로드 모달
+══════════════════════════════════════════════════════ -->
+<div class="modal-bg" id="excel-param-modal" style="display:none;">
+  <div class="modal" style="width:520px;max-width:96vw;">
+    <div class="modal-title">
+      <i class="fas fa-file-excel" style="color:#16a34a;margin-right:8px;"></i>엑셀로 파라미터 업로드
+    </div>
+
+    <!-- 설명 -->
+    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:10px 14px;font-size:12px;color:#166534;margin-bottom:14px;line-height:1.6;">
+      <strong>엑셀 형식 안내</strong><br>
+      • 첫 번째 행: 헤더 (key, value)<br>
+      • 두 번째 행부터: 파라미터 키-값 데이터<br>
+      • 예) A1=key, B1=value, A2=PLANT, B2=P100<br>
+      • CSV 파일도 지원합니다.
+    </div>
+
+    <!-- 파일 선택 영역 -->
+    <div id="excel-param-dropzone"
+         onclick="document.getElementById('excel-param-file-input').click()"
+         style="border:2px dashed #bbf7d0;border-radius:8px;padding:24px;text-align:center;cursor:pointer;background:#f9fafb;margin-bottom:14px;transition:background 0.15s;">
+      <i class="fas fa-cloud-upload-alt" style="font-size:28px;color:#16a34a;margin-bottom:8px;display:block;"></i>
+      <span id="excel-param-dropzone-label" style="font-size:13px;color:#6b7280;">
+        클릭하여 파일 선택 (.xlsx / .xls / .csv)
+      </span>
+    </div>
+    <input id="excel-param-file-input" type="file" accept=".xlsx,.xls,.csv" style="display:none"
+           onchange="previewExcelParam(this)">
+
+    <!-- 미리보기 테이블 -->
+    <div id="excel-param-preview" style="display:none;margin-bottom:14px;">
+      <div style="font-size:11px;color:#6b7280;margin-bottom:6px;">
+        파싱 결과 미리보기 (<span id="excel-param-count">0</span>개 항목)
+      </div>
+      <div style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:var(--bg-sidebar);position:sticky;top:0;">
+              <th style="padding:6px 10px;text-align:left;border-bottom:1px solid var(--border);width:40%;">Key</th>
+              <th style="padding:6px 10px;text-align:left;border-bottom:1px solid var(--border);">Value</th>
+            </tr>
+          </thead>
+          <tbody id="excel-param-preview-tbody"></tbody>
+        </table>
+      </div>
+      <!-- JSON 미리보기 -->
+      <div style="margin-top:8px;">
+        <div style="font-size:11px;color:#6b7280;margin-bottom:4px;">JSON 변환 결과</div>
+        <textarea id="excel-param-json-preview" readonly rows="3"
+                  style="width:100%;box-sizing:border-box;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;font-family:monospace;background:#f8fafc;color:var(--text);resize:vertical;"></textarea>
+      </div>
+    </div>
+
+    <!-- 오류 메시지 -->
+    <div id="excel-param-error" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 12px;font-size:12px;color:#991b1b;margin-bottom:14px;"></div>
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn btn-ghost" onclick="closeExcelParamModal()">취소</button>
+      <button id="excel-param-apply-btn" class="btn" onclick="applyExcelParam()"
+              style="background:#16a34a;color:#fff;border:none;opacity:0.4;cursor:not-allowed;"
+              disabled>
+        <i class="fas fa-check"></i> 적용
+      </button>
     </div>
   </div>
 </div>
@@ -10292,6 +10388,158 @@ async function loadSyncHistory() {
   } catch(e) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">이력 조회 실패</td></tr>'
   }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   엑셀 파라미터 업로드 — openExcelParamUpload / previewExcelParam
+   / applyExcelParam / closeExcelParamModal / handleExcelParamFile
+══════════════════════════════════════════════════════════════ */
+var _excelParamTarget = null   // 현재 업로드 대상 ('mat'|'customer'|'papertype')
+var _excelParamParsed = null   // 파싱된 JSON 객체
+
+// 📂 파라미터 입력란 옆 📎 버튼 클릭 → 모달 열기
+function openExcelParamUpload(target) {
+  _excelParamTarget = target
+  _excelParamParsed = null
+  // 모달 초기화
+  var inp = document.getElementById('excel-param-file-input')
+  if (inp) inp.value = ''
+  var lbl = document.getElementById('excel-param-dropzone-label')
+  if (lbl) lbl.textContent = '클릭하여 파일 선택 (.xlsx / .xls / .csv)'
+  var prev = document.getElementById('excel-param-preview')
+  if (prev) prev.style.display = 'none'
+  var err = document.getElementById('excel-param-error')
+  if (err) err.style.display = 'none'
+  var applyBtn = document.getElementById('excel-param-apply-btn')
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.style.opacity = '0.4'; applyBtn.style.cursor = 'not-allowed' }
+  var modal = document.getElementById('excel-param-modal')
+  if (modal) modal.style.display = 'flex'
+}
+
+// 모달 닫기
+function closeExcelParamModal() {
+  var modal = document.getElementById('excel-param-modal')
+  if (modal) modal.style.display = 'none'
+  _excelParamTarget = null
+  _excelParamParsed = null
+}
+
+// hidden input[file] onchange → 모달 없이 바로 직접 호출 경로 (레거시 호환)
+function handleExcelParamFile(input, target) {
+  _excelParamTarget = target
+  previewExcelParam(input)
+  var modal = document.getElementById('excel-param-modal')
+  if (modal) modal.style.display = 'flex'
+}
+
+// 파일 선택 후 SheetJS로 파싱 + 미리보기
+function previewExcelParam(input) {
+  var file = input.files && input.files[0]
+  if (!file) return
+  var lbl = document.getElementById('excel-param-dropzone-label')
+  if (lbl) lbl.textContent = file.name
+  var err = document.getElementById('excel-param-error')
+  if (err) err.style.display = 'none'
+  var prev = document.getElementById('excel-param-preview')
+  if (prev) prev.style.display = 'none'
+  _excelParamParsed = null
+  var applyBtn = document.getElementById('excel-param-apply-btn')
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.style.opacity = '0.4'; applyBtn.style.cursor = 'not-allowed' }
+
+  // SheetJS 로드 확인
+  if (typeof XLSX === 'undefined') {
+    _showExcelParamError('SheetJS 라이브러리가 로드되지 않았습니다. 페이지를 새로고침 후 다시 시도해 주세요.')
+    return
+  }
+
+  var reader = new FileReader()
+  reader.onload = function(e) {
+    try {
+      var data    = new Uint8Array(e.target.result)
+      var workbook = XLSX.read(data, { type: 'array' })
+      var sheet   = workbook.Sheets[workbook.SheetNames[0]]
+      // header: 1 → 각 행을 배열로, defval: '' → 빈 셀 허용
+      var rows    = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' })
+
+      if (!rows || rows.length < 2) {
+        _showExcelParamError('데이터가 없습니다. 첫 행은 헤더(key, value), 두 번째 행부터 데이터를 입력해 주세요.')
+        return
+      }
+
+      // 헤더 행으로 key/value 컬럼 인덱스 탐색 (대소문자 무관)
+      var header  = rows[0].map(function(h) { return String(h).trim().toLowerCase() })
+      var keyIdx  = header.indexOf('key')
+      var valIdx  = header.indexOf('value')
+
+      // 헤더가 없는 경우: 컬럼 A=key, B=value로 fallback
+      if (keyIdx === -1 && valIdx === -1) {
+        keyIdx = 0
+        valIdx = 1
+      }
+
+      var obj = {}
+      var preview = []
+      for (var i = 1; i < rows.length; i++) {
+        var row = rows[i]
+        var k   = String(row[keyIdx] !== undefined ? row[keyIdx] : '').trim()
+        var v   = row[valIdx] !== undefined ? row[valIdx] : ''
+        if (!k) continue
+        // 숫자인 경우 그대로 숫자로, 나머지는 문자열
+        obj[k] = (typeof v === 'number') ? v : String(v).trim()
+        preview.push({ k: k, v: obj[k] })
+      }
+
+      if (!preview.length) {
+        _showExcelParamError('파싱된 데이터가 없습니다. key 컬럼이 비어있는지 확인해 주세요.')
+        return
+      }
+
+      _excelParamParsed = obj
+
+      // 미리보기 테이블 갱신
+      var tbody = document.getElementById('excel-param-preview-tbody')
+      if (tbody) {
+        tbody.innerHTML = preview.map(function(p) {
+          return '<tr>' +
+            '<td style="padding:5px 10px;border-bottom:1px solid var(--border);font-family:monospace;">' + _escHtml(String(p.k)) + '</td>' +
+            '<td style="padding:5px 10px;border-bottom:1px solid var(--border);">' + _escHtml(String(p.v)) + '</td>' +
+          '</tr>'
+        }).join('')
+      }
+      var cnt = document.getElementById('excel-param-count')
+      if (cnt) cnt.textContent = String(preview.length)
+      var jsonPrev = document.getElementById('excel-param-json-preview')
+      if (jsonPrev) jsonPrev.value = JSON.stringify(obj, null, 2)
+      if (prev) prev.style.display = 'block'
+
+      // 적용 버튼 활성화
+      if (applyBtn) { applyBtn.disabled = false; applyBtn.style.opacity = '1'; applyBtn.style.cursor = 'pointer' }
+    } catch(ex) {
+      _showExcelParamError('파일 파싱 오류: ' + ex.message)
+    }
+  }
+  reader.readAsArrayBuffer(file)
+}
+
+// 적용 버튼 → 해당 카드 파라미터 input에 JSON 문자열 삽입
+function applyExcelParam() {
+  if (!_excelParamParsed || !_excelParamTarget) return
+  var inputId = 'sync-' + _excelParamTarget + '-params'
+  var input   = document.getElementById(inputId)
+  if (input) input.value = JSON.stringify(_excelParamParsed)
+  toast('파라미터가 적용되었습니다. 저장 버튼을 눌러 반영하세요.', 'ok')
+  closeExcelParamModal()
+}
+
+// 오류 메시지 표시 헬퍼
+function _showExcelParamError(msg) {
+  var err = document.getElementById('excel-param-error')
+  if (err) { err.textContent = msg; err.style.display = 'block' }
+}
+
+// HTML 이스케이프 헬퍼 (미리보기 셀 XSS 방지)
+function _escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')
 }
 
 // API 응답의 cuttingExceptions[].basisWeight → 로컬에서 .bw 로 정규화
