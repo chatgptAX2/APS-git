@@ -4397,6 +4397,19 @@ body{
   letter-spacing:.12em;padding:16px 20px 6px;
   font-family:'SBAggroL','Malgun Gothic',sans-serif;
 }
+/* 관리자 / 운영자 그룹 색상 구분 */
+.nav-group-title.admin-group{
+  color:#6366f1;
+  border-left:3px solid #6366f1;
+  padding-left:17px;
+  background:rgba(99,102,241,.06);
+}
+.nav-group-title.operator-group{
+  color:#10b981;
+  border-left:3px solid #10b981;
+  padding-left:17px;
+  background:rgba(16,185,129,.06);
+}
 .nav-item{
   display:flex;align-items:center;gap:12px;
   padding:13px 20px;cursor:pointer;
@@ -5291,12 +5304,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-prod-list"   onclick="goPage('prod-list')">  <i class="fas fa-clipboard-list"></i>생산오더 조회</div>
     <div class="nav-item" id="nav-prod-cancel" onclick="goPage('prod-cancel')"><i class="fas fa-times-circle"></i>생산오더 취소</div>
 
-    <div class="nav-group-title">관리자메뉴</div>
-    <div class="nav-item" id="nav-rfc-log"      onclick="goPage('rfc-log')">     <i class="fas fa-exchange-alt"></i>RFC 통신결과</div>
+    <div class="nav-group-title admin-group">관리자메뉴</div>
     <div class="nav-item" id="nav-constraint"   onclick="goPage('constraint')">  <i class="fas fa-sliders-h"></i>제약조건 설정</div>
     <div class="nav-item" id="nav-machine"      onclick="goPage('machine')">     <i class="fas fa-cog"></i>기계 마스터</div>
     <div class="nav-item" id="nav-mat-master"   onclick="goPage('mat-master')">  <i class="fas fa-boxes"></i>자재 마스터</div>
     <div class="nav-item" id="nav-order-type"   onclick="goPage('order-type')">  <i class="fas fa-tags"></i>오더유형 관리</div>
+
+    <div class="nav-group-title operator-group">운영자메뉴</div>
+    <div class="nav-item" id="nav-rfc-log"      onclick="goPage('rfc-log')">     <i class="fas fa-exchange-alt"></i>RFC 통신결과</div>
     <div class="nav-item" id="nav-sync-config"  onclick="goPage('sync-config')"> <i class="fas fa-sync-alt"></i>동기화 설정</div>
   </nav>
 
