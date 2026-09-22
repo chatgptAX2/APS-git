@@ -9982,16 +9982,24 @@ async function loadOrderType() {
         '<td style="padding:7px 12px;text-align:center;color:#6b7280;">' + (r.sort_order ?? '-') + '</td>' +
         '<td style="padding:7px 12px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.use_yn + '</span></td>' +
         '<td style="padding:7px 12px;text-align:center;">' +
-          '<button onclick="openOrderTypeModal(\'' + r.order_type + '\')" ' +
+          '<button data-ot-edit="' + r.order_type + '" ' +
             'style="background:#e0e7ff;color:#4338ca;border:none;border-radius:5px;padding:3px 10px;font-size:11px;cursor:pointer;margin-right:4px;">' +
             '<i class="fas fa-edit"></i></button>' +
-          '<button onclick="openDelModal(\'' + r.order_type + '\',\'' + (r.name_ko || '').replace(/'/g,"\\x27") + '\')" ' +
+          '<button data-ot-del="' + r.order_type + '" data-ot-del-name="' + (r.name_ko || '').replace(/"/g,'&quot;') + '" ' +
             'style="background:#fee2e2;color:#991b1b;border:none;border-radius:5px;padding:3px 10px;font-size:11px;cursor:pointer;">' +
             '<i class="fas fa-trash"></i></button>' +
         '</td>' +
       '</tr>'
     }
-    if (tbody) tbody.innerHTML = html
+    if (tbody) {
+      tbody.innerHTML = html
+      tbody.onclick = function(ev) {
+        var btn = ev.target.closest('button')
+        if (!btn) return
+        if (btn.dataset.otEdit)  openOrderTypeModal(btn.dataset.otEdit)
+        if (btn.dataset.otDel)   openDelModal(btn.dataset.otDel, btn.dataset.otDelName || '')
+      }
+    }
   } catch(e) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
   }
