@@ -8316,11 +8316,20 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
     <!-- 설명 -->
     <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:10px 14px;font-size:12px;color:#166534;margin-bottom:14px;line-height:1.6;">
-      <strong>엑셀 형식 안내</strong><br>
-      • 첫 번째 행: 헤더 (key, value)<br>
-      • 두 번째 행부터: 파라미터 키-값 데이터<br>
-      • 예) A1=key, B1=value, A2=PLANT, B2=P100<br>
-      • CSV 파일도 지원합니다.
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+        <div>
+          <strong>엑셀 형식 안내</strong><br>
+          • 첫 번째 행: 헤더 (key, value)<br>
+          • 두 번째 행부터: 파라미터 키-값 데이터<br>
+          • 예) A1=key, B1=value, A2=PLANT, B2=P100<br>
+          • CSV 파일도 지원합니다.
+        </div>
+        <button onclick="downloadExcelParamTemplate()"
+                style="flex-shrink:0;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;background:#fff;color:#16a34a;border:1px solid #16a34a;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background 0.15s;"
+                onmouseover="this.style.background='#f0fdf4'" onmouseout="this.style.background='#fff'">
+          <i class="fas fa-download"></i> 양식 다운로드
+        </button>
+      </div>
     </div>
 
     <!-- 파일 선택 영역 -->
@@ -11128,6 +11137,76 @@ function applyExcelParam() {
   if (input) input.value = JSON.stringify(_excelParamParsed)
   toast('파라미터가 적용되었습니다. 저장 버튼을 눌러 반영하세요.', 'ok')
   closeExcelParamModal()
+}
+
+// 📥 엑셀 양식 다운로드 — 대상(target)별 샘플 데이터 포함
+function downloadExcelParamTemplate() {
+  var target = _excelParamTarget || 'mat'
+
+  // 대상별 샘플 파라미터 정의
+  var samples = {
+    mat: [
+      ['key', 'value'],
+      ['PLANT',    'P100'],
+      ['MATNR',    ''],
+      ['MTART',    'ROH'],
+      ['MATKL',    ''],
+      ['WERKS',    'P100']
+    ],
+    customer: [
+      ['key', 'value'],
+      ['BUKRS',    '1000'],
+      ['KUNNR',    ''],
+      ['VKORG',    '1000'],
+      ['VTWEG',    '10'],
+      ['SPART',    '00']
+    ],
+    papertype: [
+      ['key', 'value'],
+      ['MANDT',    '100'],
+      ['MTART',    'HALB'],
+      ['MATKL',    'PAPER'],
+      ['WERKS',    'P100']
+    ]
+  }
+
+  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
+  var rows = samples[target] || samples['mat']
+
+  // SheetJS 사용 가능 시 xlsx 파일 생성, 없으면 CSV fallback
+  if (typeof XLSX !== 'undefined') {
+    var wb = XLSX.utils.book_new()
+    var ws = XLSX.utils.aoa_to_sheet(rows)
+
+    // 컬럼 너비 설정
+    ws['!cols'] = [{wch: 20}, {wch: 25}]
+
+    // 헤더 행 스타일 (지원 여부에 따라 적용)
+    var headerStyle = { font: { bold: true }, fill: { fgColor: { rgb: 'D1FAE5' } }, alignment: { horizontal: 'center' } }
+    var hdrCells = ['A1', 'B1']
+    hdrCells.forEach(function(addr) {
+      if (ws[addr]) ws[addr].s = headerStyle
+    })
+
+    XLSX.utils.book_append_sheet(wb, ws, 'RFC_Params')
+    var fname = 'RFC_Params_' + (targetLabel[target] || target) + '_양식.xlsx'
+    XLSX.writeFile(wb, fname)
+    toast('양식 파일이 다운로드되었습니다.', 'ok')
+  } else {
+    // SheetJS 미로드 시 CSV 파일 fallback
+    var csvRows = rows.map(function(r) { return r.join(',') })
+    var csvContent = csvRows.join('\n')
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+    var url  = URL.createObjectURL(blob)
+    var a    = document.createElement('a')
+    a.href     = url
+    a.download = 'RFC_Params_' + (targetLabel[target] || target) + '_양식.csv'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    toast('양식 CSV 파일이 다운로드되었습니다.', 'ok')
+  }
 }
 
 // 오류 메시지 표시 헬퍼
