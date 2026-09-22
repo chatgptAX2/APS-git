@@ -3252,6 +3252,191 @@ app.get('/klean-aps-api/master/order-types', async (c) => {
 })
 
 // ============================================================
+// 오더유형 CRUD API — mst_order_type (D1)
+// ============================================================
+
+// POST /klean-aps-api/master/order-types — 신규 등록
+app.post('/klean-aps-api/master/order-types', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const { order_type, name_ko, category, remark, use_yn, sort_order } = body
+    if (!order_type?.trim() || !name_ko?.trim())
+      return c.json({ success: false, message: '오더유형 코드와 명칭은 필수입니다.' }, 400)
+    await db.prepare(
+      `INSERT INTO mst_order_type (order_type, name_ko, category, remark, use_yn, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).bind(
+      order_type.trim().toUpperCase(),
+      name_ko.trim(),
+      category?.trim() || null,
+      remark?.trim() || null,
+      use_yn || 'Y',
+      sort_order ?? 0
+    ).run()
+    return c.json({ success: true, message: '등록되었습니다.' })
+  } catch (e: any) {
+    if (e.message?.includes('UNIQUE')) return c.json({ success: false, message: '이미 존재하는 오더유형 코드입니다.' }, 409)
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/master/order-types/:order_type — 수정
+app.put('/klean-aps-api/master/order-types/:order_type', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const code = c.req.param('order_type')
+    const body = await c.req.json()
+    const { name_ko, category, remark, use_yn, sort_order } = body
+    if (!name_ko?.trim()) return c.json({ success: false, message: '명칭은 필수입니다.' }, 400)
+    const result = await db.prepare(
+      `UPDATE mst_order_type
+       SET name_ko=?, category=?, remark=?, use_yn=?, sort_order=?
+       WHERE order_type=?`
+    ).bind(
+      name_ko.trim(),
+      category?.trim() || null,
+      remark?.trim() || null,
+      use_yn || 'Y',
+      sort_order ?? 0,
+      code
+    ).run()
+    if (!result.meta.changes) return c.json({ success: false, message: '해당 코드가 없습니다.' }, 404)
+    return c.json({ success: true, message: '수정되었습니다.' })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /klean-aps-api/master/order-types/:order_type — 삭제
+app.delete('/klean-aps-api/master/order-types/:order_type', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const code = c.req.param('order_type')
+    const result = await db.prepare('DELETE FROM mst_order_type WHERE order_type=?').bind(code).run()
+    if (!result.meta.changes) return c.json({ success: false, message: '해당 코드가 없습니다.' }, 404)
+    return c.json({ success: true, message: '삭제되었습니다.' })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// RFC 동기화 설정 API — aps_rfc_sync_config (D1 aps_constraints 재사용)
+// 설정 키: rfc-sync-mat, rfc-sync-customer, rfc-sync-papertype
+//   각각 JSON 문자열로 { func_name, params, enabled } 저장
+// ============================================================
+
+const RFC_SYNC_KEYS = ['rfc-sync-mat', 'rfc-sync-customer', 'rfc-sync-papertype'] as const
+
+// GET /klean-aps-api/master/rfc-sync-config — RFC 동기화 설정 전체 조회
+app.get('/klean-aps-api/master/rfc-sync-config', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype')`
+    ).all()
+    const result: Record<string, any> = {}
+    for (const r of (rows.results as any[])) {
+      try { result[r.key] = JSON.parse(r.value) } catch { result[r.key] = r.value }
+    }
+    return c.json({ success: true, data: result })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/master/rfc-sync-config — RFC 동기화 설정 저장
+app.put('/klean-aps-api/master/rfc-sync-config', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json() // { 'rfc-sync-mat': {...}, ... }
+    const stmts = []
+    for (const key of RFC_SYNC_KEYS) {
+      if (body[key] !== undefined) {
+        stmts.push(db.prepare(
+          `INSERT INTO aps_constraints (key, value) VALUES (?, ?)
+           ON CONFLICT(key) DO UPDATE SET value=excluded.value`
+        ).bind(key, JSON.stringify(body[key])))
+      }
+    }
+    if (stmts.length) await db.batch(stmts)
+    return c.json({ success: true, message: '저장되었습니다.' })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// 수동 동기화 API — D1 ← MariaDB (Spring Boot 프록시)
+// POST /klean-aps-api/master/sync/:target — target: mat | customer | papertype
+// Spring Boot의 /klean-aps-api/sync/{target} 를 호출 → D1 upsert
+// ============================================================
+
+app.post('/klean-aps-api/master/sync/:target', async (c) => {
+  const db     = (c.env as any)?.DB as D1Database
+  const target = c.req.param('target')
+  if (!['mat', 'customer', 'papertype'].includes(target))
+    return c.json({ success: false, message: '지원하지 않는 동기화 대상입니다.' }, 400)
+
+  // RFC 설정 조회
+  const cfgKey = `rfc-sync-${target}`
+  let cfg: any = { func_name: '', enabled: false }
+  try {
+    const row = db ? await db.prepare('SELECT value FROM aps_constraints WHERE key=?').bind(cfgKey).first() as any : null
+    if (row?.value) cfg = JSON.parse(row.value)
+  } catch { /* 설정 없으면 기본값 유지 */ }
+
+  // Spring Boot 동기화 엔드포인트 호출 (RFC 개발 전 Mock 응답)
+  const syncUrl = `${SPRING_API}/sync/${target}`
+  try {
+    const resp = await fetch(syncUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rfcFunc: cfg.func_name || '' }) })
+    // 404/500/503 = Spring Boot에 해당 엔드포인트 미개발 → Mock 처리
+    if (resp.status === 404 || resp.status === 503 || resp.status >= 500) {
+      return c.json({
+        success: false,
+        mock: true,
+        message: `[Mock] Spring Boot /sync/${target} 미구현 (HTTP ${resp.status}) — RFC 개발 후 연결 예정`,
+        target,
+        rfcFunc: cfg.func_name || '(미설정)',
+      }, 503)
+    }
+    const json = await resp.json() as any
+
+    // RFC 로그 기록
+    if (db) {
+      try {
+        await db.prepare(
+          `INSERT INTO rfc_call_log (direction, func_name, status, request_body, response_body, called_at)
+           VALUES ('OUT', ?, ?, ?, ?, DATETIME('now','localtime'))`
+        ).bind(
+          cfg.func_name || `SYNC_${target.toUpperCase()}`,
+          resp.ok ? 'SUCCESS' : 'ERROR',
+          JSON.stringify({ target }),
+          JSON.stringify(json)
+        ).run()
+      } catch { /* 로그 실패는 무시 */ }
+    }
+
+    return c.json({ success: resp.ok, data: json, message: resp.ok ? '동기화 요청 성공' : 'Spring Boot 응답 오류' })
+  } catch (e: any) {
+    // Spring Boot 미실행 시 Mock 응답
+    return c.json({
+      success: false,
+      mock: true,
+      message: `[Mock] Spring Boot 미연결 — ${target} 동기화 RFC 미개발`,
+      target,
+      rfcFunc: cfg.func_name || `(미설정)`,
+    }, 503)
+  }
+})
+
+// ============================================================
 // 제약조건 API — aps_constraints (D1)
 // ============================================================
 
@@ -4983,6 +5168,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-constraint"   onclick="goPage('constraint')">  <i class="fas fa-sliders-h"></i>제약조건 설정</div>
     <div class="nav-item" id="nav-machine"      onclick="goPage('machine')">     <i class="fas fa-cog"></i>기계 마스터</div>
     <div class="nav-item" id="nav-mat-master"   onclick="goPage('mat-master')">  <i class="fas fa-boxes"></i>자재 마스터</div>
+    <div class="nav-item" id="nav-order-type"   onclick="goPage('order-type')">  <i class="fas fa-tags"></i>오더유형 관리</div>
+    <div class="nav-item" id="nav-sync-config"  onclick="goPage('sync-config')"> <i class="fas fa-sync-alt"></i>동기화 설정</div>
   </nav>
 
   <div class="sidebar-footer">
@@ -7431,6 +7618,300 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 </div><!-- /page-mat-master -->
 
+<!-- ══════════════════════════════════════════════════════════
+     오더유형 관리 페이지 — page-order-type
+══════════════════════════════════════════════════════════ -->
+<div id="page-order-type" style="display:none;height:100%;flex-direction:column;">
+  <!-- 헤더 -->
+  <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
+      <i class="fas fa-tags" style="color:#f59e0b;margin-right:6px;"></i>오더유형 관리
+    </h2>
+    <span id="ot-total-badge" style="background:#fef3c7;color:#92400e;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">0건</span>
+    <div style="flex:1;"></div>
+    <button onclick="openOrderTypeModal(null)"
+            style="background:#f59e0b;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+      <i class="fas fa-plus"></i> 오더유형 추가
+    </button>
+    <button onclick="loadOrderType()"
+            style="background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:13px;cursor:pointer;">
+      <i class="fas fa-sync-alt"></i>
+    </button>
+  </div>
+  <!-- 테이블 -->
+  <div style="flex:1;overflow:auto;padding:12px 16px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">코드</th>
+          <th style="padding:9px 12px;text-align:left;border-bottom:2px solid var(--border);">명칭</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:120px;">분류</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:100px;">비고</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:60px;">순서</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:60px;">사용</th>
+          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">관리</th>
+        </tr>
+      </thead>
+      <tbody id="ot-tbody">
+        <tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div><!-- /page-order-type -->
+
+<!-- 오더유형 추가/수정 모달 -->
+<div id="order-type-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9000;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;padding:24px;width:420px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);">
+    <h3 id="ot-modal-title" style="margin:0 0 18px;font-size:15px;font-weight:700;color:var(--text);">
+      <i class="fas fa-tags" style="color:#f59e0b;margin-right:6px;"></i>오더유형 추가
+    </h3>
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">오더유형 코드 <span style="color:#ef4444;">*</span></label>
+        <input id="ot-modal-code" type="text" maxlength="10" placeholder="예) ZPOM"
+               style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;"
+               oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">명칭 <span style="color:#ef4444;">*</span></label>
+        <input id="ot-modal-name" type="text" maxlength="80" placeholder="예) 밀롤창고 적치 생산주문(영업)"
+               style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+      </div>
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">분류</label>
+        <select id="ot-modal-category"
+                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
+          <option value="">선택 없음</option>
+          <option value="밀롤창고적치">밀롤창고적치</option>
+          <option value="제지납기확정">제지납기확정</option>
+          <option value="수출">수출</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">비고</label>
+          <input id="ot-modal-remark" type="text" maxlength="50" placeholder="예) 후면박판지"
+                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">정렬순서</label>
+          <input id="ot-modal-sort" type="number" min="0" max="999" value="0"
+                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+        </div>
+      </div>
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">사용여부</label>
+        <select id="ot-modal-use"
+                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
+          <option value="Y">Y (사용)</option>
+          <option value="N">N (미사용)</option>
+        </select>
+      </div>
+    </div>
+    <div id="ot-modal-err" style="display:none;color:#ef4444;font-size:12px;margin-top:8px;"></div>
+    <div style="display:flex;gap:8px;margin-top:20px;justify-content:flex-end;">
+      <button onclick="closeOrderTypeModal()"
+              style="background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 18px;font-size:13px;cursor:pointer;">취소</button>
+      <button id="ot-modal-save-btn" onclick="saveOrderType()"
+              style="background:#f59e0b;color:#fff;border:none;border-radius:6px;padding:8px 18px;font-size:13px;cursor:pointer;">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 오더유형 삭제 확인 모달 -->
+<div id="order-type-del-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9001;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;padding:24px;width:340px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);text-align:center;">
+    <div style="font-size:32px;margin-bottom:12px;">⚠️</div>
+    <p style="margin:0 0 6px;font-weight:700;color:var(--text);">오더유형 삭제</p>
+    <p id="ot-del-msg" style="margin:0 0 20px;font-size:13px;color:#6b7280;"></p>
+    <div style="display:flex;gap:8px;justify-content:center;">
+      <button onclick="closeDelModal()"
+              style="background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 18px;font-size:13px;cursor:pointer;">취소</button>
+      <button id="ot-del-confirm-btn" onclick="confirmDeleteOrderType()"
+              style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:8px 18px;font-size:13px;cursor:pointer;">삭제</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
+     동기화 설정 페이지 — page-sync-config
+     (RFC 설정 + 수동 동기화 통합)
+══════════════════════════════════════════════════════════ -->
+<div id="page-sync-config" style="display:none;height:100%;flex-direction:column;overflow:auto;">
+  <div style="padding:16px 20px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;">
+    <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
+      <i class="fas fa-sync-alt" style="color:#10b981;margin-right:6px;"></i>동기화 설정
+    </h2>
+    <span style="font-size:12px;color:#6b7280;">MariaDB → Cloudflare D1 수동 동기화 및 RFC 함수 설정</span>
+  </div>
+
+  <div style="padding:20px;max-width:800px;display:flex;flex-direction:column;gap:20px;">
+
+    <!-- 안내 배너 -->
+    <div style="background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.3);border-radius:8px;padding:12px 16px;font-size:13px;color:#065f46;display:flex;gap:10px;align-items:flex-start;">
+      <i class="fas fa-info-circle" style="margin-top:2px;color:#10b981;flex-shrink:0;"></i>
+      <div>
+        <strong>RFC 동기화 설정 안내</strong><br>
+        각 항목별 RFC 함수명을 설정하면 Spring Boot D1SyncService가 해당 RFC를 호출하여 MariaDB → D1 자동 동기화를 수행합니다.<br>
+        RFC 개발 전에는 수동 동기화 버튼이 Mock 응답(503)을 반환합니다.
+      </div>
+    </div>
+
+    <!-- 자재마스터 카드 -->
+    <div class="sync-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+        <i class="fas fa-boxes" style="color:#6366f1;font-size:15px;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:14px;">자재마스터</span>
+        <span style="font-size:11px;color:#6b7280;margin-left:4px;">mst_material ← MariaDB mat_master</span>
+        <div style="flex:1;"></div>
+        <span id="sync-mat-status" style="font-size:11px;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;">미설정</span>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">RFC 함수명</label>
+            <input id="sync-mat-func" type="text" placeholder="예) ZSMD_MAT_MASTER_READ"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
+            <input id="sync-mat-params" type="text" placeholder='예) {"PLANT":"P100"}'
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+            <input id="sync-mat-enabled" type="checkbox" style="cursor:pointer;">
+            자동 동기화 활성화 (MariaDB 저장 시 자동 D1 upsert)
+          </label>
+          <div style="flex:1;"></div>
+          <button onclick="saveSyncConfig('mat')"
+                  style="background:#6366f1;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">
+            <i class="fas fa-save"></i> 저장
+          </button>
+          <button onclick="runManualSync('mat')" id="sync-mat-btn"
+                  style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <i class="fas fa-sync-alt"></i> 수동 동기화
+          </button>
+        </div>
+        <div id="sync-mat-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+      </div>
+    </div>
+
+    <!-- 거래처 카드 -->
+    <div class="sync-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+        <i class="fas fa-building" style="color:#3b82f6;font-size:15px;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:14px;">거래처</span>
+        <span style="font-size:11px;color:#6b7280;margin-left:4px;">mst_customer ← MariaDB</span>
+        <div style="flex:1;"></div>
+        <span id="sync-customer-status" style="font-size:11px;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;">미설정</span>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">RFC 함수명</label>
+            <input id="sync-customer-func" type="text" placeholder="예) ZSMD_CUSTOMER_READ"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
+            <input id="sync-customer-params" type="text" placeholder='예) {}'
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+            <input id="sync-customer-enabled" type="checkbox" style="cursor:pointer;">
+            자동 동기화 활성화
+          </label>
+          <div style="flex:1;"></div>
+          <button onclick="saveSyncConfig('customer')"
+                  style="background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">
+            <i class="fas fa-save"></i> 저장
+          </button>
+          <button onclick="runManualSync('customer')" id="sync-customer-btn"
+                  style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <i class="fas fa-sync-alt"></i> 수동 동기화
+          </button>
+        </div>
+        <div id="sync-customer-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+      </div>
+    </div>
+
+    <!-- 지종 카드 -->
+    <div class="sync-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+        <i class="fas fa-layer-group" style="color:#f59e0b;font-size:15px;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:14px;">지종</span>
+        <span style="font-size:11px;color:#6b7280;margin-left:4px;">mst_paper_type ← MariaDB</span>
+        <div style="flex:1;"></div>
+        <span id="sync-papertype-status" style="font-size:11px;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;">미설정</span>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">RFC 함수명</label>
+            <input id="sync-papertype-func" type="text" placeholder="예) ZSMD_PAPER_TYPE_READ"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
+            <input id="sync-papertype-params" type="text" placeholder='예) {}'
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+            <input id="sync-papertype-enabled" type="checkbox" style="cursor:pointer;">
+            자동 동기화 활성화
+          </label>
+          <div style="flex:1;"></div>
+          <button onclick="saveSyncConfig('papertype')"
+                  style="background:#f59e0b;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">
+            <i class="fas fa-save"></i> 저장
+          </button>
+          <button onclick="runManualSync('papertype')" id="sync-papertype-btn"
+                  style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <i class="fas fa-sync-alt"></i> 수동 동기화
+          </button>
+        </div>
+        <div id="sync-papertype-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+      </div>
+    </div>
+
+    <!-- 동기화 이력 -->
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+        <i class="fas fa-history" style="color:#6b7280;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:13px;">최근 수동 동기화 이력</span>
+        <div style="flex:1;"></div>
+        <button onclick="loadSyncHistory()"
+                style="background:var(--bg-input);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px 10px;font-size:11px;cursor:pointer;">
+          <i class="fas fa-refresh"></i> 새로고침
+        </button>
+      </div>
+      <div style="padding:12px 16px;">
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:var(--bg-sidebar);">
+              <th style="padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);">시각</th>
+              <th style="padding:7px 10px;text-align:center;border-bottom:1px solid var(--border);">RFC 함수</th>
+              <th style="padding:7px 10px;text-align:center;border-bottom:1px solid var(--border);">상태</th>
+              <th style="padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);">메시지</th>
+            </tr>
+          </thead>
+          <tbody id="sync-history-tbody">
+            <tr><td colspan="4" style="text-align:center;padding:20px;color:#9ca3af;">동기화 이력이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /page-sync-config -->
+
   </div><!-- /page-content-wrap -->
 </div><!-- /main-area -->
 </div><!-- /flex -->
@@ -7475,6 +7956,8 @@ const PAGE_NAMES = {
   'machine'     : '기계 마스터',
   'jumbo-list'  : '점보롤 생산오더',
   'mat-master'  : '자재 마스터',
+  'order-type'  : '오더유형 관리',
+  'sync-config' : '동기화 설정',
 }
 
 /* ══════════════════════════════════════
@@ -8015,7 +8498,7 @@ function initSidebar() {
 /* ══════════════════════════════════════
    페이지 전환
 ══════════════════════════════════════ */
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','rfc-log','constraint','machine','jumbo-list','mat-master']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -8040,6 +8523,8 @@ function goPage(p) {
   if (p === 'jumbo-list')  loadJumboList()
   if (p === 'rfc-log')     loadRfcLog()
   if (p === 'mat-master')  loadMatMaster()
+  if (p === 'order-type')  loadOrderType()
+  if (p === 'sync-config') loadSyncConfig()
   // AI 패널: 시뮬레이션 페이지에서만 표시
   syncAiPanel(p)
 }
@@ -9449,6 +9934,355 @@ async function loadMatMaster(reset) {
     if (tbody) tbody.innerHTML = html
   } catch(e) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:30px;color:#ef4444;">오류: '+e.message+'</td></tr>'
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   오더유형 관리 — CRUD
+══════════════════════════════════════════════════════════ */
+var _otEditCode = null  // null이면 신규, 값 있으면 수정 모드
+
+async function loadOrderType() {
+  var tbody = document.getElementById('ot-tbody')
+  var badge = document.getElementById('ot-total-badge')
+  if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  try {
+    var res  = await fetch('/klean-aps-api/master/order-types')
+    var json = await res.json()
+    if (!json.success) throw new Error(json.message)
+    var rows = json.data || []
+    if (badge) badge.textContent = rows.length + '건'
+    if (!rows.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;">등록된 오더유형이 없습니다.</td></tr>'
+      return
+    }
+    var catColor = function(cat) {
+      if (!cat) return '#f3f4f6:#6b7280'
+      if (cat.includes('밀롤')) return '#dbeafe:#1d4ed8'
+      if (cat.includes('납기')) return '#dcfce7:#166534'
+      if (cat.includes('수출')) return '#fef9c3:#854d0e'
+      return '#f3f4f6:#6b7280'
+    }
+    var html = ''
+    for (var i = 0; i < rows.length; i++) {
+      var r  = rows[i]
+      var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
+      var cc = catColor(r.category).split(':')
+      var useStyle = r.use_yn === 'Y'
+        ? 'background:#dcfce7;color:#166534;'
+        : 'background:#fee2e2;color:#991b1b;'
+      html += '<tr style="' + bg + '">' +
+        '<td style="padding:7px 12px;text-align:center;color:#9ca3af;">' + (i+1) + '</td>' +
+        '<td style="padding:7px 12px;text-align:center;font-family:monospace;font-weight:700;color:#4338ca;font-size:13px;">' + r.order_type + '</td>' +
+        '<td style="padding:7px 12px;color:var(--text);">' + (r.name_ko || '') + '</td>' +
+        '<td style="padding:7px 12px;text-align:center;">' +
+          (r.category ? '<span style="background:' + cc[0] + ';color:' + cc[1] + ';padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.category + '</span>' : '<span style="color:#9ca3af;">-</span>') +
+        '</td>' +
+        '<td style="padding:7px 12px;text-align:center;font-size:12px;color:#6b7280;">' + (r.remark || '-') + '</td>' +
+        '<td style="padding:7px 12px;text-align:center;color:#6b7280;">' + (r.sort_order ?? '-') + '</td>' +
+        '<td style="padding:7px 12px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.use_yn + '</span></td>' +
+        '<td style="padding:7px 12px;text-align:center;">' +
+          '<button onclick="openOrderTypeModal(\'' + r.order_type + '\')" ' +
+            'style="background:#e0e7ff;color:#4338ca;border:none;border-radius:5px;padding:3px 10px;font-size:11px;cursor:pointer;margin-right:4px;">' +
+            '<i class="fas fa-edit"></i></button>' +
+          '<button onclick="openDelModal(\'' + r.order_type + '\',\'' + (r.name_ko || '').replace(/'/g,"\\x27") + '\')" ' +
+            'style="background:#fee2e2;color:#991b1b;border:none;border-radius:5px;padding:3px 10px;font-size:11px;cursor:pointer;">' +
+            '<i class="fas fa-trash"></i></button>' +
+        '</td>' +
+      '</tr>'
+    }
+    if (tbody) tbody.innerHTML = html
+  } catch(e) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+  }
+}
+
+// GET /klean-aps-api/master/order-types 는 use_yn='Y' 만 반환하므로
+// 수정 모달을 위해 전체 리스트를 로컬에 캐시
+var _otAllRows = []
+
+async function openOrderTypeModal(code) {
+  _otEditCode = code
+  var modal     = document.getElementById('order-type-modal')
+  var titleEl   = document.getElementById('ot-modal-title')
+  var codeEl    = document.getElementById('ot-modal-code')
+  var nameEl    = document.getElementById('ot-modal-name')
+  var catEl     = document.getElementById('ot-modal-category')
+  var remarkEl  = document.getElementById('ot-modal-remark')
+  var sortEl    = document.getElementById('ot-modal-sort')
+  var useEl     = document.getElementById('ot-modal-use')
+  var errEl     = document.getElementById('ot-modal-err')
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = '' }
+
+  if (code) {
+    // 수정 모드 — 전체 목록 재조회 후 해당 항목 찾기 (use_yn 관계없이)
+    titleEl.innerHTML = '<i class="fas fa-edit" style="color:#f59e0b;margin-right:6px;"></i>오더유형 수정'
+    if (codeEl) { codeEl.value = code; codeEl.disabled = true }
+    // 서버에서 해당 코드 데이터 채우기 (tbody에서 읽어도 되지만 API 재조회가 안전)
+    try {
+      var res  = await fetch('/klean-aps-api/master/order-types')
+      var json = await res.json()
+      _otAllRows = json.data || []
+      var row = _otAllRows.find(function(r) { return r.order_type === code }) || {}
+      if (nameEl)   nameEl.value   = row.name_ko    || ''
+      if (catEl)    catEl.value    = row.category   || ''
+      if (remarkEl) remarkEl.value = row.remark     || ''
+      if (sortEl)   sortEl.value   = row.sort_order ?? 0
+      if (useEl)    useEl.value    = row.use_yn     || 'Y'
+    } catch(e) {
+      if (nameEl)   nameEl.value   = ''
+      if (catEl)    catEl.value    = ''
+      if (remarkEl) remarkEl.value = ''
+      if (sortEl)   sortEl.value   = 0
+      if (useEl)    useEl.value    = 'Y'
+    }
+  } else {
+    // 신규 모드
+    titleEl.innerHTML = '<i class="fas fa-plus" style="color:#f59e0b;margin-right:6px;"></i>오더유형 추가'
+    if (codeEl)   { codeEl.value = ''; codeEl.disabled = false }
+    if (nameEl)   nameEl.value   = ''
+    if (catEl)    catEl.value    = ''
+    if (remarkEl) remarkEl.value = ''
+    if (sortEl)   sortEl.value   = 0
+    if (useEl)    useEl.value    = 'Y'
+  }
+  modal.style.display = 'flex'
+  setTimeout(function() { if (code) { if (nameEl) nameEl.focus() } else { if (codeEl) codeEl.focus() } }, 100)
+}
+
+function closeOrderTypeModal() {
+  var modal  = document.getElementById('order-type-modal')
+  var codeEl = document.getElementById('ot-modal-code')
+  if (modal)  modal.style.display  = 'none'
+  if (codeEl) codeEl.disabled = false
+  _otEditCode = null
+}
+
+async function saveOrderType() {
+  var codeEl   = document.getElementById('ot-modal-code')
+  var nameEl   = document.getElementById('ot-modal-name')
+  var catEl    = document.getElementById('ot-modal-category')
+  var remarkEl = document.getElementById('ot-modal-remark')
+  var sortEl   = document.getElementById('ot-modal-sort')
+  var useEl    = document.getElementById('ot-modal-use')
+  var errEl    = document.getElementById('ot-modal-err')
+  var saveBtn  = document.getElementById('ot-modal-save-btn')
+
+  var code    = (codeEl?.value || '').trim().toUpperCase()
+  var nameko  = (nameEl?.value || '').trim()
+  var cat     = (catEl?.value || '').trim()
+  var remark  = (remarkEl?.value || '').trim()
+  var sort    = parseInt(sortEl?.value || '0', 10) || 0
+  var useyn   = useEl?.value || 'Y'
+
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = '' }
+
+  if (!_otEditCode && !code) { if (errEl) { errEl.textContent = '오더유형 코드를 입력하세요.'; errEl.style.display = 'block' } return }
+  if (!nameko) { if (errEl) { errEl.textContent = '명칭을 입력하세요.'; errEl.style.display = 'block' } return }
+
+  if (saveBtn) saveBtn.disabled = true
+  try {
+    var url    = _otEditCode ? '/klean-aps-api/master/order-types/' + _otEditCode : '/klean-aps-api/master/order-types'
+    var method = _otEditCode ? 'PUT' : 'POST'
+    var body   = { order_type: code, name_ko: nameko, category: cat || null, remark: remark || null, use_yn: useyn, sort_order: sort }
+    var res    = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    var json   = await res.json()
+    if (!json.success) throw new Error(json.message)
+    closeOrderTypeModal()
+    await loadOrderType()
+    toast(_otEditCode ? '수정되었습니다.' : '등록되었습니다.')
+  } catch(e) {
+    if (errEl) { errEl.textContent = e.message; errEl.style.display = 'block' }
+  } finally {
+    if (saveBtn) saveBtn.disabled = false
+  }
+}
+
+var _otDelCode = null
+
+function openDelModal(code, name) {
+  _otDelCode = code
+  var modal  = document.getElementById('order-type-del-modal')
+  var msgEl  = document.getElementById('ot-del-msg')
+  if (msgEl) msgEl.textContent = '"' + code + ' — ' + name + '" 을(를) 삭제하시겠습니까?'
+  if (modal) modal.style.display = 'flex'
+}
+
+function closeDelModal() {
+  var modal = document.getElementById('order-type-del-modal')
+  if (modal) modal.style.display = 'none'
+  _otDelCode = null
+}
+
+async function confirmDeleteOrderType() {
+  if (!_otDelCode) return
+  var btn = document.getElementById('ot-del-confirm-btn')
+  if (btn) btn.disabled = true
+  try {
+    var res  = await fetch('/klean-aps-api/master/order-types/' + _otDelCode, { method: 'DELETE' })
+    var json = await res.json()
+    if (!json.success) throw new Error(json.message)
+    closeDelModal()
+    await loadOrderType()
+    toast('삭제되었습니다.')
+  } catch(e) {
+    toast('삭제 실패: ' + e.message, 'err')
+  } finally {
+    if (btn) btn.disabled = false
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   동기화 설정 — RFC 설정 저장 + 수동 동기화
+══════════════════════════════════════════════════════════ */
+var _syncTargetMap = {
+  mat:       { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
+  customer:  { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
+  papertype: { label: '지종',       icon: 'fa-layer-group',  color: '#f59e0b' },
+}
+
+async function loadSyncConfig() {
+  try {
+    var res  = await fetch('/klean-aps-api/master/rfc-sync-config')
+    var json = await res.json()
+    if (!json.success) return
+    var data = json.data || {}
+    var targets = ['mat', 'customer', 'papertype']
+    for (var t of targets) {
+      var key = 'rfc-sync-' + t
+      var cfg = data[key] || {}
+      var funcEl    = document.getElementById('sync-' + t + '-func')
+      var paramsEl  = document.getElementById('sync-' + t + '-params')
+      var enabledEl = document.getElementById('sync-' + t + '-enabled')
+      var statusEl  = document.getElementById('sync-' + t + '-status')
+      if (funcEl)    funcEl.value    = cfg.func_name || ''
+      if (paramsEl)  paramsEl.value  = cfg.params    ? JSON.stringify(cfg.params) : ''
+      if (enabledEl) enabledEl.checked = !!cfg.enabled
+      if (statusEl) {
+        if (cfg.func_name) {
+          statusEl.style.background = '#dcfce7'; statusEl.style.color = '#166534'
+          statusEl.textContent = 'RFC 설정됨'
+        } else {
+          statusEl.style.background = '#f3f4f6'; statusEl.style.color = '#6b7280'
+          statusEl.textContent = '미설정'
+        }
+      }
+    }
+  } catch(e) { /* 무시 */ }
+  loadSyncHistory()
+}
+
+async function saveSyncConfig(target) {
+  var funcEl    = document.getElementById('sync-' + target + '-func')
+  var paramsEl  = document.getElementById('sync-' + target + '-params')
+  var enabledEl = document.getElementById('sync-' + target + '-enabled')
+  var statusEl  = document.getElementById('sync-' + target + '-status')
+
+  var funcName  = (funcEl?.value || '').trim()
+  var paramsRaw = (paramsEl?.value || '').trim()
+  var enabled   = enabledEl?.checked || false
+  var params    = {}
+  if (paramsRaw) {
+    try { params = JSON.parse(paramsRaw) } catch(e) { toast('파라미터 JSON 형식 오류', 'err'); return }
+  }
+
+  var body = {}
+  body['rfc-sync-' + target] = { func_name: funcName, params: params, enabled: enabled }
+
+  try {
+    var res  = await fetch('/klean-aps-api/master/rfc-sync-config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    var json = await res.json()
+    if (!json.success) throw new Error(json.message)
+    if (statusEl) {
+      if (funcName) {
+        statusEl.style.background = '#dcfce7'; statusEl.style.color = '#166534'
+        statusEl.textContent = 'RFC 설정됨'
+      } else {
+        statusEl.style.background = '#f3f4f6'; statusEl.style.color = '#6b7280'
+        statusEl.textContent = '미설정'
+      }
+    }
+    toast(_syncTargetMap[target].label + ' RFC 설정이 저장되었습니다.')
+  } catch(e) {
+    toast('저장 실패: ' + e.message, 'err')
+  }
+}
+
+async function runManualSync(target) {
+  var btn    = document.getElementById('sync-' + target + '-btn')
+  var result = document.getElementById('sync-' + target + '-result')
+  var info   = _syncTargetMap[target] || { label: target }
+
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 동기화 중...' }
+  if (result) { result.style.display = 'none' }
+
+  try {
+    var res  = await fetch('/klean-aps-api/master/sync/' + target, { method: 'POST' })
+    var json = await res.json()
+
+    if (result) {
+      result.style.display = 'block'
+      if (json.mock) {
+        result.style.background = '#fef9c3'; result.style.color = '#854d0e'
+        result.style.border = '1px solid #fbbf24'
+        result.innerHTML = '<i class="fas fa-exclamation-triangle"></i> <strong>[Mock]</strong> ' + json.message +
+          (json.rfcFunc ? ' <span style="background:#fff;border-radius:4px;padding:1px 6px;font-family:monospace;">' + json.rfcFunc + '</span>' : '')
+      } else if (json.success) {
+        result.style.background = '#dcfce7'; result.style.color = '#166534'
+        result.style.border = '1px solid #86efac'
+        result.innerHTML = '<i class="fas fa-check-circle"></i> ' + (json.message || '동기화 완료')
+      } else {
+        result.style.background = '#fee2e2'; result.style.color = '#991b1b'
+        result.style.border = '1px solid #fca5a5'
+        result.innerHTML = '<i class="fas fa-times-circle"></i> ' + (json.message || '동기화 실패')
+      }
+    }
+    loadSyncHistory()
+  } catch(e) {
+    if (result) {
+      result.style.display = 'block'
+      result.style.background = '#fee2e2'; result.style.color = '#991b1b'
+      result.style.border = '1px solid #fca5a5'
+      result.innerHTML = '<i class="fas fa-times-circle"></i> 오류: ' + e.message
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      btn.innerHTML = '<i class="fas fa-sync-alt"></i> 수동 동기화'
+    }
+  }
+}
+
+async function loadSyncHistory() {
+  var tbody = document.getElementById('sync-history-tbody')
+  if (!tbody) return
+  try {
+    // rfc_call_log에서 수동 동기화 관련 로그만 조회 (SYNC_ 접두사 기준)
+    var res  = await fetch('/klean-aps-api/rfc-logs?limit=20')
+    var json = await res.json()
+    if (!json.success) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">이력 없음</td></tr>'; return }
+    var logs = (json.data || []).filter(function(l) {
+      return (l.funcName || l.func_name || '').startsWith('SYNC_') || (l.requestBody || l.request_body || '').includes('target')
+    }).slice(0, 10)
+    if (!logs.length) { tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">동기화 이력이 없습니다.</td></tr>'; return }
+    var html = ''
+    for (var l of logs) {
+      var fn  = l.funcName || l.func_name || '-'
+      var st  = l.status || '-'
+      var at  = l.calledAt || l.called_at || '-'
+      var msg = l.responseBody || l.response_body || ''
+      if (msg.length > 80) msg = msg.substring(0, 80) + '...'
+      var stStyle = st === 'SUCCESS' ? 'background:#dcfce7;color:#166534;' : 'background:#fee2e2;color:#991b1b;'
+      html += '<tr>' +
+        '<td style="padding:6px 10px;color:#6b7280;">' + at + '</td>' +
+        '<td style="padding:6px 10px;text-align:center;font-family:monospace;font-size:11px;">' + fn + '</td>' +
+        '<td style="padding:6px 10px;text-align:center;"><span style="' + stStyle + 'padding:1px 7px;border-radius:10px;font-size:11px;">' + st + '</span></td>' +
+        '<td style="padding:6px 10px;color:#6b7280;font-size:11px;">' + (msg || '-') + '</td>' +
+      '</tr>'
+    }
+    tbody.innerHTML = html
+  } catch(e) {
+    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">이력 조회 실패</td></tr>'
   }
 }
 
