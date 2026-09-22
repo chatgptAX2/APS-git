@@ -2702,6 +2702,13 @@ app.post('/klean-aps-api/machines', async (c) => {
 app.put('/klean-aps-api/machines/:id', async (c) => {
   const id = c.req.param('id')
   const body = await c.req.json()
+  // sheetLimits.milrolLen: null/0/undefined → maxLen 값으로 자동 보정 (Spring NOT NULL 제약 방어)
+  if (Array.isArray(body.sheetLimits)) {
+    body.sheetLimits = body.sheetLimits.map((s: any) => ({
+      ...s,
+      milrolLen: (s.milrolLen != null && s.milrolLen > 0) ? s.milrolLen : (s.maxLen || 0)
+    }))
+  }
   const resp = await fetch(`${SPRING_API}/machines/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -9456,7 +9463,11 @@ async function loadMatMaster(reset) {
 // API 응답의 cuttingExceptions[].basisWeight → 로컬에서 .bw 로 정규화
 function normalizeMachineData(machines) {
   return (machines || []).map(function(m) {
+    // Spring은 'id' 키로 반환하지만 프론트는 'machineId'를 사용 → 통일
+    var resolvedId = m.machineId != null ? m.machineId : (m.id != null ? m.id : null)
     return Object.assign({}, m, {
+      machineId: resolvedId,
+      id:        resolvedId,
       cuttingExceptions: (m.cuttingExceptions || []).map(function(e) {
         return {
           bw:        e.bw != null ? e.bw : (e.basisWeight || 0),
@@ -9826,7 +9837,7 @@ function collectSheetLimits() {
     var bw       = bwEl  ? Number(bwEl.value)  : 0
     var minLen   = minEl ? Number(minEl.value) : 0
     var maxLen   = maxEl ? Number(maxEl.value) : 0
-    var milrolLen= milEl && milEl.value.trim() !== '' ? Number(milEl.value) : null
+    var milrolLen= milEl && milEl.value.trim() !== '' ? Number(milEl.value) : 0
     if (bw > 0 && maxLen > 0) result.push({ basisWeight: bw, minLen: minLen, maxLen: maxLen, milrolLen: milrolLen })
   })
   result.sort(function(a,b){ return a.basisWeight - b.basisWeight })
@@ -9964,11 +9975,17 @@ async function openMachineModal(id) {
     saveBtn.innerHTML  = '<i class="fas fa-save"></i> 저장'
     clear()
     try {
-      const res  = await fetch('/klean-aps-api/machines')
-      const json = await res.json()
-      const m    = json.data.find((x) => x.machineId === id)
+      // 캐시 우선 사용, 없으면 API 호출
+      let machines = _machinesCache && _machinesCache.length > 0 ? _machinesCache : null
+      if (!machines) {
+        const res  = await fetch('/klean-aps-api/machines')
+        const json = await res.json()
+        machines = normalizeMachineData(json.data || [])
+      }
+      const m    = machines.find((x) => (x.machineId === id) || (x.id === id))
       if (!m) return alertModal('오류', '기계 정보를 찾을 수 없습니다.')
-      document.getElementById('mf-id').value                = String(m.machineId)
+      const resolvedId = m.machineId != null ? m.machineId : m.id
+      document.getElementById('mf-id').value                = String(resolvedId)
       document.getElementById('mf-machineNo').value         = m.machineNo          || ''
       document.getElementById('mf-machineName').value       = m.machineName        || ''
       document.getElementById('mf-description').value       = m.description        || ''
@@ -10129,7 +10146,7 @@ async function openMachineDelModal(id) {
   try {
     const res  = await fetch('/klean-aps-api/machines')
     const json = await res.json()
-    const m    = json.data.find((x) => x.machineId === id)
+    const m    = json.data.find((x) => (x.machineId === id) || (x.id === id))
     const msg  = document.getElementById('machine-del-msg')
     if (m) msg.innerHTML = '<b>'+m.machineName+'('+m.machineNo+'호기)</b> 를 삭제하시겠습니까?<br><span style="color:#f87171;font-size:11px;">삭제된 기계 정보는 복구할 수 없습니다.</span>'
     else msg.textContent = '이 기계를 삭제하시겠습니까?'
