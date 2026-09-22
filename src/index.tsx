@@ -5058,10 +5058,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div><label class="field-label">오더유형</label>
           <select class="inp" id="fi-orderType">
             <option value="">전체</option>
-            <option value="내수">내수</option>
-            <option value="수출">수출</option>
-            <option value="일본수출">일본수출</option>
-            <option value="특수지">특수지</option>
           </select>
         </div>
         <div><label class="field-label">판매문서번호 (SAP)</label>
@@ -5193,7 +5189,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <select class="inp" id="rf-orderType" onchange="applyImportFilter()"
               style="width:90px;height:28px;padding:3px 8px;font-size:12px;">
               <option value="">전체</option>
-              <option>내수</option><option>수출</option><option>일본수출</option><option>특수지</option>
             </select>
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
@@ -5288,10 +5283,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div><label class="field-label">오더유형</label>
           <select class="inp" id="lq-orderType" onchange="filterOrderList()">
             <option value="">전체</option>
-            <option value="내수">내수</option>
-            <option value="수출">수출</option>
-            <option value="일본수출">일본수출</option>
-            <option value="특수지">특수지</option>
           </select>
         </div>
         <div><label class="field-label">납품처</label>
@@ -8038,7 +8029,8 @@ function goPage(p) {
   if (nameEl) nameEl.textContent = PAGE_NAMES[p] || ''
 
   if (p === 'dashboard')   loadDashboard()
-  if (p === 'order-list')  initOrderListPage()
+  if (p === 'order-import') _populateOrderTypeSelects()
+  if (p === 'order-list')  { initOrderListPage(); _populateOrderTypeSelects() }
   if (p === 'prod-list')   loadProdList()
   if (p === 'prod-cancel') loadCancelList()
   if (p === 'simulation')  loadSimulation()
@@ -10739,6 +10731,31 @@ function _loadOrderTypeMaster() {
       return _orderTypeMaster
     })
     .catch(function(){ return _orderTypeMaster })
+}
+
+// 오더유형 드롭다운 ID 목록 — 이 배열에 추가하면 자동으로 채워짐
+var _ORDER_TYPE_SELECT_IDS = ['fi-orderType', 'rf-orderType', 'lq-orderType']
+
+// 모든 오더유형 드롭다운을 DB 마스터로 동적으로 채우기
+function _populateOrderTypeSelects() {
+  _loadOrderTypeMaster().then(function(masterList) {
+    if (!masterList || masterList.length === 0) return
+    _ORDER_TYPE_SELECT_IDS.forEach(function(selId) {
+      var sel = document.getElementById(selId)
+      if (!sel) return
+      var cur = sel.value  // 현재 선택 값 보존
+      // 전체 option만 남기고 기존 option 제거
+      while (sel.options.length > 1) sel.remove(1)
+      masterList.forEach(function(t) {
+        var opt = document.createElement('option')
+        opt.value = t.order_type
+        opt.textContent = t.order_type + ' (' + t.name_ko + ')'
+        sel.appendChild(opt)
+      })
+      // 이전 선택 값 복원
+      if (cur) sel.value = cur
+    })
+  })
 }
 
 function _getOrderTypeOptions() {
@@ -16345,6 +16362,7 @@ function renderStatusBadge(s) {
 ══════════════════════════════════════ */
 initTheme()
 initSidebar()
+_populateOrderTypeSelects()  // 앱 시작 시 오더유형 드롭다운 동적 세팅
 goPage('order-import')
 // 예외처리 모달 외부 클릭 / ESC 닫기
 document.addEventListener('click', function(e) {
