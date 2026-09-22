@@ -7620,7 +7620,7 @@ async function loadSimHistory() {
     closeSimHistoryDetail()
   } catch(e) {
     console.error('loadSimHistory error:', e)
-    toast('시뮬레이션 이력 로딩 실패', 'err')
+    alertModal('오류', '시뮬레이션 이력 로딩 실패')
   }
 }
 
@@ -7682,7 +7682,7 @@ async function loadSimHistoryDetail(simCode) {
   try {
     const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + simCode)
     const data = await res.json()
-    if (!data.success) { toast('세션 디테일 조회 실패', 'err'); return }
+    if (!data.success) { alertModal('오류', '세션 디테일 조회 실패'); return }
 
     const details  = data.details || []
     const header   = data.header  || {}
@@ -7763,7 +7763,7 @@ async function loadSimHistoryDetail(simCode) {
 
   } catch(e) {
     console.error('loadSimHistoryDetail error:', e)
-    toast('디테일 조회 실패', 'err')
+    alertModal('오류', '디테일 조회 실패')
   }
 }
 
@@ -7821,7 +7821,7 @@ async function shUnconfirm() {
     closeSimHistoryDetail()
     await loadSimHistory()   // 목록 새로고침
   } catch(e) {
-    toast('확정취소 실패: ' + e.message, 'err')
+    alertModal('오류', '확정취소 실패: ' + e.message)
   }
 }
 
@@ -7918,7 +7918,7 @@ async function shSendOrder() {
     await loadSimHistoryDetail(_shCurrentCode)
 
   } catch(e) {
-    toast('오더생성 실패: ' + e.message, 'err')
+    alertModal('오류', '오더생성 실패: ' + e.message)
     if (btn) btn.disabled = false
   }
 }
@@ -8485,7 +8485,7 @@ async function runRfcSync() {
       // DB저장 버튼 비활성화 유지
       document.getElementById('btn-save').disabled = true
       selectedImport.clear()
-      toast(d.message || 'RFC 호출 실패', 'err')
+      alertModal('오류', d.message || 'RFC 호출 실패')
       return
     }
     // ── RFC 성공 처리 ───────────────────────────────────────────
@@ -8536,7 +8536,7 @@ async function runRfcSync() {
 
     toast('판매오더 조회 완료 ('+successN+'건) — 저장할 항목 선택 후 [DB저장] 클릭', 'ok')
   } catch(e) {
-    toast('RFC 호출 실패: '+e.message, 'err')
+    alertModal('오류', 'RFC 호출 실패: '+e.message)
   } finally {
     btn.disabled = false
     loading.classList.remove('show')
@@ -8692,7 +8692,7 @@ async function saveSelected() {
     updateSaveBtn()
     toggleAllImport(false)
   } catch(e) {
-    toast('DB 저장 실패: '+e.message, 'err')
+    alertModal('오류', 'DB 저장 실패: '+e.message)
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-save"></i> 선택항목 DB저장 ('+selectedImport.size+'건)' }
   }
 }
@@ -8889,19 +8889,19 @@ function closeModal() { document.getElementById('excludeModal').classList.remove
 async function doExclude() {
   const id     = document.getElementById('excl-id').value
   const reason = document.getElementById('excl-reason').value.trim()
-  if (!reason) { toast('제외 사유를 입력하세요.','err'); return }
+  if (!reason) { alertModal('오류', '제외 사유를 입력하세요.'); return }
   const r = await fetch(API+'/klean-aps-api/sales-orders/'+id+'/exclude', {
     method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify({reason})
   })
   const d = await r.json()
   if (d.success) { toast('예외처리 완료'); closeModal(); loadOrderList() }
-  else toast(d.message||'오류', 'err')
+  else alertModal('오류', d.message||'오류')
 }
 async function doInclude(id) {
   const r = await fetch(API+'/klean-aps-api/sales-orders/'+id+'/include', {method:'PATCH'})
   const d = await r.json()
   if (d.success) { toast('예외 해제 완료'); loadOrderList() }
-  else toast(d.message||'오류', 'err')
+  else alertModal('오류', d.message||'오류')
 }
 
 /* ══════════════════════════════════════
@@ -8936,7 +8936,7 @@ async function loadProdList() {
     allProdOrders = d.data || []
     filterProdList()
   } catch(e) {
-    toast('생산오더 조회 오류: '+e.message, 'err')
+    alertModal('오류', '생산오더 조회 오류: '+e.message)
     if (tbody) tbody.innerHTML = '<tr><td colspan="15" class="empty-state">오류가 발생했습니다.</td></tr>'
   }
 }
@@ -9047,7 +9047,7 @@ async function loadCancelList() {
     cancelOrders = (d.data||[]).filter(o => o.status !== 'COMPLETED' && o.status !== 'CANCELLED')
     filterCancelList()
   } catch(e) {
-    toast('생산오더 조회 오류: '+e.message, 'err')
+    alertModal('오류', '생산오더 조회 오류: '+e.message)
     if (tbody) tbody.innerHTML = '<tr><td colspan="12" class="empty-state">오류가 발생했습니다.</td></tr>'
   }
 }
@@ -9161,7 +9161,7 @@ function closeCancelModal() {
 async function doCancel() {
   const reasonEl = document.getElementById('cancel-reason-input')
   const reason   = (reasonEl ? reasonEl.value : '').trim()
-  if (!reason) { toast('취소 사유를 입력하세요.','err'); return }
+  if (!reason) { alertModal('오류', '취소 사유를 입력하세요.'); return }
   const byEl       = document.getElementById('cancel-by-input')
   const cancelledBy = (byEl ? byEl.value : '').trim() || '시스템'
   const ids    = [...selectedCancel]
@@ -9217,7 +9217,7 @@ async function doCancel() {
     if (allProdOrders.length) loadProdList()
     toast(failN > 0 ? '취소 처리 완료 (실패 '+failN+'건 포함)' : '취소 처리 완료 — '+successN+'건 RFC 전송 성공', failN > 0 ? 'info' : 'ok')
   } catch(e) {
-    toast('취소 처리 중 오류: '+e.message, 'err')
+    alertModal('오류', '취소 처리 중 오류: '+e.message)
   } finally {
     if (btn)      btn.disabled      = false
     if (closeBtn) closeBtn.disabled = false
@@ -9462,7 +9462,7 @@ async function loadMachine() {
     renderMachineTable(json.data)
     toast('기계 마스터 정보를 불러왔습니다.', 'ok')
   } catch(e) {
-    toast('기계 데이터 로드 실패: ' + e.message, 'err')
+    alertModal('오류', '기계 데이터 로드 실패: ' + e.message)
   }
   // 공통규정 초기화
   loadCommonRuleDisplay()
@@ -9950,7 +9950,7 @@ async function openMachineModal(id) {
       const res  = await fetch('/klean-aps-api/machines')
       const json = await res.json()
       const m    = json.data.find((x) => x.machineId === id)
-      if (!m) return toast('기계 정보를 찾을 수 없습니다.', 'err')
+      if (!m) return alertModal('오류', '기계 정보를 찾을 수 없습니다.')
       document.getElementById('mf-id').value                = String(m.machineId)
       document.getElementById('mf-machineNo').value         = m.machineNo          || ''
       document.getElementById('mf-machineName').value       = m.machineName        || ''
@@ -9975,7 +9975,7 @@ async function openMachineModal(id) {
       renderRollLimitsTable('roll3',  m.rollLimits3  || [])
       renderRollLimitsTable('roll12', m.rollLimits12 || [])
     } catch(e) {
-      return toast('기계 정보 로드 실패: ' + e.message, 'err')
+      return alertModal('오류', '기계 정보 로드 실패: ' + e.message)
     }
   }
 
@@ -10052,7 +10052,7 @@ async function saveMachine() {
   const machineNo   = g('machineNo')
   const machineName = g('machineName')
   if (!machineNo || !machineName) {
-    toast('호기 번호와 이름은 필수입니다.', 'err')
+    alertModal('오류', '호기 번호와 이름은 필수입니다.')
     return
   }
 
@@ -10091,13 +10091,14 @@ async function saveMachine() {
     } else {
       res = await fetch('/klean-aps-api/machines/' + _machineEditId, { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload) })
     }
-    const json = await res.json()
-    if (!json.success) throw new Error(json.message || 'API 오류')
+    let json
+    try { json = await res.json() } catch(_) { throw new Error('서버 응답을 파싱할 수 없습니다. (HTTP ' + res.status + ')') }
+    if (!json.success) throw new Error(json.message || json.error || 'API 오류 (HTTP ' + res.status + ')')
     closeMachineModal()
     await loadMachine()
     toast(_machineEditId === null ? '기계가 추가되었습니다.' : '기계 정보가 수정되었습니다.', 'ok')
   } catch(e) {
-    toast('저장 실패: ' + e.message, 'err')
+    alertModal('저장 실패', e.message || '알 수 없는 오류가 발생했습니다.')
   } finally {
     saveBtn.disabled = false
   }
@@ -10136,7 +10137,7 @@ async function confirmDeleteMachine() {
     await loadMachine()
     toast('기계가 삭제되었습니다.', 'ok')
   } catch(e) {
-    toast('삭제 실패: ' + e.message, 'err')
+    alertModal('오류', '삭제 실패: ' + e.message)
   } finally {
     btn.disabled = false
   }
@@ -10255,11 +10256,11 @@ function commonRuleSave() {
   var dpVal      = Number(document.getElementById('cr-dpokratio-input').value)
 
   // 유효성 검사
-  if (isNaN(moqVal)  || moqVal  <= 0) return toast('규격당 MOQ 값이 올바르지 않습니다.', 'err')
-  if (isNaN(moqsameVal) || moqsameVal <= 0) return toast('동일규격 MOQ 값이 올바르지 않습니다.', 'err')
-  if (isNaN(mimiVal) || mimiVal < 0)  return toast('미미 값이 올바르지 않습니다.', 'err')
-  if (isNaN(wjVal)   || wjVal   < 10) return toast('원지 비중 값이 올바르지 않습니다.', 'err')
-  if (isNaN(dpVal)   || dpVal   < 10) return toast('두폭 비중 값이 올바르지 않습니다.', 'err')
+  if (isNaN(moqVal)  || moqVal  <= 0) return alertModal('오류', '규격당 MOQ 값이 올바르지 않습니다.')
+  if (isNaN(moqsameVal) || moqsameVal <= 0) return alertModal('오류', '동일규격 MOQ 값이 올바르지 않습니다.')
+  if (isNaN(mimiVal) || mimiVal < 0)  return alertModal('오류', '미미 값이 올바르지 않습니다.')
+  if (isNaN(wjVal)   || wjVal   < 10) return alertModal('오류', '원지 비중 값이 올바르지 않습니다.')
+  if (isNaN(dpVal)   || dpVal   < 10) return alertModal('오류', '두폭 비중 값이 올바르지 않습니다.')
 
   // 기존 캐시에서 일부 키만 갱신
   var saved = Object.assign({}, _constraintsCache || {})
@@ -11365,10 +11366,10 @@ function excRuleOpenModal(editIdx, defaults) {
             toast('규칙이 수정되었습니다.', 'ok')
           } else {
             saveBtn.disabled = false; saveBtn.textContent = '수정 저장'
-            toast('저장 실패: ' + (j.message||'오류'), 'err')
+            alertModal('오류', '저장 실패: ' + (j.message||'오류'))
           }
         })
-        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '수정 저장'; toast('저장 중 오류가 발생했습니다.', 'err') })
+        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '수정 저장'; alertModal('오류', '저장 중 오류가 발생했습니다.') })
     } else {
       fetch('/klean-aps-api/exc-rules', {
         method: 'POST',
@@ -11386,10 +11387,10 @@ function excRuleOpenModal(editIdx, defaults) {
             toast('규칙이 추가되었습니다.', 'ok')
           } else {
             saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'
-            toast('저장 실패: ' + (j.message||'오류'), 'err')
+            alertModal('오류', '저장 실패: ' + (j.message||'오류'))
           }
         })
-        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'; toast('저장 중 오류가 발생했습니다.', 'err') })
+        .catch(function(){ saveBtn.disabled = false; saveBtn.textContent = '규칙 추가'; alertModal('오류', '저장 중 오류가 발생했습니다.') })
     }
   }
   footer.appendChild(cancelBtn)
@@ -13919,7 +13920,7 @@ async function simGenerate() {
   } catch(e) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    toast('서버 연결 오류. 잠시 후 다시 시도해 주세요.','err')
+    alertModal('오류', '서버 연결 오류. 잠시 후 다시 시도해 주세요.')
     if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state" style="color:#f87171"><i class="fas fa-times-circle"></i> 서버 연결 오류</td></tr>'
     return
   }
@@ -13981,7 +13982,7 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[isExcludedOrder 오류]', e)
-    toast('예외 오더 분리 오류: ' + (e && e.message ? e.message : String(e)), 'err')
+    alertModal('오류', '예외 오더 분리 오류: ' + (e && e.message ? e.message : String(e)))
     return
   }
 
@@ -14001,7 +14002,7 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[applyMoqFilter 오류]', e)
-    toast('MOQ 필터 오류: ' + (e && e.message ? e.message : String(e)), 'err')
+    alertModal('오류', 'MOQ 필터 오류: ' + (e && e.message ? e.message : String(e)))
     return
   }
 
@@ -14024,7 +14025,7 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[runCombinationAlgorithm loss 오류]', algoErr)
-    toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
+    alertModal('오류', '알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)))
     return
   }
 
@@ -14039,7 +14040,7 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[runCombinationAlgorithm productivity 오류]', algoErr)
-    toast('알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)), 'err')
+    alertModal('오류', '알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)))
     return
   }
 
@@ -14064,7 +14065,7 @@ async function simGenerate() {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
     console.error('[renderSimResult 오류]', renderErr)
-    toast('렌더링 오류: ' + (renderErr && renderErr.message ? renderErr.message : String(renderErr)), 'err')
+    alertModal('오류', '렌더링 오류: ' + (renderErr && renderErr.message ? renderErr.message : String(renderErr)))
     return
   }
 
@@ -15953,7 +15954,7 @@ function saveManualCombo() {
   if (_editComboId != null) {
     // ── 기존 조합 수정 ──
     var idx = simCombos.findIndex(function(c) { return c.comboId === _editComboId })
-    if (idx < 0) { toast('수정할 조합을 찾을 수 없습니다.', 'err'); return }
+    if (idx < 0) { alertModal('오류', '수정할 조합을 찾을 수 없습니다.'); return }
     var combo = simCombos[idx]
 
     // 수정 전 이 조합에 있던 오더 중 새로 빠진 오더를 미배치로 복원
