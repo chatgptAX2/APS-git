@@ -11289,28 +11289,30 @@ function downloadExcelParamTemplate() {
   var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
 
   // 각 대상별 컬럼 정의: [컬럼코드, 컬럼설명, 샘플값]
+  // ※ D1 테이블(mst_material / mst_customer / mst_paper_type) 실제 컬럼 기준
   var colDefs = {
     mat: [
-      ['MANDT',  '클라이언트',              '100'],
-      ['MATNR',  '자재번호',                '000000000010000001'],
-      ['MTART',  '자재유형',                'ROH'],
-      ['MAKTX',  '자재명(단문)',            '크라프트지 80g'],
-      ['MEINS',  '기본단위',                'KG'],
-      ['MTPOS_MARA', '일반항목범주',        'NORM'],
-      ['MATKL',  '자재그룹',                '0001'],
-      ['BISMT',  '구자재번호',              ''],
-      ['BRGEW',  '총중량',                  '0'],
-      ['GEWEI',  '중량단위',                'KG'],
-      ['NTGEW',  '순중량',                  '0'],
-      ['VOLUM',  '부피',                    '0'],
-      ['VOLEH',  '부피단위',                ''],
-      ['WERKS',  '플랜트',                  'P100'],
-      ['LGORT',  '저장위치',                '0001'],
-      ['EKGRP',  '구매그룹',                ''],
-      ['VPRSV',  '가격관리',                'S'],
-      ['STPRS',  '표준가격',                '0'],
-      ['PEINH',  '가격단위',                '1'],
-      ['WAERS',  '통화키',                  'KRW']
+      ['material_code',   '자재코드 (고유값, 필수)',          'F3I11300-06400940A'],
+      ['material_name',   '자재명',                           'IVory 300GSM 0640*0940 Ream (3)'],
+      ['item_type',       '품목유형 (F:완제품/R:원자재 등)', 'F'],
+      ['item_type_name',  '품목유형명',                       '제품'],
+      ['machine_no',      '기계번호',                         '3'],
+      ['packing_type',    '포장유형 (A/B/C 등)',              'A'],
+      ['basis_weight',    '평량 (g/m²)',                      '300'],
+      ['paper_width',     '지폭 (mm)',                        '640'],
+      ['paper_length',    '지장 (mm)',                        '940'],
+      ['plant',           '플랜트',                           'P100'],
+      ['base_unit',       '기본단위 (R:Ream/KG/TON 등)',     'R'],
+      ['item_group',      '품목그룹 (SAP MATKL)',             'FERT'],
+      ['paper_type_code', '지종코드',                         'I11'],
+      ['paper_type_name', '지종명',                           'IVory'],
+      ['prod_type',       '생산유형 (Ream/Bulk/Roll 등)',     'Ream'],
+      ['conv_kg',         '환산계수 KG',                      ''],
+      ['conv_r',          '환산계수 Ream',                    ''],
+      ['conv_ton',        '환산계수 TON',                     ''],
+      ['conv_sok',        '환산계수 속',                      ''],
+      ['conv_ea',         '환산계수 EA',                      ''],
+      ['is_active',       '사용여부 (1:사용/0:미사용)',       '1']
     ],
     customer: [
       ['BUKRS',  '회사코드',                '1000'],
@@ -11333,16 +11335,12 @@ function downloadExcelParamTemplate() {
       ['INCO2',  '인도조건2',               '']
     ],
     papertype: [
-      ['MANDT',  '클라이언트',              '100'],
-      ['MTART',  '자재유형',                'HALB'],
-      ['MATKL',  '자재그룹(지종코드)',      'PAPER'],
-      ['MAKTX',  '자재그룹명(지종명)',      '크라프트지'],
-      ['WERKS',  '플랜트',                  'P100'],
-      ['MEINS',  '기본단위',                'KG'],
-      ['GROES',  '규격(평량/지폭)',         '80g/1000mm'],
-      ['BISMT',  '구자재번호',              ''],
-      ['BRGEW',  '총중량',                  '0'],
-      ['GEWEI',  '중량단위',                'KG']
+      ['paper_type_code', '지종코드 (고유값, 필수)',          'I11'],
+      ['name_ko',         '지종명 (한국어)',                  'IVory'],
+      ['name_en',         '지종명 (영어)',                    'IVory'],
+      ['remark',          '비고',                             ''],
+      ['use_yn',          '사용여부 (Y/N)',                   'Y'],
+      ['sort_order',      '정렬순서',                         '1']
     ]
   }
 
