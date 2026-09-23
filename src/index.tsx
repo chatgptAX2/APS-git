@@ -11283,68 +11283,114 @@ function downloadExcelParamTemplateFor(target) {
   _excelParamTarget = prev
 }
 
-// 📥 엑셀 양식 다운로드 — 대상(target)별 샘플 데이터 포함
+// 📥 엑셀 양식 다운로드 — 가로형(컬럼이 헤더), 1행=컬럼코드, 2행=컬럼설명, 3행=샘플데이터
 function downloadExcelParamTemplate() {
   var target = _excelParamTarget || 'mat'
+  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
 
-  // 대상별 샘플 파라미터 정의
-  var samples = {
+  // 각 대상별 컬럼 정의: [컬럼코드, 컬럼설명, 샘플값]
+  var colDefs = {
     mat: [
-      ['key', 'value'],
-      ['PLANT',    'P100'],
-      ['MATNR',    ''],
-      ['MTART',    'ROH'],
-      ['MATKL',    ''],
-      ['WERKS',    'P100']
+      ['MANDT',  '클라이언트',              '100'],
+      ['MATNR',  '자재번호',                '000000000010000001'],
+      ['MTART',  '자재유형',                'ROH'],
+      ['MAKTX',  '자재명(단문)',            '크라프트지 80g'],
+      ['MEINS',  '기본단위',                'KG'],
+      ['MTPOS_MARA', '일반항목범주',        'NORM'],
+      ['MATKL',  '자재그룹',                '0001'],
+      ['BISMT',  '구자재번호',              ''],
+      ['BRGEW',  '총중량',                  '0'],
+      ['GEWEI',  '중량단위',                'KG'],
+      ['NTGEW',  '순중량',                  '0'],
+      ['VOLUM',  '부피',                    '0'],
+      ['VOLEH',  '부피단위',                ''],
+      ['WERKS',  '플랜트',                  'P100'],
+      ['LGORT',  '저장위치',                '0001'],
+      ['EKGRP',  '구매그룹',                ''],
+      ['VPRSV',  '가격관리',                'S'],
+      ['STPRS',  '표준가격',                '0'],
+      ['PEINH',  '가격단위',                '1'],
+      ['WAERS',  '통화키',                  'KRW']
     ],
     customer: [
-      ['key', 'value'],
-      ['BUKRS',    '1000'],
-      ['KUNNR',    ''],
-      ['VKORG',    '1000'],
-      ['VTWEG',    '10'],
-      ['SPART',    '00']
+      ['BUKRS',  '회사코드',                '1000'],
+      ['KUNNR',  '거래처번호',              '0000100001'],
+      ['NAME1',  '거래처명',                '(주)클린로지스'],
+      ['NAME2',  '거래처명2',               ''],
+      ['ORT01',  '도시',                    '서울특별시'],
+      ['STRAS',  '주소(번지/도로명)',        '중구 통일로 10'],
+      ['PSTLZ',  '우편번호',                '04520'],
+      ['LAND1',  '국가키',                  'KR'],
+      ['TELF1',  '전화번호1',               '02-1234-5678'],
+      ['TELFX',  '팩스번호',                ''],
+      ['VKORG',  '영업조직',                '1000'],
+      ['VTWEG',  '유통경로',                '10'],
+      ['SPART',  '사업부',                  '00'],
+      ['KTOKD',  '거래처그룹',              '0001'],
+      ['WAERS',  '통화키',                  'KRW'],
+      ['ZTERM',  '지불조건키',              'ZB01'],
+      ['INCO1',  '인도조건1',               'EXW'],
+      ['INCO2',  '인도조건2',               '']
     ],
     papertype: [
-      ['key', 'value'],
-      ['MANDT',    '100'],
-      ['MTART',    'HALB'],
-      ['MATKL',    'PAPER'],
-      ['WERKS',    'P100']
+      ['MANDT',  '클라이언트',              '100'],
+      ['MTART',  '자재유형',                'HALB'],
+      ['MATKL',  '자재그룹(지종코드)',      'PAPER'],
+      ['MAKTX',  '자재그룹명(지종명)',      '크라프트지'],
+      ['WERKS',  '플랜트',                  'P100'],
+      ['MEINS',  '기본단위',                'KG'],
+      ['GROES',  '규격(평량/지폭)',         '80g/1000mm'],
+      ['BISMT',  '구자재번호',              ''],
+      ['BRGEW',  '총중량',                  '0'],
+      ['GEWEI',  '중량단위',                'KG']
     ]
   }
 
-  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
-  var rows = samples[target] || samples['mat']
+  var defs = colDefs[target] || colDefs['mat']
+  // 가로 배치: 1행=컬럼코드, 2행=컬럼설명, 3행=샘플데이터
+  var row1 = defs.map(function(d){ return d[0] })  // 컬럼코드
+  var row2 = defs.map(function(d){ return d[1] })  // 컬럼설명
+  var row3 = defs.map(function(d){ return d[2] })  // 샘플데이터
+  var rows = [row1, row2, row3]
 
-  // SheetJS 사용 가능 시 xlsx 파일 생성, 없으면 CSV fallback
+  var fname = 'RFC_Params_' + (targetLabel[target] || target) + '_양식'
+
   if (typeof XLSX !== 'undefined') {
     var wb = XLSX.utils.book_new()
     var ws = XLSX.utils.aoa_to_sheet(rows)
 
-    // 컬럼 너비 설정
-    ws['!cols'] = [{wch: 20}, {wch: 25}]
+    // 컬럼 너비 (각 컬럼 15자 기본)
+    ws['!cols'] = defs.map(function(){ return { wch: 15 } })
 
-    // 헤더 행 스타일 (지원 여부에 따라 적용)
-    var headerStyle = { font: { bold: true }, fill: { fgColor: { rgb: 'D1FAE5' } }, alignment: { horizontal: 'center' } }
-    var hdrCells = ['A1', 'B1']
-    hdrCells.forEach(function(addr) {
-      if (ws[addr]) ws[addr].s = headerStyle
+    // 1행(컬럼코드) 스타일: 하늘색 배경 + 굵게
+    var codeStyle   = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '2563EB' } }, alignment: { horizontal: 'center' } }
+    // 2행(컬럼설명) 스타일: 연두색 배경
+    var descStyle   = { font: { bold: false, color: { rgb: '166534' } }, fill: { fgColor: { rgb: 'DCFCE7' } }, alignment: { horizontal: 'center' } }
+    // 3행(샘플) 스타일: 연노랑 배경
+    var sampleStyle = { font: { bold: false, color: { rgb: '92400E' } }, fill: { fgColor: { rgb: 'FEF3C7' } }, alignment: { horizontal: 'center' } }
+
+    var alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+    defs.forEach(function(_, i) {
+      var col = i < 26 ? alpha[i] : alpha[Math.floor(i/26)-1] + alpha[i%26]
+      if (ws[col+'1']) ws[col+'1'].s = codeStyle
+      if (ws[col+'2']) ws[col+'2'].s = descStyle
+      if (ws[col+'3']) ws[col+'3'].s = sampleStyle
     })
 
     XLSX.utils.book_append_sheet(wb, ws, 'RFC_Params')
-    var fname = 'RFC_Params_' + (targetLabel[target] || target) + '_양식.xlsx'
-    XLSX.writeFile(wb, fname)
+    XLSX.writeFile(wb, fname + '.xlsx')
     toast('양식 파일이 다운로드되었습니다.', 'ok')
   } else {
-    // SheetJS 미로드 시 CSV 파일 fallback
-    var csvRows = rows.map(function(r) { return r.join(',') })
-    var csvContent = csvRows.join(String.fromCharCode(10))
+    // CSV fallback
+    var NL = String.fromCharCode(10)
+    var csvContent = rows.map(function(r){
+      return r.map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"' }).join(',')
+    }).join(NL)
     var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
     var url  = URL.createObjectURL(blob)
     var a    = document.createElement('a')
     a.href     = url
-    a.download = 'RFC_Params_' + (targetLabel[target] || target) + '_양식.csv'
+    a.download = fname + '.csv'
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
