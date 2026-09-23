@@ -7948,8 +7948,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <input id="sync-mat-params" type="text" placeholder='예) {"PLANT":"P100"}'
                      style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
               <button onclick="openExcelParamUpload('mat')" title="엑셀 파일로 파라미터 업로드"
-                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">
-                <i class="fas fa-file-excel"></i>
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-upload" style="margin-right:4px;"></i>Excel Upload
+              </button>
+              <button onclick="downloadExcelParamTemplateFor('mat')" title="엑셀 양식 다운로드"
+                      style="flex-shrink:0;background:#fff;color:#2563eb;border:1px solid #93c5fd;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-download" style="margin-right:4px;"></i>Excel Download
               </button>
             </div>
             <input id="sync-mat-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelParamFile(this,'mat')">
@@ -8013,8 +8017,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <input id="sync-customer-params" type="text" placeholder='예) {}'
                      style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
               <button onclick="openExcelParamUpload('customer')" title="엑셀 파일로 파라미터 업로드"
-                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">
-                <i class="fas fa-file-excel"></i>
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-upload" style="margin-right:4px;"></i>Excel Upload
+              </button>
+              <button onclick="downloadExcelParamTemplateFor('customer')" title="엑셀 양식 다운로드"
+                      style="flex-shrink:0;background:#fff;color:#2563eb;border:1px solid #93c5fd;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-download" style="margin-right:4px;"></i>Excel Download
               </button>
             </div>
             <input id="sync-customer-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelParamFile(this,'customer')">
@@ -8077,8 +8085,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <input id="sync-papertype-params" type="text" placeholder='예) {}'
                      style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
               <button onclick="openExcelParamUpload('papertype')" title="엑셀 파일로 파라미터 업로드"
-                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">
-                <i class="fas fa-file-excel"></i>
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-upload" style="margin-right:4px;"></i>Excel Upload
+              </button>
+              <button onclick="downloadExcelParamTemplateFor('papertype')" title="엑셀 양식 다운로드"
+                      style="flex-shrink:0;background:#fff;color:#2563eb;border:1px solid #93c5fd;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-download" style="margin-right:4px;"></i>Excel Download
               </button>
             </div>
             <input id="sync-papertype-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelParamFile(this,'papertype')">
@@ -11261,6 +11273,14 @@ function applyExcelParam() {
   if (input) input.value = JSON.stringify(_excelParamParsed)
   toast('파라미터가 적용되었습니다. 저장 버튼을 눌러 반영하세요.', 'ok')
   closeExcelParamModal()
+}
+
+// 📥 외부(파라미터 입력란 옆 버튼)에서 직접 target 지정 호출용 wrapper
+function downloadExcelParamTemplateFor(target) {
+  var prev = _excelParamTarget
+  _excelParamTarget = target
+  downloadExcelParamTemplate()
+  _excelParamTarget = prev
 }
 
 // 📥 엑셀 양식 다운로드 — 대상(target)별 샘플 데이터 포함
