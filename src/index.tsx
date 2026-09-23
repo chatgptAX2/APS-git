@@ -3511,14 +3511,18 @@ app.post('/klean-aps-api/master/batch-schedules', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const b = await c.req.json() as any
-    const { schedule_name, target, cron_expr, is_active, note } = b
-    if (!schedule_name?.trim()) return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
+    const { schedule_name, target, func_name, interface_table, dup_strategy, cron_expr, is_active, note } = b
+    if (!schedule_name?.trim())  return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
     if (!['mat','customer','papertype'].includes(target)) return c.json({ success: false, message: '유효하지 않은 target' }, 400)
-    if (!cron_expr?.trim()) return c.json({ success: false, message: 'cron 표현식을 입력하세요.' }, 400)
+    if (!func_name?.trim())      return c.json({ success: false, message: 'RFC 함수명을 입력하세요.' }, 400)
+    if (!interface_table?.trim()) return c.json({ success: false, message: '인터페이스 테이블명을 입력하세요.' }, 400)
+    if (!cron_expr?.trim())      return c.json({ success: false, message: 'cron 표현식을 입력하세요.' }, 400)
+    const validDup = ['INSERT_ONLY','UPSERT_NULL','FULL_UPSERT']
+    const dupVal = validDup.includes(dup_strategy) ? dup_strategy : 'UPSERT_NULL'
     const r = await db.prepare(
-      `INSERT INTO sync_batch_schedule (schedule_name, target, cron_expr, is_active, note, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-    ).bind(schedule_name.trim(), target, cron_expr.trim(), is_active===false?0:1, note||'').run()
+      `INSERT INTO sync_batch_schedule (schedule_name, target, func_name, interface_table, dup_strategy, cron_expr, is_active, note, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+    ).bind(schedule_name.trim(), target, func_name.trim(), interface_table.trim(), dupVal, cron_expr.trim(), is_active===false?0:1, note||'').run()
     return c.json({ success: true, message: '스케줄이 추가되었습니다.', id: r.meta.last_row_id })
   } catch (e: any) { return c.json({ success: false, message: e.message }, 500) }
 })
@@ -3530,11 +3534,15 @@ app.put('/klean-aps-api/master/batch-schedules/:id', async (c) => {
   try {
     const id = Number(c.req.param('id'))
     const b  = await c.req.json() as any
-    const { schedule_name, target, cron_expr, is_active, note } = b
-    if (!schedule_name?.trim()) return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
+    const { schedule_name, target, func_name, interface_table, dup_strategy, cron_expr, is_active, note } = b
+    if (!schedule_name?.trim())  return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
+    if (!func_name?.trim())      return c.json({ success: false, message: 'RFC 함수명을 입력하세요.' }, 400)
+    if (!interface_table?.trim()) return c.json({ success: false, message: '인터페이스 테이블명을 입력하세요.' }, 400)
+    const validDup2 = ['INSERT_ONLY','UPSERT_NULL','FULL_UPSERT']
+    const dupVal2 = validDup2.includes(dup_strategy) ? dup_strategy : 'UPSERT_NULL'
     await db.prepare(
-      `UPDATE sync_batch_schedule SET schedule_name=?, target=?, cron_expr=?, is_active=?, note=?, updated_at=datetime('now') WHERE id=?`
-    ).bind(schedule_name.trim(), target, cron_expr.trim(), is_active?1:0, note||'', id).run()
+      `UPDATE sync_batch_schedule SET schedule_name=?, target=?, func_name=?, interface_table=?, dup_strategy=?, cron_expr=?, is_active=?, note=?, updated_at=datetime('now') WHERE id=?`
+    ).bind(schedule_name.trim(), target, func_name.trim(), interface_table.trim(), dupVal2, cron_expr.trim(), is_active?1:0, note||'', id).run()
     return c.json({ success: true, message: '수정되었습니다.' })
   } catch (e: any) { return c.json({ success: false, message: e.message }, 500) }
 })
@@ -8126,21 +8134,23 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
 
     <!-- 스케줄 목록 테이블 -->
-    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
-      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:760px;">
         <thead>
           <tr style="background:var(--bg-sidebar);">
             <th style="padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);">스케줄명</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">대상</th>
-            <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">Cron 표현식</th>
-            <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">설명</th>
+            <th style="padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);">RFC 함수명</th>
+            <th style="padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);">인터페이스 테이블</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">중복전략</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">Cron</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">활성</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">마지막 실행</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:1px solid var(--border);">작업</th>
           </tr>
         </thead>
         <tbody id="batch-schedule-tbody">
-          <tr><td colspan="7" style="text-align:center;padding:24px;color:#9ca3af;">스케줄이 없습니다.</td></tr>
+          <tr><td colspan="9" style="text-align:center;padding:24px;color:#9ca3af;">스케줄이 없습니다.</td></tr>
         </tbody>
       </table>
     </div>
@@ -8217,61 +8227,119 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
      배치 스케줄 추가/수정 모달
 ══════════════════════════════════════════════════════ -->
 <div class="modal-bg" id="batch-modal" style="display:none;">
-  <div class="modal" style="width:480px;max-width:96vw;">
+  <div class="modal" style="width:540px;max-width:96vw;">
     <div class="modal-title">
       <i class="fas fa-clock" style="color:#10b981;margin-right:8px;"></i>
       <span id="batch-modal-title">배치 스케줄 추가</span>
     </div>
     <input type="hidden" id="batch-modal-id">
 
-    <div style="display:flex;flex-direction:column;gap:12px;">
-      <div>
-        <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">스케줄 이름 *</label>
-        <input id="batch-name" type="text" placeholder="예) 자재마스터 야간 동기화"
-               style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+    <div style="display:flex;flex-direction:column;gap:14px;">
+
+      <!-- 스케줄 이름 + 활성 여부 -->
+      <div style="display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end;">
         <div>
-          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">동기화 대상 *</label>
-          <select id="batch-target" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
-            <option value="mat">자재마스터 (mst_material)</option>
-            <option value="customer">거래처 (mst_customer)</option>
-            <option value="papertype">지종 (mst_paper_type)</option>
-          </select>
+          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">스케줄 이름 *</label>
+          <input id="batch-name" type="text" placeholder="예) 자재마스터 야간 동기화"
+                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
         </div>
         <div>
           <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">활성 여부</label>
-          <select id="batch-active" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          <select id="batch-active" style="border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
             <option value="1">활성</option>
             <option value="0">비활성</option>
           </select>
         </div>
       </div>
-      <div>
-        <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">Cron 표현식 *</label>
-        <input id="batch-cron" type="text" placeholder="예) 0 2 * * *"
-               style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;"
-               oninput="updateCronDesc(this.value)">
-        <div id="batch-cron-desc" style="margin-top:4px;font-size:11px;color:#6b7280;min-height:16px;"></div>
-      </div>
-      <!-- Cron 빠른 선택 -->
-      <div>
-        <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:6px;">빠른 선택</label>
-        <div style="display:flex;flex-wrap:wrap;gap:5px;">
-          <button type="button" onclick="setCron('0 2 * * *')"    style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">매일 새벽 2시</button>
-          <button type="button" onclick="setCron('0 */6 * * *')"  style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">6시간마다</button>
-          <button type="button" onclick="setCron('0 9 * * 1-5')"  style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">평일 9시</button>
-          <button type="button" onclick="setCron('30 8 * * 1')"   style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">월요일 8:30</button>
-          <button type="button" onclick="setCron('0 1 1 * *')"    style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">매월 1일</button>
-          <button type="button" onclick="setCron('*/30 * * * *')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">30분마다</button>
+
+      <!-- ─── RFC 실행 정보 박스 ─── -->
+      <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 14px;">
+        <div style="font-size:11px;font-weight:700;color:#15803d;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+          <i class="fas fa-plug"></i> RFC 실행 정보
+        </div>
+
+        <!-- 동기화 대상 선택 → RFC 설정 자동로드 -->
+        <div style="margin-bottom:10px;">
+          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">동기화 대상 *</label>
+          <select id="batch-target"
+                  onchange="onBatchTargetChange(this.value)"
+                  style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+            <option value="mat">자재마스터 (mst_material)</option>
+            <option value="customer">거래처 (mst_customer)</option>
+            <option value="papertype">지종 (mst_paper_type)</option>
+          </select>
+          <div style="margin-top:4px;font-size:11px;color:#6b7280;">
+            ※ 선택 시 RFC 설정 탭의 저장된 값이 자동으로 채워집니다.
+          </div>
+        </div>
+
+        <!-- RFC 함수명 -->
+        <div style="margin-bottom:10px;">
+          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">
+            RFC 함수명 *
+            <span style="font-weight:400;color:#9ca3af;margin-left:4px;">(실행할 SAP RFC 함수)</span>
+          </label>
+          <input id="batch-func" type="text" placeholder="예) ZSMD_MAT_MASTER_READ"
+                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+        </div>
+
+        <!-- 인터페이스 테이블 + 중복 전략 -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">
+              인터페이스 테이블 *
+              <span style="font-weight:400;color:#9ca3af;">(D1 저장 대상)</span>
+            </label>
+            <input id="batch-iftable" type="text" placeholder="예) mst_material"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">중복 코드 처리 전략</label>
+            <select id="batch-dup"
+                    style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <option value="INSERT_ONLY">INSERT_ONLY — 중복 무시</option>
+              <option value="UPSERT_NULL" selected>UPSERT_NULL — NULL만 UPDATE</option>
+              <option value="FULL_UPSERT">FULL_UPSERT — 전체 UPDATE</option>
+            </select>
+          </div>
         </div>
       </div>
+
+      <!-- ─── Cron 스케줄 박스 ─── -->
+      <div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px 14px;">
+        <div style="font-size:11px;font-weight:700;color:#374151;margin-bottom:10px;display:flex;align-items:center;gap:6px;">
+          <i class="fas fa-calendar-alt"></i> 실행 스케줄
+        </div>
+        <div>
+          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">Cron 표현식 *
+            <span style="font-weight:400;color:#9ca3af;">(분 시 일 월 요일)</span>
+          </label>
+          <input id="batch-cron" type="text" placeholder="예) 0 2 * * *"
+                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;"
+                 oninput="updateCronDesc(this.value)">
+          <div id="batch-cron-desc" style="margin-top:4px;font-size:11px;color:#10b981;min-height:16px;font-weight:500;"></div>
+        </div>
+        <!-- 빠른 선택 -->
+        <div style="margin-top:8px;">
+          <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:5px;">빠른 선택</label>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+            <button type="button" onclick="setCron('0 2 * * *')"    style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">매일 새벽 2시</button>
+            <button type="button" onclick="setCron('0 */6 * * *')"  style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">6시간마다</button>
+            <button type="button" onclick="setCron('0 9 * * 1-5')"  style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">평일 9시</button>
+            <button type="button" onclick="setCron('30 8 * * 1')"   style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">월요일 8:30</button>
+            <button type="button" onclick="setCron('0 1 1 * *')"    style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">매월 1일</button>
+            <button type="button" onclick="setCron('*/30 * * * *')" style="font-size:11px;padding:3px 8px;border:1px solid var(--border);border-radius:4px;background:var(--bg-input);color:var(--text);cursor:pointer;">30분마다</button>
+          </div>
+        </div>
+      </div>
+
       <div>
         <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">비고</label>
         <input id="batch-note" type="text" placeholder="(선택) 메모"
                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
       </div>
-      <div id="batch-modal-err" style="display:none;color:#ef4444;font-size:12px;"></div>
+
+      <div id="batch-modal-err" style="display:none;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 12px;font-size:12px;color:#991b1b;"></div>
     </div>
 
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
@@ -10606,8 +10674,16 @@ async function loadSyncConfig() {
     if (!json.success) return
     var data = json.data || {}
     var targets = ['mat', 'customer', 'papertype']
+    // 전역 캐시 업데이트 — 배치 스케줄 모달에서 자동 채우기에 사용
+    _syncConfigCache = {}
     for (var t of targets) {
       var cfg = data[t] || {}
+      _syncConfigCache[t] = {
+        func_name:       cfg.func_name       || '',
+        interface_table: cfg.interface_table || '',
+        dup_strategy:    cfg.dup_strategy    || 'UPSERT_NULL',
+        params:          cfg.params          || '{}'
+      }
       var funcEl    = document.getElementById('sync-' + t + '-func')
       var paramsEl  = document.getElementById('sync-' + t + '-params')
       var enabledEl = document.getElementById('sync-' + t + '-enabled')
@@ -10724,7 +10800,8 @@ async function runManualSync(target) {
 /* ══════════════════════════════════════════════════════════════
    동기화 설정 — 탭 전환
 ══════════════════════════════════════════════════════════════ */
-var _syncCurrentTab = 'config'
+var _syncCurrentTab  = 'config'
+var _syncConfigCache = {}   // { mat: {func_name, interface_table, dup_strategy, ...}, ... }
 function switchSyncTab(tab) {
   _syncCurrentTab = tab
   var tabs   = ['config','batch','history']
@@ -10769,9 +10846,11 @@ function renderBatchSchedules() {
   var tbody = document.getElementById('batch-schedule-tbody')
   if (!tbody) return
   if (!_batchSchedules.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:#9ca3af;">스케줄이 없습니다. <button onclick="openBatchModal(null)" style="color:#10b981;background:none;border:none;cursor:pointer;font-size:12px;">추가하기</button></td></tr>'
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:24px;color:#9ca3af;">스케줄이 없습니다. <button onclick="openBatchModal(null)" style="color:#10b981;background:none;border:none;cursor:pointer;font-size:12px;">추가하기</button></td></tr>'
     return
   }
+  var dupLabels = { INSERT_ONLY: 'INSERT_ONLY', UPSERT_NULL: 'UPSERT_NULL', FULL_UPSERT: 'FULL_UPSERT' }
+  var dupColors = { INSERT_ONLY: '#6366f1', UPSERT_NULL: '#0891b2', FULL_UPSERT: '#d97706' }
   var html = ''
   for (var s of _batchSchedules) {
     var tLabel = _syncTargetLabels[s.target] || s.target
@@ -10785,11 +10864,17 @@ function renderBatchSchedules() {
     if (lastStatus === 'SUCCESS') lastBadge = '<span style="background:#dcfce7;color:#166534;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;">OK</span>'
     else if (lastStatus === 'ERROR') lastBadge = '<span style="background:#fee2e2;color:#991b1b;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;">ERR</span>'
     else if (lastStatus === 'MOCK')  lastBadge = '<span style="background:#fef9c3;color:#854d0e;font-size:10px;padding:1px 6px;border-radius:8px;margin-left:4px;">MOCK</span>'
+    var dup = s.dup_strategy || 'UPSERT_NULL'
+    var dupColor = dupColors[dup] || '#6b7280'
     html += '<tr style="border-bottom:1px solid var(--border);">' +
       '<td style="padding:8px 12px;color:var(--text);font-weight:500;">' + _escHtml(s.schedule_name) + '</td>' +
       '<td style="padding:8px 12px;text-align:center;"><span style="background:' + tColor + '22;color:' + tColor + ';font-size:11px;padding:2px 8px;border-radius:8px;">' + tLabel + '</span></td>' +
-      '<td style="padding:8px 12px;text-align:center;font-family:monospace;font-size:12px;color:var(--text);">' + _escHtml(s.cron_expr) + '</td>' +
-      '<td style="padding:8px 12px;text-align:center;font-size:11px;color:#6b7280;">' + _escHtml(s.note || '-') + '</td>' +
+      '<td style="padding:8px 12px;font-family:monospace;font-size:11px;color:#374151;">' + _escHtml(s.func_name || '—') + '</td>' +
+      '<td style="padding:8px 12px;font-family:monospace;font-size:11px;color:#374151;">' +
+        (s.interface_table ? '<span style="background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:4px;">' + _escHtml(s.interface_table) + '</span>' : '<span style="color:#9ca3af;">—</span>') +
+      '</td>' +
+      '<td style="padding:8px 12px;text-align:center;"><span style="background:' + dupColor + '18;color:' + dupColor + ';font-size:10px;padding:2px 7px;border-radius:6px;font-weight:600;">' + dup + '</span></td>' +
+      '<td style="padding:8px 12px;text-align:center;font-family:monospace;font-size:11px;color:var(--text);">' + _escHtml(s.cron_expr) + '</td>' +
       '<td style="padding:8px 12px;text-align:center;">' +
         '<button data-bs-toggle="' + s.id + '" style="' + activeStyle + 'border:none;border-radius:10px;padding:2px 10px;font-size:11px;cursor:pointer;">' +
           (s.is_active ? '활성' : '비활성') +
@@ -10825,25 +10910,48 @@ function openBatchModal(id) {
   if (id === null) {
     if (titleEl) titleEl.textContent = '배치 스케줄 추가'
     if (idEl) idEl.value = ''
-    document.getElementById('batch-name').value   = ''
-    document.getElementById('batch-target').value = 'mat'
-    document.getElementById('batch-cron').value   = ''
-    document.getElementById('batch-active').value = '1'
-    document.getElementById('batch-note').value   = ''
+    document.getElementById('batch-name').value    = ''
+    document.getElementById('batch-active').value  = '1'
+    document.getElementById('batch-cron').value    = ''
+    document.getElementById('batch-note').value    = ''
+    // 첫 번째 대상(mat) 선택 후 rfc_sync_config 자동 로드
+    document.getElementById('batch-target').value  = 'mat'
+    onBatchTargetChange('mat')
     updateCronDesc('')
   } else {
     var s = _batchSchedules.find(function(x) { return x.id === id })
     if (!s) return
     if (titleEl) titleEl.textContent = '배치 스케줄 수정'
     if (idEl) idEl.value = String(id)
-    document.getElementById('batch-name').value   = s.schedule_name || ''
-    document.getElementById('batch-target').value = s.target || 'mat'
-    document.getElementById('batch-cron').value   = s.cron_expr || ''
-    document.getElementById('batch-active').value = s.is_active ? '1' : '0'
-    document.getElementById('batch-note').value   = s.note || ''
+    document.getElementById('batch-name').value    = s.schedule_name || ''
+    document.getElementById('batch-target').value  = s.target || 'mat'
+    document.getElementById('batch-active').value  = s.is_active ? '1' : '0'
+    document.getElementById('batch-cron').value    = s.cron_expr || ''
+    document.getElementById('batch-note').value    = s.note || ''
+    // 수정 시: 저장된 값이 있으면 그대로, 없으면 rfc_sync_config에서 로드
+    var savedFunc    = s.func_name       || ''
+    var savedIftable = s.interface_table || ''
+    var savedDup     = s.dup_strategy    || 'UPSERT_NULL'
+    if (savedFunc || savedIftable) {
+      document.getElementById('batch-func').value    = savedFunc
+      document.getElementById('batch-iftable').value = savedIftable
+      document.getElementById('batch-dup').value     = savedDup
+    } else {
+      // 저장된 RFC 정보가 없으면 rfc_sync_config에서 자동 채우기
+      onBatchTargetChange(s.target || 'mat')
+    }
     updateCronDesc(s.cron_expr || '')
   }
   document.getElementById('batch-modal').style.display = 'flex'
+}
+
+// 동기화 대상 변경 → rfc_sync_config 값 자동 채우기
+function onBatchTargetChange(target) {
+  // _syncConfigCache: loadSyncConfig 실행 후 채워지는 전역 캐시
+  var cfg = (_syncConfigCache && _syncConfigCache[target]) || {}
+  document.getElementById('batch-func').value    = cfg.func_name       || ''
+  document.getElementById('batch-iftable').value = cfg.interface_table || ''
+  document.getElementById('batch-dup').value     = cfg.dup_strategy    || 'UPSERT_NULL'
 }
 
 function closeBatchModal() {
@@ -10855,28 +10963,44 @@ async function saveBatchSchedule() {
   var id       = document.getElementById('batch-modal-id').value
   var name     = document.getElementById('batch-name').value.trim()
   var target   = document.getElementById('batch-target').value
+  var funcName = document.getElementById('batch-func').value.trim()
+  var ifTable  = document.getElementById('batch-iftable').value.trim()
+  var dupStrat = document.getElementById('batch-dup').value
   var cron     = document.getElementById('batch-cron').value.trim()
   var active   = document.getElementById('batch-active').value === '1'
   var note     = document.getElementById('batch-note').value.trim()
   var errEl    = document.getElementById('batch-modal-err')
 
-  if (!name) { if (errEl) { errEl.textContent = '스케줄 이름을 입력하세요.'; errEl.style.display = 'block' } return }
-  if (!cron) { if (errEl) { errEl.textContent = 'Cron 표현식을 입력하세요.'; errEl.style.display = 'block' } return }
-  if (!validateCron(cron)) { if (errEl) { errEl.textContent = 'Cron 표현식 형식이 올바르지 않습니다. (예: 0 2 * * *)'; errEl.style.display = 'block' } return }
+  var showErr = function(msg) { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block' } }
+  if (!name)     { showErr('스케줄 이름을 입력하세요.'); return }
+  if (!funcName) { showErr('RFC 함수명을 입력하세요.'); return }
+  if (!ifTable)  { showErr('인터페이스 테이블명을 입력하세요.'); return }
+  if (!cron)     { showErr('Cron 표현식을 입력하세요.'); return }
+  if (!validateCron(cron)) { showErr('Cron 표현식 형식이 올바르지 않습니다. (예: 0 2 * * *)'); return }
   if (errEl) errEl.style.display = 'none'
 
   var url    = id ? '/klean-aps-api/master/batch-schedules/' + id : '/klean-aps-api/master/batch-schedules'
   var method = id ? 'PUT' : 'POST'
   try {
-    var res  = await fetch(url, { method, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ schedule_name: name, target, cron_expr: cron, is_active: active, note }) })
+    var res  = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schedule_name:    name,
+        target:           target,
+        func_name:        funcName,
+        interface_table:  ifTable,
+        dup_strategy:     dupStrat,
+        cron_expr:        cron,
+        is_active:        active,
+        note:             note
+      })
+    })
     var json = await res.json()
     if (!json.success) throw new Error(json.message)
     toast(id ? '스케줄이 수정되었습니다.' : '스케줄이 추가되었습니다.', 'ok')
     closeBatchModal()
     loadBatchSchedules()
   } catch(e) {
-    if (errEl) { errEl.textContent = '저장 실패: ' + e.message; errEl.style.display = 'block' }
+    showErr('저장 실패: ' + e.message)
   }
 }
 
