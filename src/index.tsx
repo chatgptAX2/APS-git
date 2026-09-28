@@ -5817,7 +5817,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div class="dl-box">
     <div class="dl-icon"><i class="fas fa-circle-notch" style="color:#3b82f6;"></i></div>
     <div class="dl-title">DATA Loading</div>
-    <div class="dl-sub">판매오더 데이터를 불러오는 중입니다...</div>
+    <div class="dl-sub" id="dl-sub-msg">판매오더 데이터를 불러오는 중입니다...</div>
     <div class="dl-bar-wrap"><div class="dl-bar" id="dl-bar"></div></div>
     <div class="dl-pct"><span id="dl-pct-num">0</span> %</div>
   </div>
@@ -8607,6 +8607,7 @@ function switchRfcTab(tab) {
    RFC 통신결과 로드
 ══════════════════════════════════════ */
 async function loadRfcLog() {
+  const timer = _showDataLoading('RFC 연동 이력을 불러오는 중...')
   try {
     const res  = await fetch(API + '/klean-aps-api/rfc-logs')
     const data = await res.json()
@@ -8697,6 +8698,8 @@ async function loadRfcLog() {
     }
   } catch(e) {
     console.error('loadRfcLog error:', e)
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -8708,6 +8711,7 @@ let _shCurrentCode  = ''    // 현재 디테일에서 선택된 세션코드
 let _shCurrentSess  = null  // 현재 선택된 세션 헤더 객체
 
 async function loadSimHistory() {
+  const timer = _showDataLoading('시뮬레이션 이력을 불러오는 중...')
   try {
     const res  = await fetch(API + '/klean-aps-api/sim-sessions')
     const data = await res.json()
@@ -8734,6 +8738,8 @@ async function loadSimHistory() {
   } catch(e) {
     console.error('loadSimHistory error:', e)
     alertModal('오류', '시뮬레이션 이력 로딩 실패')
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -9469,13 +9475,20 @@ function alertModal(title, msg) {
    대시보드
 ══════════════════════════════════════ */
 async function loadDashboard() {
-  const r = await fetch(API+'/klean-aps-api/sales-orders')
-  const d = await r.json()
-  allOrders = d.data || []
-  const open = allOrders.filter(o => o.status === 'OPEN' && !o.isExcluded)
-  document.getElementById('db-open').textContent = open.length
-  document.getElementById('db-ton').textContent  = open.reduce((s,o) => s+(o.orderQtyTon||0), 0).toFixed(1)
-  document.getElementById('db-excl').textContent = allOrders.filter(o => o.isExcluded).length
+  const timer = _showDataLoading('대시보드 데이터를 불러오는 중...')
+  try {
+    const r = await fetch(API+'/klean-aps-api/sales-orders')
+    const d = await r.json()
+    allOrders = d.data || []
+    const open = allOrders.filter(o => o.status === 'OPEN' && !o.isExcluded)
+    document.getElementById('db-open').textContent = open.length
+    document.getElementById('db-ton').textContent  = open.reduce((s,o) => s+(o.orderQtyTon||0), 0).toFixed(1)
+    document.getElementById('db-excl').textContent = allOrders.filter(o => o.isExcluded).length
+  } catch(e) {
+    toast('데이터 로딩 실패: ' + e.message, 'err')
+  } finally {
+    _hideDataLoading(timer)
+  }
 }
 
 /* ══════════════════════════════════════
@@ -9840,16 +9853,16 @@ function initOrderListPage() {
   if (paging) paging.style.display = 'flex'
 }
 
-function _showDataLoading() {
+function _showDataLoading(subMsg) {
   const ov  = document.getElementById('data-loading-overlay')
   const bar = document.getElementById('dl-bar')
   const pct = document.getElementById('dl-pct-num')
+  const sub = document.getElementById('dl-sub-msg')
   if (!ov) return null
+  if (sub) sub.textContent = subMsg || '데이터를 불러오는 중입니다...'
   ov.classList.add('show')
-  // 0% 초기화
   if (bar) bar.style.width = '0%'
   if (pct) pct.textContent = '0'
-  // 가짜 진행 타이머: 0→85% 까지 빠르게, 이후 fetch 완료 시 100%
   let cur = 0
   const timer = setInterval(() => {
     if (cur < 85) {
@@ -10222,6 +10235,7 @@ let allProdOrders = []
 async function loadProdList() {
   const tbody = document.getElementById('prod-list-tbody')
   if (tbody) tbody.innerHTML = '<tr><td colspan="15" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 불러오는 중...</td></tr>'
+  const timer = _showDataLoading('생산오더 데이터를 불러오는 중...')
   try {
     const r = await fetch(API+'/klean-aps-api/prod-orders')
     const d = await r.json()
@@ -10230,6 +10244,8 @@ async function loadProdList() {
   } catch(e) {
     alertModal('오류', '생산오더 조회 오류: '+e.message)
     if (tbody) tbody.innerHTML = '<tr><td colspan="15" class="empty-state">오류가 발생했습니다.</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -10333,6 +10349,7 @@ let selectedCancel = new Set()
 async function loadCancelList() {
   const tbody = document.getElementById('cancel-list-tbody')
   if (tbody) tbody.innerHTML = '<tr><td colspan="12" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 불러오는 중...</td></tr>'
+  const timer = _showDataLoading('생산오더 데이터를 불러오는 중...')
   try {
     const r = await fetch(API+'/klean-aps-api/prod-orders')
     const d = await r.json()
@@ -10341,6 +10358,8 @@ async function loadCancelList() {
   } catch(e) {
     alertModal('오류', '생산오더 조회 오류: '+e.message)
     if (tbody) tbody.innerHTML = '<tr><td colspan="12" class="empty-state">오류가 발생했습니다.</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -10528,6 +10547,7 @@ function closeCancelResultModal() {
 let jumboAllData = []
 
 async function loadJumboList() {
+  const timer = _showDataLoading('점보롤 오더를 불러오는 중...')
   try {
     const res = await fetch('/klean-aps-api/jumbo-orders')
     const json = await res.json()
@@ -10542,6 +10562,8 @@ async function loadJumboList() {
     applyJumboFilter()
   } catch(e) {
     toast('점보롤 오더 로드 실패: ' + e.message, 'error')
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -10694,6 +10716,7 @@ async function loadMatMaster(reset) {
   var badge    = document.getElementById('mat-total-badge')
   if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
 
+  var timer = _showDataLoading('자재마스터를 불러오는 중...')
   try {
     var res  = await fetch('/klean-aps-api/mat-master?' + params.toString())
     var json = await res.json()
@@ -10742,6 +10765,8 @@ async function loadMatMaster(reset) {
     if (tbody) tbody.innerHTML = html
   } catch(e) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:30px;color:#ef4444;">오류: '+e.message+'</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -10754,6 +10779,7 @@ async function loadOrderType() {
   var tbody = document.getElementById('ot-tbody')
   var badge = document.getElementById('ot-total-badge')
   if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  var timer = _showDataLoading('오더유형 데이터를 불러오는 중...')
   try {
     var res  = await fetch('/klean-aps-api/master/order-types')
     var json = await res.json()
@@ -10810,6 +10836,8 @@ async function loadOrderType() {
     }
   } catch(e) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -10958,6 +10986,7 @@ var _syncTargetMap = {
 }
 
 async function loadSyncConfig() {
+  var timer = _showDataLoading('RFC 동기화 설정을 불러오는 중...')
   try {
     var res  = await fetch('/klean-aps-api/master/rfc-sync-config-v2')
     var json = await res.json()
@@ -10997,7 +11026,9 @@ async function loadSyncConfig() {
         }
       }
     }
-  } catch(e) { /* 무시 */ }
+  } catch(e) { /* 무시 */ } finally {
+    _hideDataLoading(timer)
+  }
   loadSyncHistory()
 }
 
@@ -11121,6 +11152,7 @@ async function loadBatchSchedules() {
   var tbody = document.getElementById('batch-schedule-tbody')
   if (!tbody) return
   tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i></td></tr>'
+  var timer = _showDataLoading('배치 스케줄을 불러오는 중...')
   try {
     var res  = await fetch('/klean-aps-api/master/batch-schedules')
     var json = await res.json()
@@ -11129,6 +11161,8 @@ async function loadBatchSchedules() {
     renderBatchSchedules()
   } catch(e) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:20px;color:#ef4444;">' + e.message + '</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -11382,6 +11416,7 @@ function validateCron(expr) {
 async function loadSyncHistory() {
   var tbody = document.getElementById('sync-history-tbody')
   if (!tbody) return
+  var timer = _showDataLoading('동기화 이력을 불러오는 중...')
   try {
     // rfc_call_log에서 수동 동기화 관련 로그만 조회 (SYNC_ 접두사 기준)
     var res  = await fetch('/klean-aps-api/rfc-logs?limit=20')
@@ -11409,6 +11444,8 @@ async function loadSyncHistory() {
     tbody.innerHTML = html
   } catch(e) {
     tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:#9ca3af;">이력 조회 실패</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
@@ -11707,6 +11744,7 @@ function normalizeMachineData(machines) {
 }
 
 async function loadMachine() {
+  const timer = _showDataLoading('기계 마스터를 불러오는 중...')
   try {
     const res = await fetch('/klean-aps-api/machines')
     const json = await res.json()
@@ -11717,6 +11755,8 @@ async function loadMachine() {
     toast('기계 마스터 정보를 불러왔습니다.', 'ok')
   } catch(e) {
     alertModal('오류', '기계 데이터 로드 실패: ' + e.message)
+  } finally {
+    _hideDataLoading(timer)
   }
   // 공통규정 초기화
   loadCommonRuleDisplay()
@@ -14334,6 +14374,7 @@ var _editComboId     = null        // 현재 수정 중인 comboId (null = 수�
 var _editComboOrders = []          // 수정 모달에 임시 보관 중인 오더 목록
 
 async function loadSimulation() {
+  const timer = _showDataLoading('시뮬레이션 데이터를 불러오는 중...')
   updateSimConstraintSummary()
   setSimState('idle')
   currentSimCode = ''
@@ -14403,6 +14444,8 @@ async function loadSimulation() {
     if (dbSub)    dbSub.textContent='서버가 응답하지 않습니다. 잠시 후 새로고침해 주세요.'
     if (dbRefBtn) dbRefBtn.style.display=''
     if (genBtn)   genBtn.disabled = true
+  } finally {
+    _hideDataLoading(timer)
   }
 }
 
