@@ -5611,42 +5611,56 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="page-sub">APS DB에 등록된 판매오더 조회 및 예외처리</div>
   </div>
 
-  <div class="page-scroll" style="padding-top:14px;">
-    <!-- 검색 조건 -->
-    <div class="section-card" style="padding:14px 18px;">
-      <div class="search-grid">
-        <div><label class="field-label">오더번호</label>
-          <input class="inp" id="lq-sapOrderNo" placeholder="판매문서번호" oninput="filterOrderList()">
+  <div class="page-scroll" style="padding-top:10px;">
+    <!-- 검색 조건 — 1 Line -->
+    <div class="section-card" style="padding:10px 14px;">
+      <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:nowrap;overflow-x:auto;">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
+          <label class="field-label" style="white-space:nowrap;">오더번호</label>
+          <input class="inp" id="lq-sapOrderNo" placeholder="판매문서번호" oninput="filterOrderList()" style="width:110px;">
         </div>
-        <div><label class="field-label">오더유형</label>
-          <select class="inp" id="lq-orderType" onchange="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
+          <label class="field-label">오더유형</label>
+          <select class="inp" id="lq-orderType" onchange="filterOrderList()" style="width:90px;">
             <option value="">전체</option>
           </select>
         </div>
-        <div><label class="field-label">납품처</label>
-          <input class="inp" id="lq-customerName" placeholder="거래처명" oninput="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
+          <label class="field-label">납품처</label>
+          <input class="inp" id="lq-customerName" placeholder="거래처명" oninput="filterOrderList()" style="width:120px;">
         </div>
-        <div><label class="field-label">호기</label>
-          <select class="inp" id="lq-machineNo" onchange="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label class="field-label">호기</label>
+          <select class="inp" id="lq-machineNo" onchange="filterOrderList()" style="width:80px;">
             <option value="">전체</option>
             <option value="2">2호기</option>
             <option value="3">3호기</option>
           </select>
         </div>
-        <div><label class="field-label">평량 (g/m²)</label>
-          <input class="inp" id="lq-basisWeight" type="number" placeholder="예) 350" min="1" list="bw-list-order" oninput="filterOrderList()" style="width:100%;">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label class="field-label">평량(g)</label>
+          <input class="inp" id="lq-basisWeight" type="number" placeholder="예) 350" min="1" list="bw-list-order" oninput="filterOrderList()" style="width:80px;">
           <datalist id="bw-list-order"></datalist>
         </div>
-        <div><label class="field-label">상태</label>
-          <select class="inp" id="lq-status" onchange="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
+          <label class="field-label">상태</label>
+          <select class="inp" id="lq-status" onchange="filterOrderList()" style="width:90px;">
             <option value="">전체</option>
             <option value="OPEN">OPEN</option>
             <option value="ASSIGNED">ASSIGNED</option>
             <option value="COMPLETED">COMPLETED</option>
           </select>
         </div>
-        <div><label class="field-label">플랜트</label>
-          <select class="inp" id="lq-plant" onchange="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label class="field-label">플랜트</label>
+          <select class="inp" id="lq-plant" onchange="filterOrderList()" style="width:80px;">
             <option value="">전체</option>
             <option value="P100">P100</option>
             <option value="P200">P200</option>
@@ -5654,23 +5668,35 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="P400">P400</option>
           </select>
         </div>
-        <div><label class="field-label">예외처리</label>
-          <select class="inp" id="lq-excluded" onchange="filterOrderList()">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
+          <label class="field-label">예외처리</label>
+          <select class="inp" id="lq-excluded" onchange="filterOrderList()" style="width:90px;">
             <option value="">전체</option>
             <option value="false">정상 오더</option>
             <option value="true">예외처리됨</option>
           </select>
         </div>
-        <div><label class="field-label">생성일 (From)</label>
-          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
+          <label class="field-label">생성일 From</label>
+          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="YYYY-MM-DD" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="width:110px;">
         </div>
-        <div><label class="field-label">생성일 (To)</label>
-          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
+          <label class="field-label">생성일 To</label>
+          <input class="inp" type="text" id="lq-createdDateTo" placeholder="YYYY-MM-DD" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="width:110px;">
         </div>
-        <div style="display:flex;align-items:flex-end;gap:8px;">
-          <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
-          <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
+
+        <!-- 조회/초기화 버튼 — 우측 끝 -->
+        <div style="display:flex;flex-direction:column;gap:3px;margin-left:auto;flex-shrink:0;">
+          <label class="field-label" style="visibility:hidden;">.</label>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
+            <button class="btn btn-ghost btn-sm" onclick="resetListFilter()" title="초기화"><i class="fas fa-undo"></i></button>
+          </div>
         </div>
+
       </div>
     </div>
 
@@ -5694,11 +5720,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <label style="font-size:12px;color:var(--text-muted);">페이지당</label>
-          <select id="list-page-size-top" class="form-input" style="width:80px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
+          <select id="list-page-size-top" class="form-input" style="width:72px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
+            <option value="25">25건</option>
             <option value="50">50건</option>
             <option value="100" selected>100건</option>
-            <option value="200">200건</option>
-            <option value="9999">전체</option>
+            <option value="150">150건</option>
           </select>
           <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
         </div>
@@ -5729,10 +5755,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button id="list-btn-next"  class="btn btn-ghost btn-xs" onclick="listGoPage(listPage+1)" title="다음"><i class="fas fa-angle-right"></i></button>
           <button id="list-btn-last"  class="btn btn-ghost btn-xs" onclick="listGoPage(listTotalPages)" title="마지막 페이지"><i class="fas fa-angle-double-right"></i></button>
           <select id="list-page-size" class="form-input" style="width:75px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
+            <option value="25">25건</option>
             <option value="50">50건</option>
             <option value="100" selected>100건</option>
-            <option value="200">200건</option>
-            <option value="9999">전체</option>
+            <option value="150">150건</option>
           </select>
         </div>
       </div>
