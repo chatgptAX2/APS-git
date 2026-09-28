@@ -3984,6 +3984,136 @@ app.post('/klean-aps-api/ai-recombine-parse', async (c) => {
 })
 
 // ============================================================
+// 조합 패턴 학습 API
+// GET    /klean-aps-api/combo-patterns         — 전체 목록 (machine_no 필터 가능)
+// POST   /klean-aps-api/combo-patterns         — 패턴 등록
+// PUT    /klean-aps-api/combo-patterns/:id     — 패턴 수정
+// DELETE /klean-aps-api/combo-patterns/:id     — 패턴 삭제
+// PATCH  /klean-aps-api/combo-patterns/:id/toggle — 활성/비활성 토글
+// POST   /klean-aps-api/combo-patterns/bulk-from-combos — 확정 조합에서 일괄 등록
+// ============================================================
+app.get('/klean-aps-api/combo-patterns', async (c) => {
+  const db = (c.env as any).DB as D1Database
+  const machineNo = c.req.query('machine_no') || ''
+  const activeOnly = c.req.query('active') !== '0'
+  let q = 'SELECT * FROM aps_combo_pattern'
+  const conds: string[] = []
+  if (machineNo) conds.push(`machine_no = '${machineNo}'`)
+  if (activeOnly) conds.push(`is_active = 1`)
+  if (conds.length) q += ' WHERE ' + conds.join(' AND ')
+  q += ' ORDER BY hit_count DESC, created_at DESC'
+  const res = await db.prepare(q).all()
+  const rows = (res.results || []).map((r: any) => ({
+    ...r,
+    widths: JSON.parse(r.widths_json || '[]'),
+  }))
+  return c.json({ success: true, patterns: rows })
+})
+
+app.post('/klean-aps-api/combo-patterns', async (c) => {
+  const db   = (c.env as any).DB as D1Database
+  const body = await c.req.json()
+  const widths: number[] = (body.widths || []).map(Number).sort((a: number, b: number) => a - b)
+  if (widths.length === 0) return c.json({ success: false, message: '지폭 목록 필수' }, 400)
+  const widthsJson = JSON.stringify(widths)
+  const widthsSum  = widths.reduce((s, w) => s + w, 0)
+  const pokCount   = widths.length
+  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const r = await db.prepare(`
+    INSERT INTO aps_combo_pattern
+      (pattern_name, machine_no, basis_weight, widths_json, widths_sum, pok_count,
+       is_active, hit_count, memo, created_by, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)
+  `).bind(
+    body.pattern_name || '패턴 ' + now,
+    body.machine_no   || '3',
+    body.basis_weight || 0,
+    widthsJson, widthsSum, pokCount,
+    body.memo       || '',
+    body.created_by || '',
+    now, now,
+  ).run()
+  return c.json({ success: true, id: r.meta?.last_row_id })
+})
+
+app.put('/klean-aps-api/combo-patterns/:id', async (c) => {
+  const db   = (c.env as any).DB as D1Database
+  const id   = Number(c.req.param('id'))
+  const body = await c.req.json()
+  const now  = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const fields: string[] = []
+  const vals:   any[]    = []
+  if (body.pattern_name !== undefined) { fields.push('pattern_name=?'); vals.push(body.pattern_name) }
+  if (body.machine_no   !== undefined) { fields.push('machine_no=?');   vals.push(body.machine_no) }
+  if (body.basis_weight !== undefined) { fields.push('basis_weight=?'); vals.push(body.basis_weight) }
+  if (body.memo         !== undefined) { fields.push('memo=?');         vals.push(body.memo) }
+  if (body.is_active    !== undefined) { fields.push('is_active=?');    vals.push(body.is_active ? 1 : 0) }
+  if (body.widths       !== undefined) {
+    const ws = (body.widths as number[]).map(Number).sort((a, b) => a - b)
+    fields.push('widths_json=?'); vals.push(JSON.stringify(ws))
+    fields.push('widths_sum=?');  vals.push(ws.reduce((s, w) => s + w, 0))
+    fields.push('pok_count=?');   vals.push(ws.length)
+  }
+  if (!fields.length) return c.json({ success: false, message: '변경 없음' })
+  fields.push('updated_at=?'); vals.push(now)
+  vals.push(id)
+  await db.prepare(`UPDATE aps_combo_pattern SET ${fields.join(',')} WHERE id=?`).bind(...vals).run()
+  return c.json({ success: true })
+})
+
+app.delete('/klean-aps-api/combo-patterns/:id', async (c) => {
+  const db = (c.env as any).DB as D1Database
+  const id = Number(c.req.param('id'))
+  await db.prepare('DELETE FROM aps_combo_pattern WHERE id=?').bind(id).run()
+  return c.json({ success: true })
+})
+
+app.patch('/klean-aps-api/combo-patterns/:id/toggle', async (c) => {
+  const db  = (c.env as any).DB as D1Database
+  const id  = Number(c.req.param('id'))
+  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  await db.prepare(
+    'UPDATE aps_combo_pattern SET is_active = CASE WHEN is_active=1 THEN 0 ELSE 1 END, updated_at=? WHERE id=?'
+  ).bind(now, id).run()
+  const row = await db.prepare('SELECT is_active FROM aps_combo_pattern WHERE id=?').bind(id).first()
+  return c.json({ success: true, is_active: (row as any)?.is_active ?? null })
+})
+
+// 확정 조합 목록에서 패턴 일괄 등록 (시뮬레이션 확정 후 "패턴으로 등록" 버튼)
+app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
+  const db   = (c.env as any).DB as D1Database
+  const body = await c.req.json()
+  // body.combos: { machineNo, basisWeight, widths: number[] }[]
+  const combos: any[] = body.combos || []
+  if (!combos.length) return c.json({ success: false, message: '조합 목록 필수' }, 400)
+  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  let inserted = 0, skipped = 0
+  for (const combo of combos) {
+    const ws: number[] = (combo.widths || []).map(Number).sort((a: number, b: number) => a - b)
+    if (!ws.length) { skipped++; continue }
+    const wsJson = JSON.stringify(ws)
+    const wsSum  = ws.reduce((s: number, w: number) => s + w, 0)
+    // 동일 호기+동일지폭 중복 방지
+    const exists = await db.prepare(
+      'SELECT id FROM aps_combo_pattern WHERE machine_no=? AND widths_json=? AND basis_weight=?'
+    ).bind(combo.machineNo || '3', wsJson, combo.basisWeight || 0).first()
+    if (exists) { skipped++; continue }
+    const patternName = (combo.machineNo||'3') + '호기 ' +
+      ws.join('+') + '=' + wsSum + 'mm' +
+      (combo.basisWeight ? ' ('+combo.basisWeight+'g)' : '')
+    await db.prepare(`
+      INSERT INTO aps_combo_pattern
+        (pattern_name, machine_no, basis_weight, widths_json, widths_sum, pok_count,
+         is_active, hit_count, memo, created_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, 0, '', '시스템', ?, ?)
+    `).bind(patternName, combo.machineNo||'3', combo.basisWeight||0,
+             wsJson, wsSum, ws.length, now, now).run()
+    inserted++
+  }
+  return c.json({ success: true, inserted, skipped })
+})
+
+// ============================================================
 // UI
 // ============================================================
 // 빌드 시 Vite define으로 고정 주입되는 타임스탬프 (캐시 버스팅용)
@@ -5357,6 +5487,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-group-title">시뮬레이션</div>
     <div class="nav-item" id="nav-simulation"   onclick="goPage('simulation')">  <i class="fas fa-layer-group"></i>지폭조합 시뮬레이션</div>
     <div class="nav-item" id="nav-sim-history"  onclick="goPage('sim-history')"> <i class="fas fa-history"></i>지폭조합 조회</div>
+    <div class="nav-item" id="nav-combo-pattern" onclick="goPage('combo-pattern')"><i class="fas fa-brain"></i>조합 학습 패턴</div>
     <div class="nav-item" id="nav-jumbo-list"   onclick="goPage('jumbo-list')">  <i class="fas fa-scroll"></i>점보롤 생산오더</div>
 
     <div class="nav-group-title">생산오더 관리</div>
@@ -6997,6 +7128,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <button class="sim-action-btn sab-unconfirm" id="btn-sim-unconfirm" onclick="simUnconfirm()" disabled>
           <i class="fas fa-undo-alt"></i> 확정취소
         </button>
+        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;flex-shrink:0;"></div>
+        <button id="btn-register-pattern" onclick="simRegisterPatterns()" disabled
+          style="padding:5px 11px;border-radius:7px;border:1px solid #7c3aed;background:rgba(124,58,237,.1);color:#a78bfa;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;opacity:.5;"
+          title="확정된 조합을 학습 패턴으로 등록">
+          <i class="fas fa-brain"></i> 패턴 등록
+        </button>
       </div>
     </div>
     <!-- DB 저장 상태 배너 -->
@@ -7717,6 +7854,101 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 <!-- ============================================================
      점보롤 생산오더 페이지
      ============================================================ -->
+<!-- ============================================================
+     조합 학습 패턴 페이지
+     ============================================================ -->
+<div id="page-combo-pattern" style="display:none;height:100%;flex-direction:column;">
+  <div class="page-header" style="flex-shrink:0;">
+    <div class="page-title"><i class="fas fa-brain" style="color:#a78bfa;"></i>조합 학습 패턴</div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <select id="cp-filter-machine" onchange="loadComboPatterns()" style="padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);font-size:12px;">
+        <option value="">전체 호기</option>
+        <option value="2">2호기</option>
+        <option value="3">3호기</option>
+      </select>
+      <select id="cp-filter-active" onchange="loadComboPatterns()" style="padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);font-size:12px;">
+        <option value="1">활성만</option>
+        <option value="0">전체</option>
+      </select>
+      <button onclick="openAddPatternModal()" style="padding:6px 14px;border-radius:6px;border:none;background:linear-gradient(135deg,#7c3aed,#a78bfa);color:#fff;font-size:12px;font-weight:700;cursor:pointer;"><i class="fas fa-plus"></i> 패턴 등록</button>
+    </div>
+  </div>
+
+  <!-- 안내 배너 -->
+  <div style="margin:0 20px 10px;padding:10px 14px;border-radius:8px;background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.2);font-size:12px;color:var(--text-secondary);line-height:1.6;">
+    <i class="fas fa-lightbulb" style="color:#a78bfa;margin-right:6px;"></i>
+    <b style="color:#a78bfa;">학습 패턴이란?</b> 수기로 완성한 지폭 조합을 등록하면, 시뮬레이션 알고리즘이 해당 조합을 <b>최우선으로 시도</b>합니다.
+    동일 호기·평량·지폭 구성의 오더가 있으면 패턴대로 즉시 확정됩니다.
+    시뮬레이션 확정 후 "패턴으로 등록" 버튼으로 일괄 등록도 가능합니다.
+  </div>
+
+  <!-- 패턴 목록 테이블 -->
+  <div style="flex:1;overflow:auto;padding:0 20px 20px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+          <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;">상태</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">패턴명</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">호기</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">평량</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">지폭 구성 (mm)</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;">합계 mm</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">폭수</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;">적중횟수</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">메모</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);">작업</th>
+        </tr>
+      </thead>
+      <tbody id="cp-tbody">
+        <tr><td colspan="10" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div><!-- /#page-combo-pattern -->
+
+<!-- 패턴 등록/수정 모달 -->
+<div id="cp-modal" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;padding:24px;width:460px;max-width:95vw;border:1px solid var(--border);box-shadow:0 20px 40px rgba(0,0,0,.4);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <div style="font-size:15px;font-weight:700;color:var(--text-main);" id="cp-modal-title"><i class="fas fa-brain" style="color:#a78bfa;margin-right:8px;"></i>패턴 등록</div>
+      <button onclick="closeCpModal()" style="background:none;border:none;color:var(--text-secondary);font-size:18px;cursor:pointer;">✕</button>
+    </div>
+    <input type="hidden" id="cp-modal-id" value="">
+    <div style="display:flex;flex-direction:column;gap:12px;">
+      <div>
+        <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">패턴명 <span style="color:#f87171;">*</span></label>
+        <input id="cp-f-name" type="text" class="form-input" placeholder="예: 3호기 표준조합 240g" style="width:100%;">
+      </div>
+      <div style="display:flex;gap:10px;">
+        <div style="flex:1;">
+          <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">호기 <span style="color:#f87171;">*</span></label>
+          <select id="cp-f-machine" class="form-input" style="width:100%;">
+            <option value="2">2호기</option>
+            <option value="3" selected>3호기</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">평량 (0=전체)</label>
+          <input id="cp-f-bw" type="number" class="form-input" value="0" min="0" style="width:100%;">
+        </div>
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">지폭 목록 (쉼표 또는 공백으로 구분) <span style="color:#f87171;">*</span></label>
+        <input id="cp-f-widths" type="text" class="form-input" placeholder="예: 1194, 1091, 595, 450" style="width:100%;" oninput="cpUpdatePreview()">
+        <div id="cp-preview" style="margin-top:6px;font-size:12px;color:#a78bfa;min-height:18px;"></div>
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">메모</label>
+        <input id="cp-f-memo" type="text" class="form-input" placeholder="선택 입력" style="width:100%;">
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:18px;">
+      <button onclick="closeCpModal()" style="padding:8px 18px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:13px;cursor:pointer;">취소</button>
+      <button onclick="saveCpPattern()" style="padding:8px 22px;border-radius:7px;border:none;background:linear-gradient(135deg,#7c3aed,#a78bfa);color:#fff;font-size:13px;font-weight:700;cursor:pointer;"><i class="fas fa-save"></i> 저장</button>
+    </div>
+  </div>
+</div><!-- /#cp-modal -->
+
 <div id="page-jumbo-list" style="display:none;height:100%;flex-direction:column;">
   <div class="page-header">
     <div class="page-title"><i class="fas fa-scroll" style="color:#a78bfa;"></i>점보롤 생산오더</div>
@@ -8576,20 +8808,21 @@ let selectedImport = new Set()
    테마 관리
 ══════════════════════════════════════ */
 const PAGE_NAMES = {
-  'dashboard'   : '대시보드',
-  'order-import': '판매오더 불러오기',
-  'order-list'  : '판매오더 조회',
-  'prod-list'   : '생산오더 조회',
-  'prod-cancel' : '생산오더 취소',
-  'simulation'  : '지폭조합 시뮬레이션',
-  'sim-history' : '지폭조합 조회',
-  'rfc-log'     : 'RFC 통신결과',
-  'constraint'  : '제약조건 설정',
-  'machine'     : '기계 마스터',
-  'jumbo-list'  : '점보롤 생산오더',
-  'mat-master'  : '자재 마스터',
-  'order-type'  : '오더유형 관리',
-  'sync-config' : '동기화 설정',
+  'dashboard'     : '대시보드',
+  'order-import'  : '판매오더 불러오기',
+  'order-list'    : '판매오더 조회',
+  'prod-list'     : '생산오더 조회',
+  'prod-cancel'   : '생산오더 취소',
+  'simulation'    : '지폭조합 시뮬레이션',
+  'sim-history'   : '지폭조합 조회',
+  'combo-pattern' : '조합 학습 패턴',
+  'rfc-log'       : 'RFC 통신결과',
+  'constraint'    : '제약조건 설정',
+  'machine'       : '기계 마스터',
+  'jumbo-list'    : '점보롤 생산오더',
+  'mat-master'    : '자재 마스터',
+  'order-type'    : '오더유형 관리',
+  'sync-config'   : '동기화 설정',
 }
 
 /* ══════════════════════════════════════
@@ -8709,6 +8942,197 @@ async function loadRfcLog() {
 let _shAllSessions  = []    // 전체 세션 캐시 (필터용)
 let _shCurrentCode  = ''    // 현재 디테일에서 선택된 세션코드
 let _shCurrentSess  = null  // 현재 선택된 세션 헤더 객체
+
+/* ══════════════════════════════════════════════════════════
+   조합 학습 패턴 관리
+══════════════════════════════════════════════════════════ */
+var _cpPatterns: any[] = []
+
+async function loadComboPatterns() {
+  const timer = _showDataLoading('학습 패턴을 불러오는 중...')
+  try {
+    const machineEl = document.getElementById('cp-filter-machine') as HTMLSelectElement
+    const activeEl  = document.getElementById('cp-filter-active')  as HTMLSelectElement
+    const mn   = machineEl ? machineEl.value : ''
+    const act  = activeEl  ? activeEl.value  : '1'
+    const qs   = new URLSearchParams()
+    if (mn) qs.set('machine_no', mn)
+    qs.set('active', act)
+    const res  = await fetch(API + '/klean-aps-api/combo-patterns?' + qs.toString())
+    const data = await res.json()
+    _cpPatterns = data.patterns || []
+    renderCpTable()
+  } catch(e) {
+    console.error('[loadComboPatterns]', e)
+    toast('패턴 로드 실패', 'error')
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+function renderCpTable() {
+  const tbody = document.getElementById('cp-tbody')
+  if (!tbody) return
+  if (_cpPatterns.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-state"><i class="fas fa-brain" style="color:#6b7280;"></i><br>등록된 패턴이 없습니다.<br><span style="font-size:11px;color:#6b7280;">시뮬레이션 확정 후 또는 직접 패턴을 등록하세요.</span></td></tr>'
+    return
+  }
+  tbody.innerHTML = _cpPatterns.map(function(p) {
+    var ws = p.widths || []
+    var widthsStr = ws.join(' + ')
+    var activeBadge = p.is_active
+      ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#14532d;color:#4ade80;">\uD65C\uC131</span>'
+      : '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#3f3f46;color:#a1a1aa;">\uBE44\uD65C\uC131</span>'
+    var bwStr = p.basis_weight && p.basis_weight > 0 ? p.basis_weight + 'g' : '\uACF5\uD1B5'
+    var toggleTitle = p.is_active ? '\uBE44\uD65C\uC131\uD654' : '\uD65C\uC131\uD654'
+    var toggleIcon  = p.is_active ? '&#9208;' : '&#9654;'
+    return '<tr style="border-bottom:1px solid var(--border);">' +
+      '<td style="padding:8px 10px;">' + activeBadge + '</td>' +
+      '<td style="padding:8px 10px;font-weight:600;color:var(--text-main);">' + escHtml(p.pattern_name) + '</td>' +
+      '<td style="padding:8px 10px;text-align:center;">' + p.machine_no + '\uD638\uAE30</td>' +
+      '<td style="padding:8px 10px;text-align:center;">' + bwStr + '</td>' +
+      '<td style="padding:8px 10px;color:#a78bfa;font-family:monospace;">' + escHtml(widthsStr) + '</td>' +
+      '<td style="padding:8px 10px;text-align:right;font-weight:700;">' + Number(p.widths_sum).toLocaleString() + '</td>' +
+      '<td style="padding:8px 10px;text-align:center;">' + p.pok_count + '\uD3ED</td>' +
+      '<td style="padding:8px 10px;text-align:right;color:#34d399;">' + p.hit_count + '</td>' +
+      '<td style="padding:8px 10px;color:var(--text-secondary);font-size:11px;">' + escHtml(p.memo || '') + '</td>' +
+      '<td style="padding:8px 10px;text-align:center;white-space:nowrap;">' +
+        '<button onclick="toggleCpActive(' + p.id + ')" style="padding:3px 9px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:11px;cursor:pointer;margin-right:4px;" title="' + toggleTitle + '">' + toggleIcon + '</button>' +
+        '<button onclick="openEditPatternModal(' + p.id + ')" style="padding:3px 9px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:11px;cursor:pointer;margin-right:4px;"><i class="fas fa-edit"></i></button>' +
+        '<button onclick="deleteCpPattern(' + p.id + ')" style="padding:3px 9px;border-radius:5px;border:1px solid #450a0a;background:transparent;color:#f87171;font-size:11px;cursor:pointer;"><i class="fas fa-trash"></i></button>' +
+      '</td>' +
+    '</tr>'
+  }).join('')
+}
+
+function openAddPatternModal() {
+  const modal = document.getElementById('cp-modal')
+  const title = document.getElementById('cp-modal-title')
+  if (!modal) return
+  ;(document.getElementById('cp-modal-id') as HTMLInputElement).value = ''
+  ;(document.getElementById('cp-f-name')   as HTMLInputElement).value = ''
+  ;(document.getElementById('cp-f-machine') as HTMLSelectElement).value = '3'
+  ;(document.getElementById('cp-f-bw')     as HTMLInputElement).value = '0'
+  ;(document.getElementById('cp-f-widths') as HTMLInputElement).value = ''
+  ;(document.getElementById('cp-f-memo')   as HTMLInputElement).value = ''
+  const prev = document.getElementById('cp-preview')
+  if (prev) prev.textContent = ''
+  if (title) title.innerHTML = '<i class="fas fa-brain" style="color:#a78bfa;margin-right:8px;"></i>패턴 등록'
+  modal.style.display = 'flex'
+}
+
+function openEditPatternModal(id) {
+  const p = _cpPatterns.find(function(x) { return x.id === id })
+  if (!p) return
+  const modal = document.getElementById('cp-modal')
+  const title = document.getElementById('cp-modal-title')
+  if (!modal) return
+  ;(document.getElementById('cp-modal-id') as HTMLInputElement).value = String(id)
+  ;(document.getElementById('cp-f-name')   as HTMLInputElement).value = p.pattern_name || ''
+  ;(document.getElementById('cp-f-machine') as HTMLSelectElement).value = p.machine_no || '3'
+  ;(document.getElementById('cp-f-bw')     as HTMLInputElement).value = String(p.basis_weight || 0)
+  ;(document.getElementById('cp-f-widths') as HTMLInputElement).value = (p.widths || []).join(', ')
+  ;(document.getElementById('cp-f-memo')   as HTMLInputElement).value = p.memo || ''
+  cpUpdatePreview()
+  if (title) title.innerHTML = '<i class="fas fa-edit" style="color:#a78bfa;margin-right:8px;"></i>패턴 수정'
+  modal.style.display = 'flex'
+}
+
+function closeCpModal() {
+  const modal = document.getElementById('cp-modal')
+  if (modal) modal.style.display = 'none'
+}
+
+function cpUpdatePreview() {
+  const wEl  = document.getElementById('cp-f-widths')  as HTMLInputElement
+  const prev = document.getElementById('cp-preview')
+  if (!wEl || !prev) return
+  const ws = wEl.value.split(/[,\s]+/).map(s => Number(s.trim())).filter(n => n > 0)
+  if (!ws.length) { prev.textContent = ''; return }
+  const sum = ws.reduce(function(s, w) { return s + w }, 0)
+  prev.innerHTML = ws.join(' + ') + ' = <b>' + sum.toLocaleString() + ' mm</b> (' + ws.length + '폭)'
+}
+
+async function saveCpPattern() {
+  const idEl  = document.getElementById('cp-modal-id') as HTMLInputElement
+  const nameEl = document.getElementById('cp-f-name')   as HTMLInputElement
+  const mnEl  = document.getElementById('cp-f-machine') as HTMLSelectElement
+  const bwEl  = document.getElementById('cp-f-bw')     as HTMLInputElement
+  const wEl   = document.getElementById('cp-f-widths') as HTMLInputElement
+  const memoEl= document.getElementById('cp-f-memo')   as HTMLInputElement
+  const id    = idEl ? idEl.value : ''
+  const name  = nameEl ? nameEl.value.trim() : ''
+  if (!name) { toast('패턴명을 입력하세요', 'warn'); return }
+  const ws = wEl ? wEl.value.split(/[,\s]+/).map(s => Number(s.trim())).filter(n => n > 0) : []
+  if (!ws.length) { toast('지폭 목록을 입력하세요', 'warn'); return }
+  const body = {
+    pattern_name : name,
+    machine_no   : mnEl ? mnEl.value : '3',
+    basis_weight : bwEl ? Number(bwEl.value) || 0 : 0,
+    widths       : ws,
+    memo         : memoEl ? memoEl.value.trim() : '',
+  }
+  try {
+    let res
+    if (id) {
+      res = await fetch(API + '/klean-aps-api/combo-patterns/' + id, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) })
+    } else {
+      res = await fetch(API + '/klean-aps-api/combo-patterns', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) })
+    }
+    const data = await res.json()
+    if (!data.success) { toast('저장 실패', 'error'); return }
+    toast(id ? '패턴 수정 완료' : '패턴 등록 완료', 'success')
+    closeCpModal()
+    await loadComboPatterns()
+  } catch(e) {
+    toast('저장 오류', 'error')
+  }
+}
+
+async function toggleCpActive(id) {
+  try {
+    const res  = await fetch(API + '/klean-aps-api/combo-patterns/' + id + '/toggle', { method: 'PATCH' })
+    const data = await res.json()
+    if (!data.success) { toast('상태 변경 실패', 'error'); return }
+    toast(data.is_active ? '패턴 활성화됨' : '패턴 비활성화됨', 'info')
+    await loadComboPatterns()
+  } catch(e) { toast('오류', 'error') }
+}
+
+async function deleteCpPattern(id) {
+  const p = _cpPatterns.find(function(x) { return x.id === id })
+  if (!p) return
+  if (!confirm('"' + p.pattern_name + '" 패턴을 삭제하시겠습니까?')) return
+  try {
+    const res  = await fetch(API + '/klean-aps-api/combo-patterns/' + id, { method: 'DELETE' })
+    const data = await res.json()
+    if (!data.success) { toast('삭제 실패', 'error'); return }
+    toast('패턴 삭제 완료', 'success')
+    await loadComboPatterns()
+  } catch(e) { toast('오류', 'error') }
+}
+
+// 시뮬레이션 확정 조합에서 패턴 일괄 등록 (시뮬레이션 탭에서 호출)
+async function registerPatternFromCombos(combos) {
+  if (!combos || !combos.length) { toast('등록할 조합이 없습니다', 'warn'); return }
+  const body = {
+    combos: combos.map(function(c) {
+      return {
+        machineNo  : c.machineNo,
+        basisWeight: c.basisWeight || 0,
+        widths     : (c.orders || []).map(function(o) { return o.paperWidth || o._pw || 0 }).filter(Boolean),
+      }
+    })
+  }
+  try {
+    const res  = await fetch(API + '/klean-aps-api/combo-patterns/bulk-from-combos', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body)
+    })
+    const data = await res.json()
+    if (!data.success) { toast('등록 실패', 'error'); return }
+    toast('패턴 등록 완료 — ' + data.inserted + '건 신규, ' + data.skipped + '건 중복 스킵', 'success')
+  } catch(e) { toast('등록 오류', 'error') }
+}
 
 async function loadSimHistory() {
   const timer = _showDataLoading('시뮬레이션 이력을 불러오는 중...')
@@ -9136,7 +9560,7 @@ function initSidebar() {
 /* ══════════════════════════════════════
    페이지 전환
 ══════════════════════════════════════ */
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','sync-config']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -9155,7 +9579,8 @@ function goPage(p) {
   if (p === 'prod-list')   loadProdList()
   if (p === 'prod-cancel') loadCancelList()
   if (p === 'simulation')  loadSimulation()
-  if (p === 'sim-history') loadSimHistory()
+  if (p === 'sim-history')  loadSimHistory()
+  if (p === 'combo-pattern') loadComboPatterns()
   if (p === 'constraint')  loadConstraintValues()
   if (p === 'machine')     loadMachine()
   if (p === 'jumbo-list')  loadJumboList()
@@ -14454,6 +14879,7 @@ function setSimState(state) {
   const genBtn     = document.getElementById('btn-sim-generate')
   const confBtn    = document.getElementById('btn-sim-confirm')
   const unconfBtn  = document.getElementById('btn-sim-unconfirm')
+  const patBtn     = document.getElementById('btn-register-pattern')
   const badge      = document.getElementById('sim-state-badge')
   const statusText = document.getElementById('sim-status-text')
 
@@ -14463,18 +14889,21 @@ function setSimState(state) {
     setBtn(genBtn,    true)
     setBtn(confBtn,   false)
     setBtn(unconfBtn, false)
+    if(patBtn) { patBtn.disabled = true; patBtn.style.opacity = '.5' }
     if(badge) badge.innerHTML=''
     if(statusText) statusText.innerHTML='조회 조건을 설정하고 <b>생성</b> 버튼을 눌러 시뮬레이션을 시작하세요.'
   } else if (state === 'generated') {
     setBtn(genBtn,    true)
     setBtn(confBtn,   true)
     setBtn(unconfBtn, false)
+    if(patBtn) { patBtn.disabled = true; patBtn.style.opacity = '.5' }
     if(badge) badge.innerHTML='<span class="badge b-open" style="font-size:11px;"><i class="fas fa-edit"></i> 생성됨</span>'
     if(statusText) statusText.innerHTML='조합 결과를 검토 후 <b>확정</b> 버튼을 눌러주세요.'
   } else if (state === 'confirmed') {
     setBtn(genBtn,    false)
     setBtn(confBtn,   false)
     setBtn(unconfBtn, true)
+    if(patBtn) { patBtn.disabled = false; patBtn.style.opacity = '1' }
     if(badge) badge.innerHTML='<span class="badge b-assigned" style="font-size:11px;"><i class="fas fa-lock"></i> 확정됨</span>'
     if(statusText) statusText.innerHTML='시뮬레이션이 <b>확정</b>되었습니다. <b>지폭조합 조회</b>에서 생산오더를 생성하세요.'
   }
@@ -14613,10 +15042,12 @@ function applyMoqFilter(orders) {
 //  [제약 조건]
 //  • maxWidth / mimi / maxPok / minWidth / fourPokMin / noProdLimit
 // ═══════════════════════════════════════════════════════════════
-function runCombinationAlgorithm(orders, mode) {
+function runCombinationAlgorithm(orders, mode, patternHints?) {
   var c   = getConstraints()
   // mode: 'loss'(로스율 우선) | 'productivity'(생산성 우선, 기본값)
   var _mode = mode || 'loss'
+  // patternHints: aps_combo_pattern[] — 패턴 우선 탐색용 (옵셔널)
+  var _patterns = patternHints || []
 
   // ── 이전 실행 잔존 임시 속성 클리어 ─────────────────────────
   // 동일 오더 객체 배열을 loss/productivity 두 모드로 순차 실행하므로
@@ -15194,6 +15625,128 @@ function runCombinationAlgorithm(orders, mode) {
       return true
     }
 
+    var lockedBuckets = []          // Zero-loss / 패턴매칭 확정 버킷 (패턴→Exact Fit→BFD 순으로 채워짐)
+
+    // ════════════════════════════════════════════════════════════
+    //  0.5단계: ★ NEW — 고립 위험 오더(Anchor) 정렬 재배치
+    //
+    //  [문제]
+    //    단독 지폭이 minW 미달인 오더(예: 1091mm < 3300mm)가 그룹 후반에
+    //    배치되면, 이미 Exact Fit으로 좋은 오더들이 앞에서 소비되어 버려
+    //    1091mm가 묶을 파트너를 못 찾고 미배치됨.
+    //
+    //  [해결책]
+    //    단독으로 minW를 달성할 수 없는 오더("고립 위험 오더")를 sorted 배열
+    //    앞쪽으로 재배치 → Exact Fit / BFD 탐색이 이 오더들을 anchor 삼아
+    //    먼저 조합 파트너를 찾도록 유도.
+    //
+    //  [분류 기준]
+    //    • anchor: 단독 pw < minW  (예: 1091mm — 혼자선 3300mm 못 넘음)
+    //    • normal: 단독 pw >= minW (예: 3300mm 이상 — 혼자서도 OK)
+    //    anchor 내에서는 pw 오름차순 (가장 작은 것부터 → 파트너 필요도 높은 순)
+    //    normal은 기존 pw DESC 유지
+    //
+    //  [Exact Fit 탐색 영향]
+    //    anchor가 앞에 있으면 candidates 슬라이스(최대 20개)에 포함되어
+    //    anchor를 반드시 포함하는 조합이 먼저 탐색됨.
+    // ════════════════════════════════════════════════════════════
+    ;(function reorderAnchorFirst() {
+      if (minW <= 0) return  // minW 미설정 기계는 무의미
+      var anchors = []
+      var normals = []
+      for (var ai = 0; ai < sorted.length; ai++) {
+        var ao = sorted[ai]
+        var apw = ao._pw || ao.paperWidth || 0
+        if (apw > 0 && apw < minW) {
+          anchors.push(ao)
+        } else {
+          normals.push(ao)
+        }
+      }
+      if (anchors.length === 0) return  // anchor 없으면 원래 순서 유지
+      // anchor는 pw 오름차순 (묶음이 가장 필요한 오더 먼저)
+      anchors.sort(function(a, b) { return (a._pw||0) - (b._pw||0) })
+      // sorted 재구성: anchors 먼저, 이후 normals (기존 pw DESC 유지)
+      sorted.length = 0
+      for (var aj = 0; aj < anchors.length; aj++) sorted.push(anchors[aj])
+      for (var ak = 0; ak < normals.length; ak++) sorted.push(normals[ak])
+    })()
+
+    // ════════════════════════════════════════════════════════════
+    //  0.7단계: ★ NEW — 등록된 학습 패턴 우선 적용
+    //
+    //  등록된 aps_combo_pattern 중 현재 그룹(기계+평량)에 맞고
+    //  remaining에 해당 지폭의 오더가 모두 존재하면 즉시 확정.
+    //  패턴 적중 시 Exact Fit / BFD 탐색 전에 먼저 처리됨.
+    //
+    //  [매칭 방식]
+    //    패턴의 widths = [w1, w2, ...] 에 대해
+    //    remaining에서 동일 지폭 오더를 순서대로 꺼냄(greedily)
+    //    모두 찾으면 → patternLockedBucket으로 확정
+    //    하나라도 없으면 → 스킵 (다음 패턴 시도)
+    //
+    //  [패턴 필터]
+    //    machine_no 일치 AND (basis_weight=0 OR basis_weight 일치) AND is_active=1
+    // ════════════════════════════════════════════════════════════
+    ;(function applyPatternHints() {
+      if (!_patterns || _patterns.length === 0) return
+      // 현재 그룹에 맞는 패턴 필터 (호기 + 평량)
+      var groupBw = bw || 0
+      var matchedPatterns = _patterns.filter(function(p) {
+        if (!p.is_active) return false
+        if (p.machine_no !== machineNo) return false
+        if (p.basis_weight && p.basis_weight > 0 && p.basis_weight !== groupBw) return false
+        return true
+      })
+      if (matchedPatterns.length === 0) return
+
+      for (var pi = 0; pi < matchedPatterns.length; pi++) {
+        var pat = matchedPatterns[pi]
+        var patWidths = pat.widths || (typeof pat.widths_json === 'string' ? JSON.parse(pat.widths_json) : [])
+        if (!patWidths || patWidths.length === 0) continue
+        // remaining에서 패턴 지폭과 일치하는 오더를 순서대로 탐색
+        // 동일 지폭이 여러 개면 첫 번째 오더만 사용
+        var taken = []
+        var remainCopy = sorted.slice()  // 현재 sorted(remaining 전 상태) 기준
+        var allFound = true
+        for (var wi = 0; wi < patWidths.length; wi++) {
+          var pw_ = patWidths[wi]
+          var found_ = false
+          for (var ri = 0; ri < remainCopy.length; ri++) {
+            if ((remainCopy[ri]._pw || remainCopy[ri].paperWidth || 0) === pw_) {
+              taken.push(remainCopy[ri])
+              remainCopy.splice(ri, 1)
+              found_ = true
+              break
+            }
+          }
+          if (!found_) { allFound = false; break }
+        }
+        if (!allFound || taken.length === 0) continue
+
+        // 제약 검사
+        var tmpOrds = []; var tmpRaw = 0; var valid = true
+        for (var ti = 0; ti < taken.length; ti++) {
+          if (!checkConstraints(tmpOrds, tmpRaw, taken[ti])) { valid = false; break }
+          tmpOrds.push(taken[ti]); tmpRaw += taken[ti]._pw
+        }
+        if (!valid) continue
+
+        var patTotal = calcTotalW(tmpRaw, taken.length)
+        // 패턴 조합이 minW ~ maxW 범위 내여야 확정
+        if (minW > 0 && patTotal < minW) continue
+        if (patTotal > maxW) continue
+
+        // 패턴 확정 — lockedBuckets에 추가
+        lockedBuckets.push({ orders: taken, rawWidth: tmpRaw, locked: true, _fromPattern: pat.id })
+        // sorted에서 사용된 오더 제거
+        taken.forEach(function(usedO) {
+          var si = sorted.indexOf(usedO)
+          if (si >= 0) sorted.splice(si, 1)
+        })
+      }
+    })()
+
     // ════════════════════════════════════════════════════════════
     //  1단계: Exact Fit Subset 탐색
     //  그룹 내 오더 중 지폭 합이 maxW에 정확히 맞는 subset 탐색
@@ -15215,7 +15768,7 @@ function runCombinationAlgorithm(orders, mode) {
       }
       return true
     })  // 아직 배치되지 않은 오더
-    var lockedBuckets = []          // Zero-loss 확정 버킷
+    // (lockedBuckets는 checkConstraints 함수 직후에 선언됨)
 
     // Exact Fit 탐색 반복 (남은 오더로 계속 시도)
     var MAX_EXACT_ITER = 50   // 무한루프 방지
@@ -15226,9 +15779,15 @@ function runCombinationAlgorithm(orders, mode) {
 
       // 폭 수 1 ~ maxPok 순서로 탐색 (작은 폭 수부터 → 정확히 맞는 조합 빠르게 발견)
       for (var nPok = 1; nPok <= Math.min(maxPok, remaining.length); nPok++) {
-        // remaining 중에서 nPok개를 골라 합 = maxW가 되는 조합 탐색
-        // 오더 수가 많을 때 시간 제한: 후보 오더 최대 20개로 제한
-        var candidates = remaining.slice(0, Math.min(remaining.length, 20))
+        // ★ anchor 우선 candidates 구성
+        //   1) 고립 위험 오더(pw < minW)를 앞에 배치
+        //   2) 나머지(pw >= minW)를 뒤에 배치
+        //   → anchor를 포함하는 Exact Fit 조합을 먼저 탐색
+        var anchorCands = remaining.filter(function(o) { return minW > 0 && (o._pw||0) < minW })
+        var normalCands = remaining.filter(function(o) { return minW <= 0 || (o._pw||0) >= minW })
+        var orderedPool = anchorCands.concat(normalCands)
+        // 후보 최대 20개 (성능 제한 유지)
+        var candidates = orderedPool.slice(0, Math.min(orderedPool.length, 20))
 
         // 긴급도 높은 오더를 anchor로 고정하고 나머지 조합 탐색
         var exactSubset = null
@@ -15316,8 +15875,9 @@ function runCombinationAlgorithm(orders, mode) {
     // ════════════════════════════════════════════════════════════
     //  2단계: BFD 패스 (남은 오더 처리)
     //  Exact Fit을 찾지 못한 오더들은 BFD로 배치
-    //  - Exact Fit(loss=0) 버킷 우선 선택
-    //  - 차선: loss 가장 작은 버킷
+    //  ① Exact Fit(loss=0) 버킷 우선
+    //  ② minW 달성(inRange) 버킷 우선 — ★ 개선: 범위 내 완성 버킷을 범위 밖보다 우선
+    //  ③ 모드별: [로스율] loss 최소 / [생산성] 폭수 많은 버킷
     // ════════════════════════════════════════════════════════════
     var buckets = []  // { orders:[], rawWidth:number, locked:boolean }
 
@@ -15325,13 +15885,19 @@ function runCombinationAlgorithm(orders, mode) {
     lockedBuckets.forEach(function(lb) { buckets.push(lb) })
 
     // 남은 오더 BFD 배치
-    // [로스율 우선] ① Exact Fit → ② Loss 최소 (폭수는 부차)
-    // [생산성 우선] ① Exact Fit → ② 폭수 많은 버킷 → ③ Loss 최소
+    // ══ 우선순위 (모든 모드 공통) ══════════════════════════════════
+    //  ① Exact Fit (loss=0, totalW=maxW 정확히)
+    //  ② minW 달성 버킷 (totalW >= minW) — 범위 내 완성 가능한 버킷 우선
+    //  ③ [로스율 우선] Loss 최소 → [생산성 우선] 폭수 많은 버킷
+    // ─────────────────────────────────────────────────────────────
+    // ★ 핵심 변경: 기존엔 loss 최소만 봤지만, minW를 달성한(범위 내) 버킷을
+    //   미달성 버킷보다 우선 선택 → "3330~3420mm 조합" 이 "2100mm 조합"보다 먼저 선택됨
     remaining.forEach(function(order) {
-      var bestIdx     = -1
-      var bestLoss    = Infinity
-      var bestIsExact = false
-      var bestPokCnt  = -1  // 버킷의 현재 폭수 (높을수록 우선)
+      var bestIdx        = -1
+      var bestLoss       = Infinity
+      var bestIsExact    = false
+      var bestInRange    = false  // ★ NEW: bestIdx 버킷이 minW~maxW 범위 내인지
+      var bestPokCnt     = -1    // 버킷의 현재 폭수 (높을수록 우선)
 
       buckets.forEach(function(bkt, idx) {
         if (bkt.locked) return  // Zero-loss 잠금 버킷엔 추가 안 함
@@ -15341,22 +15907,46 @@ function runCombinationAlgorithm(orders, mode) {
         var loss      = maxW - newTotal
         var isExact   = (loss === 0)
         var curPokCnt = bkt.orders.length  // 추가 전 폭수
+        // ★ NEW: 추가 후 totalW가 minW 이상이면 "범위 내(inRange)" 버킷
+        var inRange   = (minW <= 0) || (newTotal >= minW)
+
         // ① Exact Fit 최우선 (모든 모드 공통)
         if (isExact && !bestIsExact) {
-          bestIsExact = true; bestLoss = 0; bestPokCnt = curPokCnt; bestIdx = idx
+          bestIsExact = true; bestInRange = true; bestLoss = 0; bestPokCnt = curPokCnt; bestIdx = idx
         } else if (isExact && bestIsExact) {
           // 둘 다 exact: 폭수 많은 쪽 우선 (생산성)
           if (curPokCnt > bestPokCnt) { bestPokCnt = curPokCnt; bestIdx = idx }
-        } else if (!isExact && !bestIsExact) {
+
+        // ② ★ NEW: 범위 내(inRange) 버킷 vs 미달 버킷 — 범위 내가 압도적 우선
+        } else if (!isExact && inRange && !bestIsExact && !bestInRange) {
+          // 새 후보가 범위 내, 현재 best는 범위 밖 → 무조건 교체
+          bestInRange = true; bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
+
+        } else if (!isExact && inRange && !bestIsExact && bestInRange) {
+          // 둘 다 범위 내 → 기존 모드별 비교
           if (_mode === 'loss') {
-            // ② [로스율 우선] Loss 최소 우선 (같은 loss면 폭수 많은 쪽)
             if (loss < bestLoss) {
               bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
             } else if (loss === bestLoss && curPokCnt > bestPokCnt) {
               bestPokCnt = curPokCnt; bestIdx = idx
             }
           } else {
-            // ② [생산성 우선] 폭수 많은 버킷 우선 (같은 폭수면 loss 최소)
+            if (curPokCnt > bestPokCnt) {
+              bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
+            } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
+              bestLoss = loss; bestIdx = idx
+            }
+          }
+
+        } else if (!isExact && !inRange && !bestIsExact && !bestInRange) {
+          // 둘 다 범위 밖 → 기존 모드별 비교 (차선)
+          if (_mode === 'loss') {
+            if (loss < bestLoss) {
+              bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
+            } else if (loss === bestLoss && curPokCnt > bestPokCnt) {
+              bestPokCnt = curPokCnt; bestIdx = idx
+            }
+          } else {
             if (curPokCnt > bestPokCnt) {
               bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
             } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
@@ -15364,6 +15954,7 @@ function runCombinationAlgorithm(orders, mode) {
             }
           }
         }
+        // 새 후보가 범위 밖이고 현재 best가 범위 내 → 무시 (교체 안 함)
       })
 
       if (bestIdx >= 0) {
@@ -16341,6 +16932,18 @@ async function simGenerate() {
     // 렌더링 오류는 치명적이지 않으므로 계속 진행
   }
 
+  // ── 3.5단계: 학습 패턴 로드 (알고리즘 실행 전)
+  var _loadedPatterns: any[] = []
+  try {
+    const patRes = await fetch(API + '/klean-aps-api/combo-patterns?active=1')
+    if (patRes.ok) {
+      const patData = await patRes.json()
+      _loadedPatterns = patData.patterns || []
+    }
+  } catch(e) {
+    console.warn('[패턴 로드 실패 — 패턴 없이 진행]', e)
+  }
+
   // ── 4단계: 지폭조합 알고리즘 실행 — loss/productivity 두 mode 모두 계산 (80~90%)
   simSetProgress(80, '④ 지폭조합 알고리즘 실행 중 [로스율 우선]... ('+simOrders.length+'건)')
   await new Promise(r => setTimeout(r, 200))
@@ -16348,7 +16951,7 @@ async function simGenerate() {
   // ① 로스율 우선 계산
   var algoLoss
   try {
-    algoLoss = runCombinationAlgorithm(simOrders, 'loss')
+    algoLoss = runCombinationAlgorithm(simOrders, 'loss', _loadedPatterns)
   } catch(algoErr) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
@@ -16363,7 +16966,7 @@ async function simGenerate() {
   // ② 생산성 우선 계산
   var algoProd
   try {
-    algoProd = runCombinationAlgorithm(simOrders, 'productivity')
+    algoProd = runCombinationAlgorithm(simOrders, 'productivity', _loadedPatterns)
   } catch(algoErr) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
@@ -18506,6 +19109,18 @@ async function simConfirm() {
   // 확정된 오더 ID 저장 (재불러오기 시 제외용)
   saveConfirmedOrderIds(confirmedCombos)
   toast('선택된 ' + selectedIds.length + '개 조합이 확정되었습니다. (세션코드: '+(currentSimCode||'-')+') 오더생성 버튼으로 SAP에 전달하세요.','ok')
+
+  // ── 패턴 등록 버튼 활성화
+  const patBtn = document.getElementById('btn-register-pattern')
+  if (patBtn) { patBtn.disabled = false; patBtn.style.opacity = '1' }
+}
+
+// 확정 조합을 패턴으로 일괄 등록
+async function simRegisterPatterns() {
+  const confirmedCombos = simCombos.filter(c => c.comboId)
+  if (!confirmedCombos.length) { toast('확정된 조합이 없습니다', 'warn'); return }
+  if (!confirm(confirmedCombos.length + '개 조합을 학습 패턴으로 등록하시겠습니까?\n(중복 지폭 구성은 자동으로 건너뜁니다)')) return
+  await registerPatternFromCombos(confirmedCombos)
 }
 
 function simUnconfirm() {
