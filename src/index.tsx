@@ -4636,7 +4636,7 @@ tr.row-excluded td input[type="checkbox"] { accent-color: #ef4444; }
 .stat-mini .sl{font-size:12px;font-weight:500;color:var(--stat-label-txt);}
 
 /* ── 페이지 제목 ── */
-.page-header{padding:18px 28px 0;flex-shrink:0;}
+.page-header{padding:18px 28px 0;flex-shrink:0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
 .page-title{font-size:18px;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:10px;font-family:'Netmarble','Malgun Gothic',sans-serif;}
 .page-sub{font-size:12px;color:var(--text-subtle);margin-top:3px;font-family:'SBAggroL','Malgun Gothic',sans-serif;}
 
@@ -5607,8 +5607,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 ════════════════════════════ -->
 <div id="page-order-list" style="display:none;height:100%;flex-direction:column;">
   <div class="page-header">
-    <div class="page-title"><i class="fas fa-search" style="color:#22c55e;"></i>판매오더 조회</div>
-    <div class="page-sub">APS DB에 등록된 판매오더 조회 및 예외처리</div>
+    <div>
+      <div class="page-title"><i class="fas fa-search" style="color:#22c55e;"></i>판매오더 조회</div>
+      <div class="page-sub">APS DB에 등록된 판매오더 조회 및 예외처리</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding-top:4px;">
+      <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
+      <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
+    </div>
   </div>
 
   <div class="page-scroll" style="padding-top:10px;">
@@ -5667,10 +5673,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div><label class="field-label">생성일 (To)</label>
           <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
-        <div style="display:flex;align-items:flex-end;gap:8px;">
-          <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
-          <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
-        </div>
       </div>
     </div>
 
@@ -5692,7 +5694,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
 
     <!-- 결과 테이블 -->
-    <div class="section-card" style="overflow:hidden;">
+    <div class="section-card">
       <div class="card-header">
         <div class="card-label">
           <i class="fas fa-list-alt" style="color:#22c55e;"></i>
@@ -5709,7 +5711,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
         </div>
       </div>
-      <div style="overflow-x:auto;max-height:calc(100vh - 430px);overflow-y:auto;">
+      <div style="overflow-x:auto;max-height:calc(100vh - 460px);overflow-y:auto;">
         <table class="data-table" id="list-table">
           <thead>
             <tr>
@@ -9750,7 +9752,7 @@ function initOrderListPage() {
   const countEl = document.getElementById('list-count')
   if (countEl) countEl.textContent = '0 건'
   const paging = document.getElementById('list-pagination')
-  if (paging) paging.style.display = 'none'
+  if (paging) paging.style.display = 'flex'
 }
 
 async function loadOrderList() {
@@ -9853,6 +9855,10 @@ function renderListPage() {
   var tbody = document.getElementById('list-tbody')
   listTotalPages = Math.max(1, Math.ceil(_listFiltered.length / listPageSize))
   if (listPage > listTotalPages) listPage = listTotalPages
+
+  // 페이지네이션 항상 표시
+  var pagingEl = document.getElementById('list-pagination')
+  if (pagingEl) pagingEl.style.display = 'flex'
 
   // 페이지 정보 텍스트
   var start = (_listFiltered.length === 0) ? 0 : (listPage - 1) * listPageSize + 1
