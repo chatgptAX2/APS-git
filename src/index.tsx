@@ -5700,15 +5700,21 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 요약 스탯 -->
-    <div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
-      <div class="stat-mini"><div class="sv" style="color:#60a5fa;" id="ls-total">-</div><div class="sl">전체</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#f59e0b;" id="ls-open">-</div><div class="sl">OPEN</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#4ade80;" id="ls-assigned">-</div><div class="sl">ASSIGNED</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#fb923c;" id="ls-excl">-</div><div class="sl">예외처리</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#93c5fd;" id="ls-ton">-</div><div class="sl">합계 TON</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#6ee7b7;" id="ls-r">-</div><div class="sl">합계 R</div></div>
-      <div class="stat-mini"><div class="sv" style="color:#d8b4fe;" id="ls-sok">-</div><div class="sl">합계 SOK</div></div>
+    <!-- 요약 스탯 — 1줄 인라인 -->
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;flex-wrap:wrap;padding:6px 12px;background:var(--bg-card);border:1px solid var(--border);border-radius:8px;">
+      <span style="font-size:12px;color:var(--text-muted);font-weight:600;white-space:nowrap;">전체 <span id="ls-total" style="color:#60a5fa;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">OPEN <span id="ls-open" style="color:#f59e0b;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">ASSIGNED <span id="ls-assigned" style="color:#4ade80;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">예외처리 <span id="ls-excl" style="color:#fb923c;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">합계TON <span id="ls-ton" style="color:#93c5fd;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">합계R <span id="ls-r" style="color:#6ee7b7;font-weight:700;">-</span></span>
+      <span style="color:var(--border);">|</span>
+      <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;">합계SOK <span id="ls-sok" style="color:#d8b4fe;font-weight:700;">-</span></span>
     </div>
 
     <!-- 결과 테이블 -->
