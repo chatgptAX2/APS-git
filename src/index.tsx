@@ -5740,21 +5740,21 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <thead>
             <tr>
               <th class="center" style="width:36px;">#</th>
-              <th onclick="listSortBy('sapOrderNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">오더번호 <span id="sort-icon-sapOrderNo">▲</span><i id="fi-sapOrderNo" class="fas fa-filter th-filter-btn" onclick="event.stopPropagation();openColFilter('sapOrderNo','오더번호',this)" title="필터"></i></th>
-              <th onclick="listSortBy('sapItemNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">항목 <span id="sort-icon-sapItemNo">⇅</span><i id="fi-sapItemNo" class="fas fa-filter th-filter-btn" onclick="event.stopPropagation();openColFilter('sapItemNo','항목',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">오더유형 <i id="fi-orderType" class="fas fa-filter th-filter-btn" onclick="openColFilter('orderType','오더유형',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">납품처 <i id="fi-customerName" class="fas fa-filter th-filter-btn" onclick="openColFilter('customerName','납품처',this)" title="필터"></i></th>
-              <th class="center" style="white-space:nowrap;">플랜트 <i id="fi-plant" class="fas fa-filter th-filter-btn" onclick="openColFilter('plant','플랜트',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">호기 <i id="fi-machineNo" class="fas fa-filter th-filter-btn" onclick="openColFilter('machineNo','호기',this)" title="필터"></i></th>
-              <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;white-space:nowrap;">평량(g) <span id="sort-icon-basisWeight">⇅</span><i id="fi-basisWeight" class="fas fa-filter th-filter-btn" onclick="event.stopPropagation();openColFilter('basisWeight','평량',this)" title="필터"></i></th>
-              <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;white-space:nowrap;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><i id="fi-paperWidth" class="fas fa-filter th-filter-btn" onclick="event.stopPropagation();openColFilter('paperWidth','지폭',this)" title="필터"></i></th>
+              <th onclick="listSortBy('sapOrderNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">오더번호 <span id="sort-icon-sapOrderNo">▲</span><i id="fi-sapOrderNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapOrderNo','오더번호',this)" title="필터"></i></th>
+              <th onclick="listSortBy('sapItemNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">항목 <span id="sort-icon-sapItemNo">⇅</span><i id="fi-sapItemNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapItemNo','항목',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">오더유형 <i id="fi-orderType" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('orderType','오더유형',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">납품처 <i id="fi-customerName" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('customerName','납품처',this)" title="필터"></i></th>
+              <th class="center" style="white-space:nowrap;">플랜트 <i id="fi-plant" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('plant','플랜트',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">호기 <i id="fi-machineNo" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('machineNo','호기',this)" title="필터"></i></th>
+              <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;white-space:nowrap;">평량(g) <span id="sort-icon-basisWeight">⇅</span><i id="fi-basisWeight" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('basisWeight','평량',this)" title="필터"></i></th>
+              <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;white-space:nowrap;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><i id="fi-paperWidth" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('paperWidth','지폭',this)" title="필터"></i></th>
               <th class="num" onclick="listSortBy('orderQtyTon')" style="cursor:pointer;user-select:none;white-space:nowrap;">수량(TON) <span id="sort-icon-orderQtyTon">⇅</span></th>
               <th class="num">수량(R)</th>
               <th class="num">수량(SOK)</th>
-              <th class="center" style="white-space:nowrap;">포장 <i id="fi-packCode" class="fas fa-filter th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">자재코드 <i id="fi-matCode" class="fas fa-filter th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
-              <th onclick="listSortBy('createdDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdDate">⇅</span><i id="fi-createdDate" class="fas fa-filter th-filter-btn" onclick="event.stopPropagation();openColFilter('createdDate','생성일',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">상태 <i id="fi-status" class="fas fa-filter th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
+              <th class="center" style="white-space:nowrap;">포장 <i id="fi-packCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">자재코드 <i id="fi-matCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
+              <th onclick="listSortBy('createdDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdDate">⇅</span><i id="fi-createdDate" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdDate','생성일',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">상태 <i id="fi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
               <th>예외</th><th class="center">액션</th>
             </tr>
           </thead>
