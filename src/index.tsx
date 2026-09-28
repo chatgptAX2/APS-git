@@ -15383,11 +15383,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         })
         if (!available.length) return
 
-        var mustDouble = (pw <= noProdLim) || (pw < thresh545)
+        // thresh889d(889mm) 미만은 배폭 기준으로 처리 (pw×2+mimi)
+        // noProdLim(625) 이하 또는 thresh545(545) 미만도 포함
+        var mustDouble = (pw < thresh889d) || (pw <= noProdLim) || (pw < thresh545)
 
-        // thresh545 미만(mustDouble) 오더는 항상 2배폭으로만 생산
-        // → 모든 판단 기준을 jumboW(지폭×2+mimi)로 계산
-        // thresh545 이상 일반 오더는 원래 지폭 pw 그대로 사용
+        // mustDouble 오더는 배폭 점보롤(pw×2+mimi) 기준으로 계산
+        // 일반 오더(889mm 이상)는 원래 지폭 pw 그대로 사용
         var evalPw = mustDouble ? (pw * 2 + mimi) : pw
 
         // 배폭 가능 최대 N 계산 (evalPw 기준)
