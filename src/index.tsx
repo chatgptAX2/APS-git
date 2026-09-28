@@ -18095,7 +18095,8 @@ function openManualComboModal(comboId, preSelected) {
     _editComboOrders = []
     if (preSelected && preSelected.length) {
       preSelected.forEach(function(id) {
-        var o = simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === id })
+        var oid = Number(id)
+        var o = simUnassigned.find(function(u) { return u.orderId === oid })
         if (o) _editComboOrders.push(o)
       })
     }
@@ -18138,11 +18139,10 @@ function renderMcAvailable() {
     })
   }
 
-  // 이미 _editComboOrders에 있는 오더 제외
-  var selIds = _editComboOrders.map(function(o) { return o.sapOrderNo || o.orderId })
+  // 이미 _editComboOrders에 있는 오더 제외 (orderId 기준 — 동일 오더번호 다품번 구분)
+  var selIds = _editComboOrders.map(function(o) { return o.orderId })
   var filtered = src.filter(function(o) {
-    var id = o.sapOrderNo || o.orderId
-    if (selIds.indexOf(id) >= 0) return false // 이미 선택됨
+    if (selIds.indexOf(o.orderId) >= 0) return false // 이미 선택됨
     if (!sq) return true
     var hay = [o.sapOrderNo, o.customerName, String(o.paperWidth||''), String(o.basisWeight||'')].join(' ').toLowerCase()
     return hay.indexOf(sq) >= 0
@@ -18155,8 +18155,7 @@ function renderMcAvailable() {
     : filtered.map(function(o) {
         var pw = o._pw || o.paperWidth || 0
         var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
-        var id = o.sapOrderNo || o.orderId
-        return '<div data-mcid="'+id+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="#fb923c" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
+        return '<div data-mcid="'+o.orderId+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="#fb923c" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
           '<i class="fas fa-plus-circle" style="color:#fb923c;font-size:14px;flex-shrink:0;"></i>'+
           '<div style="flex:1;min-width:0;">'+
             '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</div>'+
@@ -18195,12 +18194,14 @@ function renderMcSelected() {
 }
 
 // 오더 추가 (Available → Selected)
+// orderId는 숫자형이지만 dataset에서 읽으면 문자열이므로 Number()로 변환
 function mcAddOrder(orderId) {
+  var oid = Number(orderId)
   var src = simUnassigned ? simUnassigned.slice() : []
   simCombos.forEach(function(cb) {
     if (cb.comboId !== _editComboId && cb.orders) cb.orders.forEach(function(o) { src.push(o) })
   })
-  var o = src.find(function(x) { return (x.sapOrderNo || x.orderId) === orderId })
+  var o = src.find(function(x) { return x.orderId === oid })
   if (!o) return
   _editComboOrders.push(o)
   renderMcAvailable()
