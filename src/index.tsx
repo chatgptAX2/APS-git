@@ -5661,11 +5661,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="true">예외처리됨</option>
           </select>
         </div>
-        <div><label class="field-label">납품일 (From)</label>
-          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="납품일 시작" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+        <div><label class="field-label">생성일 (From)</label>
+          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
-        <div><label class="field-label">납품일 (To)</label>
-          <input class="inp" type="text" id="lq-createdDateTo" placeholder="납품일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+        <div><label class="field-label">생성일 (To)</label>
+          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
@@ -9776,8 +9776,8 @@ function filterOrderList() {
     if (status       && o.status !== status) return false
     if (excluded === 'true'  && !o.isExcluded) return false
     if (excluded === 'false' &&  o.isExcluded) return false
-    if (createdDateFrom && o.dueDate && o.dueDate.replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
-    if (createdDateTo   && o.dueDate && o.dueDate.replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
+    if (createdDateFrom && o.createdDate && o.createdDate.replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
+    if (createdDateTo   && o.createdDate && o.createdDate.replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
     return true
   })
   renderListTable(filtered)
