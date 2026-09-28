@@ -5709,7 +5709,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
         </div>
       </div>
-      <div style="overflow-x:auto;max-height:calc(100vh - 380px);overflow-y:auto;">
+      <div style="overflow-x:auto;max-height:calc(100vh - 430px);overflow-y:auto;">
         <table class="data-table" id="list-table">
           <thead>
             <tr>
@@ -9761,7 +9761,12 @@ async function loadOrderList() {
   if (toEl)   toEl.value   = ''
   const r = await fetch(API+'/klean-aps-api/sales-orders')
   const d = await r.json()
-  allOrders = d.data || []
+  // createdDate 오름차순 정렬 (6월 → 8월 순서로)
+  allOrders = (d.data || []).sort((a, b) => {
+    const da = (a.createdDate || '').replace(/-/g,'')
+    const db = (b.createdDate || '').replace(/-/g,'')
+    return da < db ? -1 : da > db ? 1 : 0
+  })
   updateBwDatalist(allOrders)
   filterOrderList()
 }
