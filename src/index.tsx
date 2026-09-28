@@ -15383,30 +15383,31 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         })
         if (!available.length) return
 
-        // thresh889d(889mm) 미만은 배폭 기준으로 처리 (pw×2+mimi)
-        // noProdLim(625) 이하 또는 thresh545(545) 미만도 포함
-        var mustDouble = (pw < thresh889d) || (pw <= noProdLim) || (pw < thresh545)
+        // mustDouble: thresh545(545mm) 미만 또는 noProdLim(625mm) 이하 → 반드시 배폭만
+        // tryDouble:  thresh545 이상 ~ thresh889d(889mm) 이하 → 배폭 우선 시도, 불가 시 BFD fallback
+        // 일반:       thresh889d 초과 → BFD 일반 조합만
+        var mustDouble = (pw < thresh545) || (pw <= noProdLim)
+        var tryDouble  = !mustDouble && (pw <= thresh889d)
 
-        // mustDouble 오더는 배폭 점보롤(pw×2+mimi) 기준으로 계산
-        // 일반 오더(889mm 이상)는 원래 지폭 pw 그대로 사용
-        var evalPw = mustDouble ? (pw * 2 + mimi) : pw
+        // evalPw: 배폭 시도 대상(mustDouble/tryDouble)은 점보롤 기준(pw×2+mimi)
+        // 일반 오더는 원래 지폭 pw 그대로 사용
+        var evalPw = (mustDouble || tryDouble) ? (pw * 2 + mimi) : pw
 
         // 배폭 가능 최대 N 계산 (evalPw 기준)
         var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
         maxN = Math.min(maxN, maxPok, 4)
 
-        // ── [규칙1] thresh889 이상 → 배폭 불가 → BFD 일반 조합으로 fallback ──────────────────────
-        // mustDouble 오더라도 배폭 점보롤이 thresh889 초과 시 미배치 처리하지 않고
-        // BFD 일반 조합(다른 지폭과 조합)으로 fallback
+        // ── [규칙1] evalPw ≥ thresh889 → 배폭 불가 ──────────────────────────────
+        // mustDouble: 반드시 배폭이어야 하는데 불가 → BFD fallback (미배치 확정 안 함)
+        // tryDouble:  배폭 우선이었지만 불가 → BFD fallback
+        // 일반폭(evalPw=pw):  thresh889 이상이면 BFD로 처리 (이미 pass)
         if (evalPw >= thresh889) {
-          // mustDouble/일반폭 모두 BFD로 보냄 (미배치 처리 안 함)
-          return
+          return  // 전부 BFD fallback
         }
 
-        // 배폭 자체가 불가 (점보롤 지폭 초과) — evalPw 기준
+        // evalPw < 2 (maxN 계산 불가) — BFD fallback
         if (maxN < 2) {
-          // 배폭 불가 → BFD 일반 조합으로 fallback (미배치 처리 안 함)
-          return
+          return  // BFD fallback
         }
 
         // 2호기 4폭 조건: "4폭 중 최소 1폭 ≥ fourPokMin(630mm)"
@@ -15427,12 +15428,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var pool = available.slice()
 
         while (pool.length >= 1) {
-          var bestN = mustDouble ? 1 : maxN  // mustDouble은 항상 오더 1개씩 처리
+          var bestN = (mustDouble || tryDouble) ? 1 : maxN  // mustDouble/tryDouble은 오더 1개씩 배폭 처리
 
           // ── [규칙2] thresh889d 미만 — 2배폭만 허용 (3폭·4폭 불가), 5T 이하 조건 ──
           // evalPw 기준으로 체크
-          // mustDouble 오더: evalPw=jumboW이므로 이미 2배폭 → 규칙2 체크 불필요
-          if (!mustDouble && evalPw < thresh889d) {
+          // mustDouble/tryDouble 오더: evalPw=jumboW이므로 이미 2배폭 → 규칙2 체크 불필요
+          if (!mustDouble && !tryDouble && evalPw < thresh889d) {
             bestN = 2  // 2폭 한정 강제
             if (bestN >= 2) {
               var chkProdLen = calcProdLen(bestN)
@@ -15446,18 +15447,22 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               }
             }
           }
-          // mustDouble 오더의 5T 체크: evalPw(=jumboW) 기준으로 별도 체크
-          if (mustDouble) {
+          // mustDouble/tryDouble 오더의 5T 체크: evalPw(=jumboW) 기준으로 별도 체크
+          if (mustDouble || tryDouble) {
             var chkProdLen2 = calcProdLen(2)
             if (chkProdLen2 && bw > 0) {
               var jumboTonPerRoll2 = (evalPw / 1000) * chkProdLen2 * bw / 1000000
               if (jumboTonPerRoll2 >= 5) {
-                pool.forEach(function(o) {
-                  o._unassignedReason = o._unassignedReason ||
-                    '2배폭 불가 — 점보롤 무게 ' + jumboTonPerRoll2.toFixed(3) + 'T ≥ 5T (' + evalPw + 'mm)'
-                  var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-                  dwidthIds[_oid] = true
-                })
+                if (mustDouble) {
+                  // mustDouble: 반드시 배폭인데 5T 초과 → 미배치
+                  pool.forEach(function(o) {
+                    o._unassignedReason = o._unassignedReason ||
+                      '2배폭 불가 — 점보롤 무게 ' + jumboTonPerRoll2.toFixed(3) + 'T ≥ 5T (' + evalPw + 'mm)'
+                    var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
+                    dwidthIds[_oid] = true
+                  })
+                }
+                // tryDouble: 5T 초과 → BFD fallback (미배치 확정 안 함)
                 break
               }
             }
@@ -15466,9 +15471,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           // ── 이번 점보롤(1콤보): 오더 뽑기 ──────────────────────
           // mustDouble: 오더 1개씩 꺼내 2배폭 점보롤(evalPw) 1개로 처리
           // 일반폭: bestN개씩 묶어 N배폭 처리
-          var takeN = mustDouble ? 1 : Math.min(bestN, pool.length)
+          var takeN = (mustDouble || tryDouble) ? 1 : Math.min(bestN, pool.length)
           // 일반폭이고 takeN=1이면 BFD로 넘김 (파트너 없는 단독)
-          if (takeN < 2 && !mustDouble) {
+          if (takeN < 2 && !mustDouble && !tryDouble) {
             break
           }
           var jumboTaken = pool.splice(0, takeN)
