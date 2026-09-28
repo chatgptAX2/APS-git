@@ -4535,10 +4535,18 @@ select.inp option{background:var(--bg-select-opt);}
 
 /* ── 테이블 ── */
 .data-table{width:100%;border-collapse:collapse;font-size:13px;}
+.tbl-filter-inp{
+  display:block;width:100%;margin-top:4px;
+  padding:2px 5px;font-size:11px;
+  background:var(--bg-input);border:1px solid var(--border);
+  border-radius:3px;color:var(--text-primary);
+  box-sizing:border-box;min-width:0;
+}
+.tbl-filter-inp:focus{outline:none;border-color:var(--accent);}
 .data-table th{
   background:var(--th-bg);
   color:var(--th-text);
-  font-weight:700;padding:10px 11px;text-align:left;
+  font-weight:700;padding:8px 11px;text-align:left;
   font-family:'Netmarble','Malgun Gothic',sans-serif;
   font-size:13px;
   border-bottom:1px solid var(--border);
@@ -5716,10 +5724,22 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <thead>
             <tr>
               <th class="center" style="width:36px;">#</th>
-              <th>오더번호</th><th>항목</th><th>오더유형</th><th>납품처</th><th class="center">플랜트</th><th>호기</th>
-              <th class="num">평량(g)</th><th class="num">지폭(mm)</th>
-              <th class="num">수량(TON)</th><th class="num">수량(R)</th><th class="num">수량(SOK)</th>
-              <th class="center">포장</th><th>자재코드</th><th>납기일</th><th>상태</th><th>예외</th><th class="center">액션</th>
+              <th onclick="listSortBy('sapOrderNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">오더번호 <span id="sort-icon-sapOrderNo">⇅</span><br><input class="tbl-filter-inp" id="fc-sapOrderNo" placeholder="검색" onclick="event.stopPropagation()" oninput="filterOrderList()"></th>
+              <th onclick="listSortBy('sapItemNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">항목 <span id="sort-icon-sapItemNo">⇅</span><br><input class="tbl-filter-inp" id="fc-sapItemNo" placeholder="검색" onclick="event.stopPropagation()" oninput="filterOrderList()"></th>
+              <th>오더유형<br><input class="tbl-filter-inp" id="fc-orderType" placeholder="검색" oninput="filterOrderList()"></th>
+              <th>납품처<br><input class="tbl-filter-inp" id="fc-customerName" placeholder="검색" oninput="filterOrderList()"></th>
+              <th class="center">플랜트<br><input class="tbl-filter-inp" id="fc-plant" placeholder="검색" oninput="filterOrderList()"></th>
+              <th>호기<br><input class="tbl-filter-inp" id="fc-machineNo" placeholder="검색" oninput="filterOrderList()"></th>
+              <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;">평량(g) <span id="sort-icon-basisWeight">⇅</span><br><input class="tbl-filter-inp" id="fc-basisWeight" placeholder="검색" onclick="event.stopPropagation()" oninput="filterOrderList()"></th>
+              <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><br><input class="tbl-filter-inp" id="fc-paperWidth" placeholder="검색" onclick="event.stopPropagation()" oninput="filterOrderList()"></th>
+              <th class="num" onclick="listSortBy('orderQtyTon')" style="cursor:pointer;user-select:none;">수량(TON) <span id="sort-icon-orderQtyTon">⇅</span></th>
+              <th class="num">수량(R)</th>
+              <th class="num">수량(SOK)</th>
+              <th class="center">포장<br><input class="tbl-filter-inp" id="fc-packCode" placeholder="검색" oninput="filterOrderList()"></th>
+              <th>자재코드<br><input class="tbl-filter-inp" id="fc-matCode" placeholder="검색" oninput="filterOrderList()"></th>
+              <th onclick="listSortBy('createdDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdDate">⇅</span><br><input class="tbl-filter-inp" id="fc-createdDate" placeholder="검색" onclick="event.stopPropagation()" oninput="filterOrderList()"></th>
+              <th>상태<br><input class="tbl-filter-inp" id="fc-status" placeholder="검색" oninput="filterOrderList()"></th>
+              <th>예외</th><th class="center">액션</th>
             </tr>
           </thead>
           <tbody id="list-tbody">
@@ -9765,9 +9785,12 @@ async function loadOrderList() {
   const d = await r.json()
   // createdDate 오름차순 정렬 (6월 → 8월 순서로)
   allOrders = (d.data || []).sort((a, b) => {
-    const da = (a.createdDate || '').replace(/-/g,'')
-    const db = (b.createdDate || '').replace(/-/g,'')
-    return da < db ? -1 : da > db ? 1 : 0
+    // 오더번호 오름차순 → 항목 오름차순
+    if (a.sapOrderNo < b.sapOrderNo) return -1
+    if (a.sapOrderNo > b.sapOrderNo) return  1
+    if ((a.sapItemNo||'') < (b.sapItemNo||'')) return -1
+    if ((a.sapItemNo||'') > (b.sapItemNo||'')) return  1
+    return 0
   })
   updateBwDatalist(allOrders)
   filterOrderList()
@@ -9777,6 +9800,19 @@ function resetListFilter() {
   ['lq-sapOrderNo','lq-orderType','lq-customerName','lq-plant','lq-machineNo',
    'lq-basisWeight','lq-status','lq-excluded','lq-createdDateFrom','lq-createdDateTo'].forEach(id => {
     const el = document.getElementById(id); if(el) el.value = ''
+  })
+  // 컬럼 헤더 필터 초기화
+  ;['fc-sapOrderNo','fc-sapItemNo','fc-orderType','fc-customerName','fc-plant',
+    'fc-machineNo','fc-basisWeight','fc-paperWidth','fc-packCode','fc-matCode',
+    'fc-createdDate','fc-status'].forEach(id => {
+    const el = document.getElementById(id); if(el) el.value = ''
+  })
+  // 정렬 초기화
+  _listSortKey = 'sapOrderNo'; _listSortDir = 1
+  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdDate']
+  icons.forEach(function(k) {
+    var el = document.getElementById('sort-icon-'+k)
+    if (el) el.textContent = k === 'sapOrderNo' ? '▲' : '⇅'
   })
   filterOrderList()
 }
@@ -9793,6 +9829,20 @@ function filterOrderList() {
   const createdDateFrom  = (document.getElementById('lq-createdDateFrom')||{}).value || ''
   const createdDateTo    = (document.getElementById('lq-createdDateTo')||{}).value || ''
 
+  // 컬럼 헤더 인풋 필터값
+  const fcSapOrderNo   = (document.getElementById('fc-sapOrderNo')||{}).value||''
+  const fcSapItemNo    = (document.getElementById('fc-sapItemNo')||{}).value||''
+  const fcOrderType    = (document.getElementById('fc-orderType')||{}).value||''
+  const fcCustomerName = (document.getElementById('fc-customerName')||{}).value||''
+  const fcPlant        = (document.getElementById('fc-plant')||{}).value||''
+  const fcMachineNo    = (document.getElementById('fc-machineNo')||{}).value||''
+  const fcBasisWeight  = (document.getElementById('fc-basisWeight')||{}).value||''
+  const fcPaperWidth   = (document.getElementById('fc-paperWidth')||{}).value||''
+  const fcPackCode     = (document.getElementById('fc-packCode')||{}).value||''
+  const fcMatCode      = (document.getElementById('fc-matCode')||{}).value||''
+  const fcCreatedDate  = (document.getElementById('fc-createdDate')||{}).value||''
+  const fcStatus       = (document.getElementById('fc-status')||{}).value||''
+
   const filtered = allOrders.filter(o => {
     if (sapOrderNo   && !o.sapOrderNo.includes(sapOrderNo)) return false
     if (orderType    && o.orderType !== orderType) return false
@@ -9805,9 +9855,22 @@ function filterOrderList() {
     if (excluded === 'false' &&  o.isExcluded) return false
     if (createdDateFrom && o.createdDate && o.createdDate.replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
     if (createdDateTo   && o.createdDate && o.createdDate.replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
+    // 컬럼 헤더 인풋 필터
+    if (fcSapOrderNo   && !String(o.sapOrderNo||'').includes(fcSapOrderNo))   return false
+    if (fcSapItemNo    && !String(o.sapItemNo||'').includes(fcSapItemNo))     return false
+    if (fcOrderType    && !String(o.orderType||'').includes(fcOrderType))     return false
+    if (fcCustomerName && !String(o.customerName||'').includes(fcCustomerName)) return false
+    if (fcPlant        && !String(o.plant||'').includes(fcPlant))             return false
+    if (fcMachineNo    && !String(o.machineNo||'').includes(fcMachineNo))     return false
+    if (fcBasisWeight  && !String(o.basisWeight||'').includes(fcBasisWeight)) return false
+    if (fcPaperWidth   && !String(o.paperWidth||'').includes(fcPaperWidth))   return false
+    if (fcPackCode     && !String(o.packCode||'').includes(fcPackCode))       return false
+    if (fcMatCode      && !String(o.matCode||'').includes(fcMatCode))         return false
+    if (fcCreatedDate  && !String(o.createdDate||'').includes(fcCreatedDate)) return false
+    if (fcStatus       && !String(o.status||'').includes(fcStatus))           return false
     return true
   })
-  renderListTable(filtered)
+  renderListTable(_listApplySort(filtered))
   updateListStats(filtered)
 }
 
@@ -9826,6 +9889,38 @@ var _listFiltered  = []
 var listPage       = 1
 var listPageSize   = 100
 var listTotalPages = 1
+
+// ── 컬럼 정렬 상태
+var _listSortKey = 'sapOrderNo'   // 기본: 오더번호 오름차순
+var _listSortDir = 1              // 1=asc, -1=desc
+
+function listSortBy(key) {
+  if (_listSortKey === key) {
+    _listSortDir = -_listSortDir
+  } else {
+    _listSortKey = key
+    _listSortDir = 1
+  }
+  // 아이콘 업데이트
+  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdDate']
+  icons.forEach(function(k) {
+    var el = document.getElementById('sort-icon-'+k)
+    if (!el) return
+    if (k === _listSortKey) el.textContent = _listSortDir === 1 ? '▲' : '▼'
+    else el.textContent = '⇅'
+  })
+  filterOrderList()
+}
+
+function _listApplySort(arr) {
+  var key = _listSortKey, dir = _listSortDir
+  return arr.slice().sort(function(a, b) {
+    var av = a[key] ?? '', bv = b[key] ?? ''
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
+    av = String(av); bv = String(bv)
+    return av < bv ? -dir : av > bv ? dir : 0
+  })
+}
 
 function listChangePageSize(val) {
   listPageSize = Number(val)
@@ -9916,7 +10011,7 @@ function renderListPage() {
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>'+
       '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.dueDate||'-')+'</td>'+
+      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.createdDate||'-')+'</td>'+
       '<td>'+renderStatusBadge(o.status)+'</td>'+
       '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
       '<td class="center">'+(o.isExcluded
