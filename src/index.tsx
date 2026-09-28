@@ -15621,10 +15621,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           if (newTotal < minW) return false
         } else {
           // 중간 슬롯: 남은 슬롯을 최대로 채워도 minW에 못 미치면 거부
-          // 남은 슬롯 * (슬롯당 최대 기여 = maxW/maxPok) 이 minW-newTotal 보다 작으면 불가
-          // BFD 혼폭 조합에서 미미는 없음 — rawWidth 합산만으로 판단
+          // maxPerSlot = maxW (1개 슬롯에 최대 maxW까지 올 수 있으므로)
+          // 기존 maxW/maxPok는 너무 보수적 — 단독 대형 오더를 배제해버림
           var slotsLeft = maxPok - newRealCount
-          var maxPerSlot = Math.floor(maxW / maxPok)
+          var maxPerSlot = maxW  // 슬롯당 최대 기여 = maxW (상한)
           var bestCaseTotal = newTotal + slotsLeft * maxPerSlot
           if (bestCaseTotal < minW) return false
         }
@@ -15936,7 +15936,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var bestIdx        = -1
       var bestLoss       = Infinity
       var bestIsExact    = false
-      var bestInRange    = false  // ★ NEW: bestIdx 버킷이 minW~maxW 범위 내인지
+      var bestInRange    = false  // bestIdx 버킷이 minW~maxW 범위 내인지
       var bestPokCnt     = -1    // 버킷의 현재 폭수 (높을수록 우선)
 
       buckets.forEach(function(bkt, idx) {
@@ -15947,7 +15947,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var loss      = maxW - newTotal
         var isExact   = (loss === 0)
         var curPokCnt = bkt.orders.length  // 추가 전 폭수
-        // ★ NEW: 추가 후 totalW가 minW 이상이면 "범위 내(inRange)" 버킷
+        // 추가 후 totalW가 minW 이상이면 "범위 내(inRange)" 버킷
         var inRange   = (minW <= 0) || (newTotal >= minW)
 
         // ① Exact Fit 최우선 (모든 모드 공통)
@@ -15957,9 +15957,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           // 둘 다 exact: 폭수 많은 쪽 우선 (생산성)
           if (curPokCnt > bestPokCnt) { bestPokCnt = curPokCnt; bestIdx = idx }
 
-        // ② ★ NEW: 범위 내(inRange) 버킷 vs 미달 버킷 — 범위 내가 압도적 우선
+        // ② 범위 내(inRange) 버킷 vs 미달 버킷 — 범위 내가 우선 (단, inRange 없으면 미달도 배치)
         } else if (!isExact && inRange && !bestIsExact && !bestInRange) {
-          // 새 후보가 범위 내, 현재 best는 범위 밖 → 무조건 교체
+          // 새 후보가 범위 내, 현재 best는 범위 밖 → 교체
           bestInRange = true; bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
 
         } else if (!isExact && inRange && !bestIsExact && bestInRange) {
@@ -15979,7 +15979,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
 
         } else if (!isExact && !inRange && !bestIsExact && !bestInRange) {
-          // 둘 다 범위 밖 → 기존 모드별 비교 (차선)
+          // 둘 다 범위 밖 → 기존 모드별 비교 (차선이지만 배치는 허용)
           if (_mode === 'loss') {
             if (loss < bestLoss) {
               bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
@@ -16291,8 +16291,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var isSingleNarrow = !hasDWidthProxy && bkt.orders.length === 1 && bkt.orders[0]._pw <= noProdLim
 
       // ── minW 미달 버킷 처리 ─────────────────────────────────
-      // totalW < minW 인 버킷은 무조건 pendingBelowMin으로 격리
-      // (더 추가 가능 여부에 관계없이: 이미 BFD 패스가 끝난 후이므로 더 이상 오더가 들어오지 않음)
+      // totalW < minW 이면 pendingBelowMin으로 격리해 repackPass에서 재조합 시도
+      // repackPass 결과로도 minW 달성 불가 시 belowMinWidth 콤보로 출력 (미배치 아님)
       if (minW > 0 && totalW < minW) {
         // Roll/Sheet 분리를 위해 rollTag 포함: Roll 오더(_isRoll=true)는 'R', Sheet는 'S'
         // 프록시 포함 버킷은 finalOrders 기준으로 roll/sheet 판단
@@ -16460,7 +16460,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               if (newTotalW < minW2) return
             } else {
               var slLeft = maxPok2 - newPokCnt
-              var mps    = Math.floor(gc.maxWidth / maxPok2)
+              var mps    = gc.maxWidth  // 슬롯당 최대 = maxW (상한)
               if (newTotalW + slLeft * mps < minW2) return
             }
           }
@@ -16551,7 +16551,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             if (newTotal < minW2) return false
           } else {
             var slotsLeft2 = maxPok2 - newPok2
-            var maxPerSlot2 = Math.floor(maxW2 / maxPok2)
+            var maxPerSlot2 = maxW2  // 슬롯당 최대 = maxW (상한)
             if (newTotal + slotsLeft2 * maxPerSlot2 < minW2) return false
           }
         }
