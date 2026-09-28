@@ -5608,12 +5608,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 <div id="page-order-list" style="display:none;height:100%;flex-direction:column;">
   <div class="page-header">
     <div>
-      <div class="page-title"><i class="fas fa-search" style="color:#22c55e;"></i>판매오더 조회</div>
+      <div class="page-title">
+        <i class="fas fa-search" style="color:#22c55e;"></i>판매오더 조회
+        <button class="btn btn-primary btn-sm" onclick="loadOrderList()" style="margin-left:12px;"><i class="fas fa-search"></i> 조회</button>
+        <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
+      </div>
       <div class="page-sub">APS DB에 등록된 판매오더 조회 및 예외처리</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;padding-top:4px;">
-      <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
-      <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
     </div>
   </div>
 
