@@ -5493,7 +5493,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-group-title">시뮬레이션</div>
     <div class="nav-item" id="nav-simulation"   onclick="goPage('simulation')">  <i class="fas fa-layer-group"></i>지폭조합 시뮬레이션</div>
     <div class="nav-item" id="nav-sim-history"  onclick="goPage('sim-history')"> <i class="fas fa-history"></i>지폭조합 조회</div>
-    <div class="nav-item" id="nav-combo-pattern" onclick="goPage('combo-pattern')"><i class="fas fa-brain"></i>조합 학습 패턴</div>
     <div class="nav-item" id="nav-jumbo-list"   onclick="goPage('jumbo-list')">  <i class="fas fa-scroll"></i>점보롤 생산오더</div>
 
     <div class="nav-group-title">생산오더 관리</div>
@@ -5501,6 +5500,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-prod-cancel" onclick="goPage('prod-cancel')"><i class="fas fa-times-circle"></i>생산오더 취소</div>
 
     <div class="nav-group-title admin-group">관리자메뉴</div>
+    <div class="nav-item" id="nav-combo-pattern" onclick="goPage('combo-pattern')"><i class="fas fa-brain"></i>조합 학습 패턴</div>
     <div class="nav-item" id="nav-constraint"   onclick="goPage('constraint')">  <i class="fas fa-sliders-h"></i>제약조건 설정</div>
     <div class="nav-item" id="nav-machine"      onclick="goPage('machine')">     <i class="fas fa-cog"></i>기계 마스터</div>
     <div class="nav-item" id="nav-mat-master"   onclick="goPage('mat-master')">  <i class="fas fa-boxes"></i>자재 마스터</div>
