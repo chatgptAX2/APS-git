@@ -3994,12 +3994,14 @@ app.post('/klean-aps-api/ai-recombine-parse', async (c) => {
 // ============================================================
 app.get('/klean-aps-api/combo-patterns', async (c) => {
   const db = (c.env as any).DB as D1Database
-  const machineNo = c.req.query('machine_no') || ''
+  const machineNo  = c.req.query('machine_no') || ''
+  const paperTypeCode = c.req.query('paper_type_code') || ''
   const activeOnly = c.req.query('active') !== '0'
   let q = 'SELECT * FROM aps_combo_pattern'
   const conds: string[] = []
-  if (machineNo) conds.push(`machine_no = '${machineNo}'`)
-  if (activeOnly) conds.push(`is_active = 1`)
+  if (machineNo)      conds.push(`machine_no = '${machineNo}'`)
+  if (paperTypeCode)  conds.push(`paper_type_code = '${paperTypeCode}'`)
+  if (activeOnly)     conds.push(`is_active = 1`)
   if (conds.length) q += ' WHERE ' + conds.join(' AND ')
   q += ' ORDER BY hit_count DESC, created_at DESC'
   const res = await db.prepare(q).all()
@@ -4021,13 +4023,14 @@ app.post('/klean-aps-api/combo-patterns', async (c) => {
   const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
   const r = await db.prepare(`
     INSERT INTO aps_combo_pattern
-      (pattern_name, machine_no, basis_weight, widths_json, widths_sum, pok_count,
+      (pattern_name, machine_no, basis_weight, paper_type_code, widths_json, widths_sum, pok_count,
        is_active, hit_count, memo, created_by, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, ?)
   `).bind(
-    body.pattern_name || '패턴 ' + now,
-    body.machine_no   || '3',
-    body.basis_weight || 0,
+    body.pattern_name    || '패턴 ' + now,
+    body.machine_no      || '3',
+    body.basis_weight    || 0,
+    body.paper_type_code || '',
     widthsJson, widthsSum, pokCount,
     body.memo       || '',
     body.created_by || '',
@@ -4045,8 +4048,9 @@ app.put('/klean-aps-api/combo-patterns/:id', async (c) => {
   const vals:   any[]    = []
   if (body.pattern_name !== undefined) { fields.push('pattern_name=?'); vals.push(body.pattern_name) }
   if (body.machine_no   !== undefined) { fields.push('machine_no=?');   vals.push(body.machine_no) }
-  if (body.basis_weight !== undefined) { fields.push('basis_weight=?'); vals.push(body.basis_weight) }
-  if (body.memo         !== undefined) { fields.push('memo=?');         vals.push(body.memo) }
+  if (body.basis_weight    !== undefined) { fields.push('basis_weight=?');    vals.push(body.basis_weight) }
+  if (body.paper_type_code !== undefined) { fields.push('paper_type_code=?'); vals.push(body.paper_type_code) }
+  if (body.memo            !== undefined) { fields.push('memo=?');            vals.push(body.memo) }
   if (body.is_active    !== undefined) { fields.push('is_active=?');    vals.push(body.is_active ? 1 : 0) }
   if (body.widths       !== undefined) {
     const ws = (body.widths as number[]).map(Number).sort((a, b) => a - b)
@@ -4093,20 +4097,22 @@ app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
     if (!ws.length) { skipped++; continue }
     const wsJson = JSON.stringify(ws)
     const wsSum  = ws.reduce((s: number, w: number) => s + w, 0)
-    // 동일 호기+동일지폭 중복 방지
+    // 동일 호기+동일지폭+동일자재코드 중복 방지
+    const ptc = combo.paperTypeCode || ''
     const exists = await db.prepare(
-      'SELECT id FROM aps_combo_pattern WHERE machine_no=? AND widths_json=? AND basis_weight=?'
-    ).bind(combo.machineNo || '3', wsJson, combo.basisWeight || 0).first()
+      'SELECT id FROM aps_combo_pattern WHERE machine_no=? AND widths_json=? AND basis_weight=? AND paper_type_code=?'
+    ).bind(combo.machineNo || '3', wsJson, combo.basisWeight || 0, ptc).first()
     if (exists) { skipped++; continue }
     const patternName = (combo.machineNo||'3') + '호기 ' +
+      (ptc ? '['+ptc+'] ' : '') +
       ws.join('+') + '=' + wsSum + 'mm' +
       (combo.basisWeight ? ' ('+combo.basisWeight+'g)' : '')
     await db.prepare(`
       INSERT INTO aps_combo_pattern
-        (pattern_name, machine_no, basis_weight, widths_json, widths_sum, pok_count,
+        (pattern_name, machine_no, basis_weight, paper_type_code, widths_json, widths_sum, pok_count,
          is_active, hit_count, memo, created_by, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 1, 0, '', '시스템', ?, ?)
-    `).bind(patternName, combo.machineNo||'3', combo.basisWeight||0,
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, '', '시스템', ?, ?)
+    `).bind(patternName, combo.machineNo||'3', combo.basisWeight||0, ptc,
              wsJson, wsSum, ws.length, now, now).run()
     inserted++
   }
@@ -7891,6 +7897,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">패턴명</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">호기</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">평량</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">자재코드</th>
           <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">지폭 구성 (mm)</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:1px solid var(--border);white-space:nowrap;">합계 mm</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">폭수</th>
@@ -7900,7 +7907,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </tr>
       </thead>
       <tbody id="cp-tbody">
-        <tr><td colspan="10" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+        <tr><td colspan="11" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
       </tbody>
     </table>
   </div>
@@ -7928,8 +7935,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div style="flex:1;">
-          <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">평량 (0=전체)</label>
+          <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">평량 (0=전체공통)</label>
           <input id="cp-f-bw" type="number" class="form-input" value="0" min="0" style="width:100%;">
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:12px;color:var(--text-secondary);display:block;margin-bottom:4px;">자재코드 (공백=전체공통)</label>
+          <input id="cp-f-ptc" type="text" class="form-input" placeholder="예: S11, ST1" style="width:100%;">
         </div>
       </div>
       <div>
@@ -8974,7 +8985,7 @@ function renderCpTable() {
   const tbody = document.getElementById('cp-tbody')
   if (!tbody) return
   if (_cpPatterns.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state"><i class="fas fa-brain" style="color:#6b7280;"></i><br>등록된 패턴이 없습니다.<br><span style="font-size:11px;color:#6b7280;">시뮬레이션 확정 후 또는 직접 패턴을 등록하세요.</span></td></tr>'
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-brain" style="color:#6b7280;"></i><br>등록된 패턴이 없습니다.<br><span style="font-size:11px;color:#6b7280;">시뮬레이션 확정 후 또는 직접 패턴을 등록하세요.</span></td></tr>'
     return
   }
   tbody.innerHTML = _cpPatterns.map(function(p) {
@@ -8983,7 +8994,8 @@ function renderCpTable() {
     var activeBadge = p.is_active
       ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#14532d;color:#4ade80;">\uD65C\uC131</span>'
       : '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#3f3f46;color:#a1a1aa;">\uBE44\uD65C\uC131</span>'
-    var bwStr = p.basis_weight && p.basis_weight > 0 ? p.basis_weight + 'g' : '\uACF5\uD1B5'
+    var bwStr  = p.basis_weight && p.basis_weight > 0 ? p.basis_weight + 'g' : '\uACF5\uD1B5'
+    var ptcStr = p.paper_type_code && p.paper_type_code !== '' ? p.paper_type_code : '\uACF5\uD1B5'
     var toggleTitle = p.is_active ? '\uBE44\uD65C\uC131\uD654' : '\uD65C\uC131\uD654'
     var toggleIcon  = p.is_active ? '&#9208;' : '&#9654;'
     return '<tr style="border-bottom:1px solid var(--border);">' +
@@ -8991,6 +9003,7 @@ function renderCpTable() {
       '<td style="padding:8px 10px;font-weight:600;color:var(--text-main);">' + escHtml(p.pattern_name) + '</td>' +
       '<td style="padding:8px 10px;text-align:center;">' + p.machine_no + '\uD638\uAE30</td>' +
       '<td style="padding:8px 10px;text-align:center;">' + bwStr + '</td>' +
+      '<td style="padding:8px 10px;text-align:center;font-family:monospace;font-size:11px;color:#fbbf24;">' + escHtml(ptcStr) + '</td>' +
       '<td style="padding:8px 10px;color:#a78bfa;font-family:monospace;">' + escHtml(widthsStr) + '</td>' +
       '<td style="padding:8px 10px;text-align:right;font-weight:700;">' + Number(p.widths_sum).toLocaleString() + '</td>' +
       '<td style="padding:8px 10px;text-align:center;">' + p.pok_count + '\uD3ED</td>' +
@@ -9013,6 +9026,7 @@ function openAddPatternModal() {
   ;(document.getElementById('cp-f-name')).value = ''
   ;(document.getElementById('cp-f-machine')).value = '3'
   ;(document.getElementById('cp-f-bw')).value = '0'
+  ;(document.getElementById('cp-f-ptc')).value = ''
   ;(document.getElementById('cp-f-widths')).value = ''
   ;(document.getElementById('cp-f-memo')).value = ''
   const prev = document.getElementById('cp-preview')
@@ -9031,6 +9045,7 @@ function openEditPatternModal(id) {
   ;(document.getElementById('cp-f-name')).value = p.pattern_name || ''
   ;(document.getElementById('cp-f-machine')).value = p.machine_no || '3'
   ;(document.getElementById('cp-f-bw')).value = String(p.basis_weight || 0)
+  ;(document.getElementById('cp-f-ptc')).value = p.paper_type_code || ''
   ;(document.getElementById('cp-f-widths')).value = (p.widths || []).join(', ')
   ;(document.getElementById('cp-f-memo')).value = p.memo || ''
   cpUpdatePreview()
@@ -9058,6 +9073,7 @@ async function saveCpPattern() {
   const nameEl = document.getElementById('cp-f-name')
   const mnEl  = document.getElementById('cp-f-machine')
   const bwEl  = document.getElementById('cp-f-bw')
+  const ptcEl = document.getElementById('cp-f-ptc')
   const wEl   = document.getElementById('cp-f-widths')
   const memoEl= document.getElementById('cp-f-memo')
   const id    = idEl ? idEl.value : ''
@@ -9066,11 +9082,12 @@ async function saveCpPattern() {
   const ws = wEl ? wEl.value.split(/[,\s]+/).map(s => Number(s.trim())).filter(n => n > 0) : []
   if (!ws.length) { toast('지폭 목록을 입력하세요', 'warn'); return }
   const body = {
-    pattern_name : name,
-    machine_no   : mnEl ? mnEl.value : '3',
-    basis_weight : bwEl ? Number(bwEl.value) || 0 : 0,
-    widths       : ws,
-    memo         : memoEl ? memoEl.value.trim() : '',
+    pattern_name   : name,
+    machine_no     : mnEl ? mnEl.value : '3',
+    basis_weight   : bwEl ? Number(bwEl.value) || 0 : 0,
+    paper_type_code: ptcEl ? ptcEl.value.trim() : '',
+    widths         : ws,
+    memo           : memoEl ? memoEl.value.trim() : '',
   }
   try {
     let res
@@ -9117,10 +9134,14 @@ async function registerPatternFromCombos(combos) {
   if (!combos || !combos.length) { toast('등록할 조합이 없습니다', 'warn'); return }
   const body = {
     combos: combos.map(function(c) {
+      // 조합 내 오더들의 자재코드가 모두 동일하면 패턴에 기록, 다르면 공통(빈 문자열)
+      var ptcList = (c.orders || []).map(function(o) { return o.paperTypeCode || o._ptc || '' }).filter(Boolean)
+      var allSame = ptcList.length > 0 && ptcList.every(function(v) { return v === ptcList[0] })
       return {
-        machineNo  : c.machineNo,
-        basisWeight: c.basisWeight || 0,
-        widths     : (c.orders || []).map(function(o) { return o.paperWidth || o._pw || 0 }).filter(Boolean),
+        machineNo    : c.machineNo,
+        basisWeight  : c.basisWeight || 0,
+        paperTypeCode: allSame ? ptcList[0] : '',
+        widths       : (c.orders || []).map(function(o) { return o.paperWidth || o._pw || 0 }).filter(Boolean),
       }
     })
   }
@@ -15690,11 +15711,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ════════════════════════════════════════════════════════════
     ;(function applyPatternHints() {
       if (!_patterns || _patterns.length === 0) return
-      // 현재 그룹에 맞는 패턴 필터 (호기 + 평량)
-      var groupBw = bw || 0
+      // 현재 그룹에 맞는 패턴 필터 (호기 + 자재코드 + 평량)
+      var groupBw  = bw || 0
+      var groupPtc = ptCode || ''
       var matchedPatterns = _patterns.filter(function(p) {
         if (!p.is_active) return false
         if (p.machine_no !== machineNo) return false
+        // 자재코드: 패턴에 지정된 경우 정확히 일치해야 함 (빈 문자열이면 전 자재 공통)
+        if (p.paper_type_code && p.paper_type_code !== '' && p.paper_type_code !== groupPtc) return false
+        // 평량: 패턴에 지정된 경우 정확히 일치해야 함 (0이면 전 평량 공통)
         if (p.basis_weight && p.basis_weight > 0 && p.basis_weight !== groupBw) return false
         return true
       })
