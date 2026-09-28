@@ -2782,25 +2782,81 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
 })
 
 // ── GET /sales-orders : DB 저장 확정 항목(savedOrders) 반환 — 시뮬레이션 소스
-// 판매오더 목록 조회 → Spring Boot /api/sales-orders (복합 필터)
+// 판매오더 목록 조회 → D1 직접 조회 (Spring Boot 미연동 상태)
 app.get('/klean-aps-api/sales-orders', async (c) => {
-  const params = new URLSearchParams()
-  const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
-                  'createdBy','customerName','sapOrderNo','excluded','plant',
-                  'dueDateFrom','dueDateTo','createdDateFrom','createdDateTo']
-  for (const f of fields) {
-    const v = c.req.query(f)
-    if (v) params.set(f, v)
+  const db = (c.env as any).DB as D1Database
+  const q              = c.req.query('q')              || ''
+  const orderType      = c.req.query('orderType')      || ''
+  const machineNo      = c.req.query('machineNo')      || ''
+  const basisWeight    = c.req.query('basisWeight')    || ''
+  const status         = c.req.query('status')         || ''
+  const excluded       = c.req.query('excluded')       || ''
+  const plant          = c.req.query('plant')          || ''
+  const customerName   = c.req.query('customerName')   || ''
+  const sapOrderNo     = c.req.query('sapOrderNo')     || ''
+  const dueDateFrom    = c.req.query('dueDateFrom')    || ''
+  const dueDateTo      = c.req.query('dueDateTo')      || ''
+  const createdDateFrom= c.req.query('createdDateFrom')|| ''
+  const createdDateTo  = c.req.query('createdDateTo')  || ''
+
+  const conds: string[] = []
+  const binds: any[]    = []
+
+  if (sapOrderNo)    { conds.push('sap_order_no LIKE ?');   binds.push('%'+sapOrderNo+'%') }
+  if (orderType)     { conds.push('order_type = ?');         binds.push(orderType) }
+  if (machineNo)     { conds.push('machine_no = ?');         binds.push(machineNo) }
+  if (basisWeight)   { conds.push('basis_weight = ?');       binds.push(Number(basisWeight)) }
+  if (status)        { conds.push('status = ?');             binds.push(status) }
+  if (plant)         { conds.push('plant = ?');              binds.push(plant) }
+  if (customerName)  { conds.push('customer_name LIKE ?');   binds.push('%'+customerName+'%') }
+  if (q)             { conds.push('(sap_order_no LIKE ? OR description LIKE ? OR mat_code LIKE ?)'); binds.push('%'+q+'%','%'+q+'%','%'+q+'%') }
+  if (excluded === 'true')  { conds.push('is_excluded = 1') }
+  if (excluded === 'false') { conds.push('is_excluded = 0') }
+  if (dueDateFrom)   { conds.push('due_date >= ?');          binds.push(dueDateFrom) }
+  if (dueDateTo)     { conds.push('due_date <= ?');          binds.push(dueDateTo) }
+  if (createdDateFrom){ conds.push('order_date >= ?');       binds.push(createdDateFrom) }
+  if (createdDateTo)  { conds.push('order_date <= ?');       binds.push(createdDateTo) }
+
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : ''
+  const sql   = `SELECT
+    order_id        AS orderId,
+    sap_order_no    AS sapOrderNo,
+    sap_item_no     AS sapItemNo,
+    order_type      AS orderType,
+    customer_code   AS customerCode,
+    customer_name   AS customerName,
+    mat_code        AS matCode,
+    description,
+    machine_no      AS machineNo,
+    basis_weight    AS basisWeight,
+    paper_width     AS paperWidth,
+    order_qty_kg    AS orderQtyKg,
+    order_qty_ton   AS orderQtyTon,
+    order_qty_r     AS orderQtyR,
+    order_qty_sok   AS orderQtySok,
+    unit,
+    unit_price      AS unitPrice,
+    currency,
+    due_date        AS dueDate,
+    order_date      AS orderDate,
+    order_date      AS createdDate,
+    created_by      AS createdBy,
+    plant,
+    prod_type       AS prodType,
+    pack_code       AS packCode,
+    status,
+    is_excluded     AS isExcluded,
+    exclude_reason  AS excludeReason
+  FROM sales_order ${where} ORDER BY due_date ASC, sap_order_no ASC`
+
+  try {
+    const stmt = db.prepare(sql)
+    const rows = binds.length ? await stmt.bind(...binds).all() : await stmt.all()
+    const data = rows.results || []
+    return c.json({ success: true, data, total: data.length, count: data.length })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message, data: [] }, 500)
   }
-  const url = `${SPRING_API}/sales-orders?${params.toString()}`
-  const resp = await fetch(url)
-  const json = await resp.json()
-  // Spring Boot: { success, data: { total, count, data[] } }
-  // 클라이언트 기대: { success, data[], total, count }
-  if (json.success && json.data) {
-    return c.json({ success: true, data: json.data.data, total: json.data.total, count: json.data.count })
-  }
-  return c.json(json)
 })
 
 // ── POST /sales-orders/save : DB에서 선택된 오더ID들을 조회 후 savedOrders 동기화
@@ -5661,10 +5717,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="true">예외처리됨</option>
           </select>
         </div>
-        <div><label class="field-label">생성일 (From)</label>
+        <div><label class="field-label">납품일 (From)</label>
           <input class="inp" type="text" id="lq-createdDateFrom" placeholder="20260101" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
-        <div><label class="field-label">생성일 (To)</label>
+        <div><label class="field-label">납품일 (To)</label>
           <input class="inp" type="text" id="lq-createdDateTo" placeholder="20261231" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
@@ -9776,8 +9832,8 @@ function filterOrderList() {
     if (status       && o.status !== status) return false
     if (excluded === 'true'  && !o.isExcluded) return false
     if (excluded === 'false' &&  o.isExcluded) return false
-    if (createdDateFrom && o.createdDate && o.createdDate < createdDateFrom) return false
-    if (createdDateTo   && o.createdDate && o.createdDate > createdDateTo)   return false
+    if (createdDateFrom && o.dueDate && o.dueDate < createdDateFrom) return false
+    if (createdDateTo   && o.dueDate && o.dueDate > createdDateTo)   return false
     return true
   })
   renderListTable(filtered)
