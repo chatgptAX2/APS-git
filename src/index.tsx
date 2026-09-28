@@ -5612,55 +5612,41 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 
   <div class="page-scroll" style="padding-top:10px;">
-    <!-- 검색 조건 — 1 Line -->
-    <div class="section-card" style="padding:10px 14px;">
-      <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:nowrap;overflow-x:auto;">
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
-          <label class="field-label" style="white-space:nowrap;">오더번호</label>
-          <input class="inp" id="lq-sapOrderNo" placeholder="판매문서번호" oninput="filterOrderList()" style="width:110px;">
+    <!-- 검색 조건 -->
+    <div class="section-card" style="padding:14px 18px;">
+      <div class="search-grid">
+        <div><label class="field-label">오더번호</label>
+          <input class="inp" id="lq-sapOrderNo" placeholder="판매문서번호" oninput="filterOrderList()">
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
-          <label class="field-label">오더유형</label>
-          <select class="inp" id="lq-orderType" onchange="filterOrderList()" style="width:90px;">
+        <div><label class="field-label">오더유형</label>
+          <select class="inp" id="lq-orderType" onchange="filterOrderList()">
             <option value="">전체</option>
           </select>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
-          <label class="field-label">납품처</label>
-          <input class="inp" id="lq-customerName" placeholder="거래처명" oninput="filterOrderList()" style="width:120px;">
+        <div><label class="field-label">납품처</label>
+          <input class="inp" id="lq-customerName" placeholder="거래처명" oninput="filterOrderList()">
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label class="field-label">호기</label>
-          <select class="inp" id="lq-machineNo" onchange="filterOrderList()" style="width:80px;">
+        <div><label class="field-label">호기</label>
+          <select class="inp" id="lq-machineNo" onchange="filterOrderList()">
             <option value="">전체</option>
             <option value="2">2호기</option>
             <option value="3">3호기</option>
           </select>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label class="field-label">평량(g)</label>
-          <input class="inp" id="lq-basisWeight" type="number" placeholder="예) 350" min="1" list="bw-list-order" oninput="filterOrderList()" style="width:80px;">
+        <div><label class="field-label">평량 (g/m²)</label>
+          <input class="inp" id="lq-basisWeight" type="number" placeholder="예) 350" min="1" list="bw-list-order" oninput="filterOrderList()" style="width:100%;">
           <datalist id="bw-list-order"></datalist>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
-          <label class="field-label">상태</label>
-          <select class="inp" id="lq-status" onchange="filterOrderList()" style="width:90px;">
+        <div><label class="field-label">상태</label>
+          <select class="inp" id="lq-status" onchange="filterOrderList()">
             <option value="">전체</option>
             <option value="OPEN">OPEN</option>
             <option value="ASSIGNED">ASSIGNED</option>
             <option value="COMPLETED">COMPLETED</option>
           </select>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label class="field-label">플랜트</label>
-          <select class="inp" id="lq-plant" onchange="filterOrderList()" style="width:80px;">
+        <div><label class="field-label">플랜트</label>
+          <select class="inp" id="lq-plant" onchange="filterOrderList()">
             <option value="">전체</option>
             <option value="P100">P100</option>
             <option value="P200">P200</option>
@@ -5668,35 +5654,23 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="P400">P400</option>
           </select>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
-          <label class="field-label">예외처리</label>
-          <select class="inp" id="lq-excluded" onchange="filterOrderList()" style="width:90px;">
+        <div><label class="field-label">예외처리</label>
+          <select class="inp" id="lq-excluded" onchange="filterOrderList()">
             <option value="">전체</option>
             <option value="false">정상 오더</option>
             <option value="true">예외처리됨</option>
           </select>
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
-          <label class="field-label">생성일 From</label>
-          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="YYYY-MM-DD" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="width:110px;">
+        <div><label class="field-label">생성일 (From)</label>
+          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
-
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:110px;">
-          <label class="field-label">생성일 To</label>
-          <input class="inp" type="text" id="lq-createdDateTo" placeholder="YYYY-MM-DD" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="width:110px;">
+        <div><label class="field-label">생성일 (To)</label>
+          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
-
-        <!-- 조회/초기화 버튼 — 우측 끝 -->
-        <div style="display:flex;flex-direction:column;gap:3px;margin-left:auto;flex-shrink:0;">
-          <label class="field-label" style="visibility:hidden;">.</label>
-          <div style="display:flex;gap:6px;">
-            <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
-            <button class="btn btn-ghost btn-sm" onclick="resetListFilter()" title="초기화"><i class="fas fa-undo"></i></button>
-          </div>
+        <div style="display:flex;align-items:flex-end;gap:8px;">
+          <button class="btn btn-primary btn-sm" onclick="loadOrderList()"><i class="fas fa-search"></i> 조회</button>
+          <button class="btn btn-ghost btn-sm" onclick="resetListFilter()"><i class="fas fa-undo"></i></button>
         </div>
-
       </div>
     </div>
 
