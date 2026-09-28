@@ -5692,7 +5692,16 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <i class="fas fa-list-alt" style="color:#22c55e;"></i>
           조회 결과 <span class="count-badge" id="list-count">0 건</span>
         </div>
-        <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <label style="font-size:12px;color:var(--text-muted);">페이지당</label>
+          <select id="list-page-size-top" class="form-input" style="width:80px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
+            <option value="50">50건</option>
+            <option value="100" selected>100건</option>
+            <option value="200">200건</option>
+            <option value="9999">전체</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
+        </div>
       </div>
       <div style="overflow-x:auto;max-height:calc(100vh - 380px);overflow-y:auto;">
         <table class="data-table" id="list-table">
@@ -5721,9 +5730,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button id="list-btn-last"  class="btn btn-ghost btn-xs" onclick="listGoPage(listTotalPages)" title="마지막 페이지"><i class="fas fa-angle-double-right"></i></button>
           <select id="list-page-size" class="form-input" style="width:75px;height:28px;font-size:12px;padding:2px 6px;" onchange="listChangePageSize(this.value)">
             <option value="50">50건</option>
-            <option value="100">100건</option>
+            <option value="100" selected>100건</option>
             <option value="200">200건</option>
-            <option value="500">500건</option>
+            <option value="9999">전체</option>
           </select>
         </div>
       </div>
@@ -9739,6 +9748,11 @@ function initOrderListPage() {
 }
 
 async function loadOrderList() {
+  // 날짜 필터 초기화 (이전 입력값이 남아 6월 데이터 누락 방지)
+  const fromEl = document.getElementById('lq-createdDateFrom')
+  const toEl   = document.getElementById('lq-createdDateTo')
+  if (fromEl) fromEl.value = ''
+  if (toEl)   toEl.value   = ''
   const r = await fetch(API+'/klean-aps-api/sales-orders')
   const d = await r.json()
   allOrders = d.data || []
@@ -9797,12 +9811,17 @@ function updateListStats(list) {
 // ── 판매오더 페이지네이션 상태
 var _listFiltered  = []
 var listPage       = 1
-var listPageSize   = 50
+var listPageSize   = 100
 var listTotalPages = 1
 
 function listChangePageSize(val) {
   listPageSize = Number(val)
   listPage = 1
+  // 상단/하단 셀렉트 동기화
+  var topSel = document.getElementById('list-page-size-top')
+  var botSel = document.getElementById('list-page-size')
+  if (topSel) topSel.value = val
+  if (botSel) botSel.value = val
   renderListPage()
 }
 function listGoPage(p) {
