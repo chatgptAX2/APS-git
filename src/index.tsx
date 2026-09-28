@@ -4083,6 +4083,18 @@ app.patch('/klean-aps-api/combo-patterns/:id/toggle', async (c) => {
   return c.json({ success: true, is_active: (row as any)?.is_active ?? null })
 })
 
+// 패턴 적중횟수 +1 (알고리즘이 해당 패턴으로 버킷 확정 시 호출)
+app.patch('/klean-aps-api/combo-patterns/:id/hit', async (c) => {
+  const db  = (c.env as any).DB as D1Database
+  const id  = Number(c.req.param('id'))
+  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  await db.prepare(
+    'UPDATE aps_combo_pattern SET hit_count = hit_count + 1, updated_at=? WHERE id=?'
+  ).bind(now, id).run()
+  const row = await db.prepare('SELECT hit_count FROM aps_combo_pattern WHERE id=?').bind(id).first()
+  return c.json({ success: true, hit_count: (row as any)?.hit_count ?? null })
+})
+
 // 확정 조합 목록에서 패턴 일괄 등록 (시뮬레이션 확정 후 "패턴으로 등록" 버튼)
 app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
   const db   = (c.env as any).DB as D1Database
@@ -17003,6 +17015,22 @@ async function simGenerate() {
   // 두 결과 캐시 저장
   _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
   _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
+
+  // 패턴 hit_count 업데이트 (fire-and-forget)
+  // _fromPattern 이 태깅된 combo에서 패턴 ID를 수집해 /hit API 호출
+  try {
+    var hitPatternIds = new Set()
+    ;(algoLoss.combos || []).forEach(function(cb) { if (cb._fromPattern) hitPatternIds.add(cb._fromPattern) })
+    ;(algoProd.combos || []).forEach(function(cb) { if (cb._fromPattern) hitPatternIds.add(cb._fromPattern) })
+    hitPatternIds.forEach(function(pid) {
+      fetch(API + '/klean-aps-api/combo-patterns/' + pid + '/hit', { method: 'PATCH' }).catch(function(){})
+    })
+    if (hitPatternIds.size > 0) {
+      console.log('[hit_count] 패턴 ' + hitPatternIds.size + '개 적중 횟수 업데이트:', Array.from(hitPatternIds))
+    }
+  } catch(hitErr) {
+    console.warn('[hit_count] 업데이트 실패 (무시됨):', hitErr)
+  }
 
   // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
   var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
