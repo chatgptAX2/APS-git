@@ -15415,14 +15415,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         if (fourPokMin > 0 && evalPw < fourPokMin) {
           maxN = Math.min(maxN, maxPok - 1)
           if (maxN < 2) {
-            if (mustDouble) {
-              available.forEach(function(o) {
-                o._unassignedReason = o._unassignedReason ||
-                  '2호기 4폭 조건 미달 — 배폭 불가 (배폭유닛 ' + evalPw + 'mm < ' + fourPokMin + 'mm, 단독 배폭 시 조건 충족 불가)'
-                var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-                dwidthIds[_oid] = true
-              })
-            }
+            // BFD fallback (미배치 확정 안 함)
             return
           }
         }
