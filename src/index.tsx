@@ -19119,7 +19119,7 @@ async function simConfirm() {
 async function simRegisterPatterns() {
   const confirmedCombos = simCombos.filter(c => c.comboId)
   if (!confirmedCombos.length) { toast('확정된 조합이 없습니다', 'warn'); return }
-  if (!confirm(confirmedCombos.length + '개 조합을 학습 패턴으로 등록하시겠습니까?\n(중복 지폭 구성은 자동으로 건너뜁니다)')) return
+  if (!confirm(confirmedCombos.length + '개 조합을 학습 패턴으로 등록하시겠습니까? (중복 지폭 구성은 자동으로 건너뜁니다)')) return
   await registerPatternFromCombos(confirmedCombos)
 }
 
