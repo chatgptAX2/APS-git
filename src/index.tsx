@@ -4536,6 +4536,33 @@ select.inp option{background:var(--bg-select-opt);}
 /* ── 테이블 ── */
 .data-table{width:100%;border-collapse:collapse;font-size:13px;}
 /* ── 컬럼 필터 팝업 */
+/* ── 데이터 로딩 오버레이 ── */
+#data-loading-overlay{
+  display:none;position:fixed;inset:0;z-index:99999;
+  background:rgba(0,0,0,.55);backdrop-filter:blur(3px);
+  align-items:center;justify-content:center;
+}
+#data-loading-overlay.show{display:flex;}
+.dl-box{
+  background:var(--bg-card);border:1px solid var(--border);
+  border-radius:14px;padding:32px 40px;min-width:300px;text-align:center;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);
+}
+.dl-icon{font-size:32px;margin-bottom:12px;animation:dl-spin 1s linear infinite;display:inline-block;}
+@keyframes dl-spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+.dl-title{font-size:15px;font-weight:700;color:var(--text-primary);margin-bottom:4px;}
+.dl-sub{font-size:12px;color:var(--text-muted);margin-bottom:18px;}
+.dl-bar-wrap{
+  width:100%;height:10px;background:var(--bg-input);
+  border-radius:99px;overflow:hidden;margin-bottom:10px;
+}
+.dl-bar{
+  height:100%;width:0%;border-radius:99px;
+  background:linear-gradient(90deg,#22c55e,#3b82f6);
+  transition:width .15s ease;
+}
+.dl-pct{font-size:22px;font-weight:800;color:var(--accent);letter-spacing:-1px;}
+/* ── 컬럼 필터 팝업 ── */
 .col-filter-popup{
   display:none;position:fixed;z-index:9999;
   background:var(--bg-card);border:1px solid var(--accent);
@@ -5785,6 +5812,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 </div><!-- /page-order-list -->
 
 <!-- 컬럼 필터 팝업 (공용) -->
+<!-- 데이터 로딩 오버레이 -->
+<div id="data-loading-overlay">
+  <div class="dl-box">
+    <div class="dl-icon"><i class="fas fa-circle-notch" style="color:#3b82f6;"></i></div>
+    <div class="dl-title">DATA Loading</div>
+    <div class="dl-sub">판매오더 데이터를 불러오는 중입니다...</div>
+    <div class="dl-bar-wrap"><div class="dl-bar" id="dl-bar"></div></div>
+    <div class="dl-pct"><span id="dl-pct-num">0</span> %</div>
+  </div>
+</div>
+
 <div id="col-filter-popup" class="col-filter-popup" onclick="event.stopPropagation()">
   <div class="fp-label" id="col-filter-title">필터</div>
   <input class="fp-inp" id="col-filter-input" placeholder="검색어 입력..." oninput="colFilterPreview()" onkeydown="if(event.key==='Enter')applyColFilter();if(event.key==='Escape')closeColFilter()">
@@ -9802,25 +9840,64 @@ function initOrderListPage() {
   if (paging) paging.style.display = 'flex'
 }
 
+function _showDataLoading() {
+  const ov  = document.getElementById('data-loading-overlay')
+  const bar = document.getElementById('dl-bar')
+  const pct = document.getElementById('dl-pct-num')
+  if (!ov) return null
+  ov.classList.add('show')
+  // 0% 초기화
+  if (bar) bar.style.width = '0%'
+  if (pct) pct.textContent = '0'
+  // 가짜 진행 타이머: 0→85% 까지 빠르게, 이후 fetch 완료 시 100%
+  let cur = 0
+  const timer = setInterval(() => {
+    if (cur < 85) {
+      cur += (cur < 40 ? 8 : cur < 70 ? 4 : 1)
+      if (cur > 85) cur = 85
+      if (bar) bar.style.width = cur + '%'
+      if (pct) pct.textContent = String(Math.round(cur))
+    }
+  }, 120)
+  return timer
+}
+function _hideDataLoading(timer) {
+  const ov  = document.getElementById('data-loading-overlay')
+  const bar = document.getElementById('dl-bar')
+  const pct = document.getElementById('dl-pct-num')
+  if (timer) clearInterval(timer)
+  // 100% 찍고 페이드 아웃
+  if (bar) bar.style.width = '100%'
+  if (pct) pct.textContent = '100'
+  setTimeout(() => { if (ov) ov.classList.remove('show') }, 400)
+}
+
 async function loadOrderList() {
   // 날짜 필터 초기화 (이전 입력값이 남아 6월 데이터 누락 방지)
   const fromEl = document.getElementById('lq-createdDateFrom')
   const toEl   = document.getElementById('lq-createdDateTo')
   if (fromEl) fromEl.value = ''
   if (toEl)   toEl.value   = ''
-  const r = await fetch(API+'/klean-aps-api/sales-orders')
-  const d = await r.json()
-  // createdDate 오름차순 정렬 (6월 → 8월 순서로)
-  allOrders = (d.data || []).sort((a, b) => {
-    // 오더번호 오름차순 → 항목 오름차순
-    if (a.sapOrderNo < b.sapOrderNo) return -1
-    if (a.sapOrderNo > b.sapOrderNo) return  1
-    if ((a.sapItemNo||'') < (b.sapItemNo||'')) return -1
-    if ((a.sapItemNo||'') > (b.sapItemNo||'')) return  1
-    return 0
-  })
-  updateBwDatalist(allOrders)
-  filterOrderList()
+
+  const timer = _showDataLoading()
+  try {
+    const r = await fetch(API+'/klean-aps-api/sales-orders')
+    const d = await r.json()
+    // 오더번호 오름차순 → 항목 오름차순 정렬
+    allOrders = (d.data || []).sort((a, b) => {
+      if (a.sapOrderNo < b.sapOrderNo) return -1
+      if (a.sapOrderNo > b.sapOrderNo) return  1
+      if ((a.sapItemNo||'') < (b.sapItemNo||'')) return -1
+      if ((a.sapItemNo||'') > (b.sapItemNo||'')) return  1
+      return 0
+    })
+    updateBwDatalist(allOrders)
+    filterOrderList()
+  } catch(e) {
+    toast('데이터 로딩 실패: ' + e.message, 'err')
+  } finally {
+    _hideDataLoading(timer)
+  }
 }
 
 function resetListFilter() {
