@@ -5380,7 +5380,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   grid-template-columns: 260px 1fr;
   gap: 14px;
   align-items: start;
+  min-width: 0;
 }
+/* 그리드 자식이 넘치지 않도록 — max-content 자식이 컬럼을 늘리는 현상 방지 */
+.sim-body-grid > * { min-width: 0; overflow: hidden; }
 
 /* ── 시뮬레이션 통계 그리드 ── */
 .sim-stat-grid {
@@ -7189,7 +7192,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
   </div>
 
-  <div class="page-scroll sim-page-scroll">
+  <div class="page-scroll sim-page-scroll" style="overflow-x:hidden;">
     <div class="sim-body-grid">
 
       <!-- 좌: 조회 조건 패널 -->
@@ -7296,7 +7299,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
 
       <!-- 우: 메인 콘텐츠 -->
-      <div style="display:flex;flex-direction:column;gap:12px;">
+      <div style="display:flex;flex-direction:column;gap:12px;min-width:0;overflow:hidden;">
 
         <!-- 조합 결과 -->
         <div class="section-card" id="sim-result-panel" style="display:none;">
@@ -18208,7 +18211,7 @@ function _buildComboCardHtml(combo) {
         '</div>'
     })()
 
-    return '<div id="combo-card-'+combo.comboId+'" style="border:2px solid '+cardBorderColor+';border-radius:12px;margin-bottom:14px;background:var(--bg-input);overflow:hidden;transition:border-color .15s;box-shadow:0 2px 8px rgba(0,0,0,.25);">'+
+    return '<div id="combo-card-'+combo.comboId+'" style="border:2px solid '+cardBorderColor+';border-radius:12px;margin-bottom:14px;background:var(--bg-input);overflow:hidden;min-width:0;max-width:100%;transition:border-color .15s;box-shadow:0 2px 8px rgba(0,0,0,.25);">'+
       '<!-- header row 1: ID + 뱃지 + 핵심 수치 -->'+
       '<div style="overflow-x:auto;background:var(--bg-card);border-bottom:1px solid var(--border);">'+
       '<div style="display:flex;align-items:center;gap:10px;padding:12px 18px 10px;flex-wrap:nowrap;min-width:max-content;">'+
