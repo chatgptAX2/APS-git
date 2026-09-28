@@ -15394,33 +15394,18 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
         maxN = Math.min(maxN, maxPok, 4)
 
-        // ── [규칙1] thresh889 이상 → N폭 생산 불가 ──────────────────────
-        // mustDouble 오더는 evalPw(=jumboW) 기준으로 체크
-        // thresh545 미만 오더의 evalPw는 보통 600~1000mm 범위이므로 thresh889 걸릴 수 있음
+        // ── [규칙1] thresh889 이상 → 배폭 불가 → BFD 일반 조합으로 fallback ──────────────────────
+        // mustDouble 오더라도 배폭 점보롤이 thresh889 초과 시 미배치 처리하지 않고
+        // BFD 일반 조합(다른 지폭과 조합)으로 fallback
         if (evalPw >= thresh889) {
-          if (mustDouble) {
-            // 배폭 점보롤 자체가 thresh889 이상 → 생산 불가 → 미배치
-            available.forEach(function(o) {
-              o._unassignedReason = o._unassignedReason ||
-                '배폭 점보롤 지폭 ' + evalPw + 'mm ≥ ' + thresh889 + 'mm — N배폭 생산 불가'
-              var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-              dwidthIds[_oid] = true
-            })
-          }
-          return  // mustDouble 아닌 일반폭은 BFD로
+          // mustDouble/일반폭 모두 BFD로 보냄 (미배치 처리 안 함)
+          return
         }
 
         // 배폭 자체가 불가 (점보롤 지폭 초과) — evalPw 기준
         if (maxN < 2) {
-          if (mustDouble) {
-            available.forEach(function(o) {
-              o._unassignedReason = o._unassignedReason ||
-                '점보롤 지폭 초과 — 배폭 불가 (' + pw + 'mm × 2 + ' + mimi + 'mm = ' + evalPw + 'mm > ' + maxW + 'mm)'
-              var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-              dwidthIds[_oid] = true
-            })
-          }
-          return  // 일반폭은 BFD로
+          // 배폭 불가 → BFD 일반 조합으로 fallback (미배치 처리 안 함)
+          return
         }
 
         // 2호기 4폭 조건: "4폭 중 최소 1폭 ≥ fourPokMin(630mm)"
