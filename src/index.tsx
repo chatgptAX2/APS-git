@@ -8946,13 +8946,13 @@ let _shCurrentSess  = null  // 현재 선택된 세션 헤더 객체
 /* ══════════════════════════════════════════════════════════
    조합 학습 패턴 관리
 ══════════════════════════════════════════════════════════ */
-var _cpPatterns: any[] = []
+var _cpPatterns = []
 
 async function loadComboPatterns() {
   const timer = _showDataLoading('학습 패턴을 불러오는 중...')
   try {
-    const machineEl = document.getElementById('cp-filter-machine') as HTMLSelectElement
-    const activeEl  = document.getElementById('cp-filter-active')  as HTMLSelectElement
+    const machineEl = document.getElementById('cp-filter-machine')
+    const activeEl  = document.getElementById('cp-filter-active')
     const mn   = machineEl ? machineEl.value : ''
     const act  = activeEl  ? activeEl.value  : '1'
     const qs   = new URLSearchParams()
@@ -9009,12 +9009,12 @@ function openAddPatternModal() {
   const modal = document.getElementById('cp-modal')
   const title = document.getElementById('cp-modal-title')
   if (!modal) return
-  ;(document.getElementById('cp-modal-id') as HTMLInputElement).value = ''
-  ;(document.getElementById('cp-f-name')   as HTMLInputElement).value = ''
-  ;(document.getElementById('cp-f-machine') as HTMLSelectElement).value = '3'
-  ;(document.getElementById('cp-f-bw')     as HTMLInputElement).value = '0'
-  ;(document.getElementById('cp-f-widths') as HTMLInputElement).value = ''
-  ;(document.getElementById('cp-f-memo')   as HTMLInputElement).value = ''
+  ;(document.getElementById('cp-modal-id')).value = ''
+  ;(document.getElementById('cp-f-name')).value = ''
+  ;(document.getElementById('cp-f-machine')).value = '3'
+  ;(document.getElementById('cp-f-bw')).value = '0'
+  ;(document.getElementById('cp-f-widths')).value = ''
+  ;(document.getElementById('cp-f-memo')).value = ''
   const prev = document.getElementById('cp-preview')
   if (prev) prev.textContent = ''
   if (title) title.innerHTML = '<i class="fas fa-brain" style="color:#a78bfa;margin-right:8px;"></i>패턴 등록'
@@ -9027,12 +9027,12 @@ function openEditPatternModal(id) {
   const modal = document.getElementById('cp-modal')
   const title = document.getElementById('cp-modal-title')
   if (!modal) return
-  ;(document.getElementById('cp-modal-id') as HTMLInputElement).value = String(id)
-  ;(document.getElementById('cp-f-name')   as HTMLInputElement).value = p.pattern_name || ''
-  ;(document.getElementById('cp-f-machine') as HTMLSelectElement).value = p.machine_no || '3'
-  ;(document.getElementById('cp-f-bw')     as HTMLInputElement).value = String(p.basis_weight || 0)
-  ;(document.getElementById('cp-f-widths') as HTMLInputElement).value = (p.widths || []).join(', ')
-  ;(document.getElementById('cp-f-memo')   as HTMLInputElement).value = p.memo || ''
+  ;(document.getElementById('cp-modal-id')).value = String(id)
+  ;(document.getElementById('cp-f-name')).value = p.pattern_name || ''
+  ;(document.getElementById('cp-f-machine')).value = p.machine_no || '3'
+  ;(document.getElementById('cp-f-bw')).value = String(p.basis_weight || 0)
+  ;(document.getElementById('cp-f-widths')).value = (p.widths || []).join(', ')
+  ;(document.getElementById('cp-f-memo')).value = p.memo || ''
   cpUpdatePreview()
   if (title) title.innerHTML = '<i class="fas fa-edit" style="color:#a78bfa;margin-right:8px;"></i>패턴 수정'
   modal.style.display = 'flex'
@@ -9044,7 +9044,7 @@ function closeCpModal() {
 }
 
 function cpUpdatePreview() {
-  const wEl  = document.getElementById('cp-f-widths')  as HTMLInputElement
+  const wEl  = document.getElementById('cp-f-widths')
   const prev = document.getElementById('cp-preview')
   if (!wEl || !prev) return
   const ws = wEl.value.split(/[,\s]+/).map(s => Number(s.trim())).filter(n => n > 0)
@@ -9054,12 +9054,12 @@ function cpUpdatePreview() {
 }
 
 async function saveCpPattern() {
-  const idEl  = document.getElementById('cp-modal-id') as HTMLInputElement
-  const nameEl = document.getElementById('cp-f-name')   as HTMLInputElement
-  const mnEl  = document.getElementById('cp-f-machine') as HTMLSelectElement
-  const bwEl  = document.getElementById('cp-f-bw')     as HTMLInputElement
-  const wEl   = document.getElementById('cp-f-widths') as HTMLInputElement
-  const memoEl= document.getElementById('cp-f-memo')   as HTMLInputElement
+  const idEl  = document.getElementById('cp-modal-id')
+  const nameEl = document.getElementById('cp-f-name')
+  const mnEl  = document.getElementById('cp-f-machine')
+  const bwEl  = document.getElementById('cp-f-bw')
+  const wEl   = document.getElementById('cp-f-widths')
+  const memoEl= document.getElementById('cp-f-memo')
   const id    = idEl ? idEl.value : ''
   const name  = nameEl ? nameEl.value.trim() : ''
   if (!name) { toast('패턴명을 입력하세요', 'warn'); return }
@@ -15042,7 +15042,7 @@ function applyMoqFilter(orders) {
 //  [제약 조건]
 //  • maxWidth / mimi / maxPok / minWidth / fourPokMin / noProdLimit
 // ═══════════════════════════════════════════════════════════════
-function runCombinationAlgorithm(orders, mode, patternHints?) {
+function runCombinationAlgorithm(orders, mode, patternHints) {
   var c   = getConstraints()
   // mode: 'loss'(로스율 우선) | 'productivity'(생산성 우선, 기본값)
   var _mode = mode || 'loss'
@@ -16933,7 +16933,7 @@ async function simGenerate() {
   }
 
   // ── 3.5단계: 학습 패턴 로드 (알고리즘 실행 전)
-  var _loadedPatterns: any[] = []
+  var _loadedPatterns = []
   try {
     const patRes = await fetch(API + '/klean-aps-api/combo-patterns?active=1')
     if (patRes.ok) {
