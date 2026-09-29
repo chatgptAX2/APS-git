@@ -15407,13 +15407,22 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var mustDouble = (pw < thresh545) || (pw <= noProdLim)
         var tryDouble  = !mustDouble && ((pw * 2 + mimi) <= maxW)
 
-        // 배폭 N 결정: mustDouble/tryDouble은 가능한 최대 N (2~4, maxPok 이하, maxW 이하)
-        // 2배폭 고정이 아닌 최대 N배폭 허용 (ex: 525mm → 3호기 3410 기준 최대 3배폭)
-        var dwidthN = 2  // 기본값
+        // 배폭 N 결정: 2배폭 우선, 오더 수가 충분할 때만 3/4배폭으로 상향
+        // 로스율 최소화를 위해 최소 N을 기본으로 하되, 동일지폭 오더가 N개 이상일 때만 상향
+        // (4→3→2 내림차순 최대N 우선은 evalPw가 커져 BFD 혼폭 기회를 줄이고 로스 급증)
+        var dwidthN = 2  // 기본값: 항상 2배폭 우선
         if (mustDouble || tryDouble) {
-          for (var dn = 4; dn >= 2; dn--) {
+          var availCnt = available.length  // 현재 처리 가능한 동일지폭 오더 수
+          // 2배폭이 maxW 초과 시 → 배폭 자체 불가 (아래 evalPw > maxW 체크에서 걸림)
+          // 오더가 3개 이상이고 3배폭이 maxW/maxPok 이하면 3배폭 허용
+          // 오더가 4개 이상이고 4배폭이 maxW/maxPok 이하면 4배폭 허용
+          for (var dn = 2; dn <= 4; dn++) {
             var dnPw = pw * dn + mimi * (dn - 1)
-            if (dnPw <= maxW && dn <= maxPok) { dwidthN = dn; break }
+            if (dnPw <= maxW && dn <= maxPok && availCnt >= dn) {
+              dwidthN = dn  // 조건 만족하는 최대 N까지 상향
+            } else {
+              break  // 조건 불만족 시 중단 (이미 설정된 dwidthN 유지)
+            }
           }
         }
 
