@@ -15430,23 +15430,21 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
         }
 
-        // 배폭 가능 최대 N 계산 (evalPw 기준)
+        // 배폭 가능 최대 N 계산 (evalPw 기준) — 일반폭 전용
+        // mustDouble/tryDouble은 오더 1개씩 단독 처리이므로 maxN 체크 불필요
         var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
         maxN = Math.min(maxN, maxPok, 4)
 
-        // maxN < 2 — BFD fallback
-        if (maxN < 2) {
+        // maxN < 2 — 일반폭만 BFD fallback (mustDouble/tryDouble은 단독 처리이므로 통과)
+        if (maxN < 2 && !mustDouble && !tryDouble) {
           return  // BFD fallback
         }
 
         // 2호기 4폭 조건: "4폭 중 최소 1폭 ≥ fourPokMin(630mm)"
-        // evalPw < fourPokMin → 이 배폭 유닛 혼자서는 조건 충족 불가
-        //   → maxN을 (maxPok-1)로 제한: 나머지 슬롯에서 일반 오더가 충족해야 함
-        // evalPw ≥ fourPokMin → 이 배폭 유닛 혼자 조건 충족 → maxN 제한 불필요
-        if (fourPokMin > 0 && evalPw < fourPokMin) {
+        // mustDouble/tryDouble 오더: 배폭 유닛 단독이므로 fourPokMin 제약 무시
+        if (!mustDouble && !tryDouble && fourPokMin > 0 && evalPw < fourPokMin) {
           maxN = Math.min(maxN, maxPok - 1)
           if (maxN < 2) {
-            // BFD fallback (미배치 확정 안 함)
             return
           }
         }
