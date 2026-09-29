@@ -8949,7 +8949,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   border-radius:12px;
   box-shadow:0 8px 32px #0008,0 2px 8px #0004;
   padding:0;
-  min-width:280px;
+  width:294px;
   user-select:none;
   overflow:hidden;
 ">
@@ -8962,19 +8962,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <!-- 연도 빠른 선택 (토글) -->
   <div id="cal-year-picker" style="display:none;padding:10px 12px;background:var(--bg-sidebar,#161b27);border-bottom:1px solid var(--border,#2e3348);flex-wrap:wrap;gap:4px;justify-content:center;"></div>
   <!-- 요일 헤더 -->
-  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:8px 10px 4px;">
-    <div style="text-align:center;font-size:11px;font-weight:700;color:#f87171;padding:2px 0;">일</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">월</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">화</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">수</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">목</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">금</div>
-    <div style="text-align:center;font-size:11px;font-weight:700;color:#60a5fa;padding:2px 0;">토</div>
+  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:8px 8px 2px;">
+    <div style="text-align:center;font-size:11px;font-weight:700;color:#f87171;padding:3px 0;">일</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:3px 0;">월</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:3px 0;">화</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:3px 0;">수</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:3px 0;">목</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:3px 0;">금</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:#60a5fa;padding:3px 0;">토</div>
   </div>
   <!-- 날짜 그리드 -->
-  <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:2px 10px 10px;"></div>
+  <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:1px;padding:2px 8px 8px;"></div>
   <!-- 하단: 오늘/닫기 -->
-  <div style="display:flex;gap:6px;padding:8px 10px 10px;border-top:1px solid var(--border,#2e3348);">
+  <div style="display:flex;gap:6px;padding:8px 8px 10px;border-top:1px solid var(--border,#2e3348);">
     <button onclick="_calSelectToday()" style="flex:1;background:var(--accent,#6366f1);color:#fff;border:none;border-radius:7px;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;">오늘</button>
     <button onclick="_calClose()" style="flex:1;background:var(--bg-input,#252b3b);color:var(--text-muted,#9ca3af);border:1px solid var(--border,#2e3348);border-radius:7px;padding:6px 0;font-size:12px;font-weight:600;cursor:pointer;">닫기</button>
   </div>
@@ -10080,25 +10080,45 @@ function _calOpen(triggerEl, inputId) {
     _calYear  = now.getFullYear()
     _calMonth = now.getMonth() + 1
   }
-  // 공휴일 조회 후 팝업 오픈
-  _calFetchHolidays(_calYear, _calMonth, function() {
-    _calRender()
-  })
-  // 팝업 위치: 트리거 버튼 기준 아래
+
   const popup = document.getElementById('date-cal-popup')
   if (!popup) return
-  popup.style.display = 'block'
-  const rect = triggerEl.getBoundingClientRect()
-  const pw   = popup.offsetWidth  || 280
-  const ph   = popup.offsetHeight || 320
-  let left   = rect.left + window.scrollX
-  let top    = rect.bottom + window.scrollY + 4
-  // 화면 오른쪽 벗어남 방지
-  if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8
-  // 화면 아래 벗어남 방지 → 위로 표시
-  if (rect.bottom + ph + 8 > window.innerHeight) top = rect.top + window.scrollY - ph - 4
-  popup.style.left = left + 'px'
-  popup.style.top  = top  + 'px'
+
+  // 1) 먼저 화면에 보이지 않는 곳에 display:block → 실제 크기 측정
+  popup.style.visibility = 'hidden'
+  popup.style.display    = 'block'
+  popup.style.left = '-9999px'
+  popup.style.top  = '-9999px'
+
+  // 2) 공휴일 조회 + 렌더링 후 위치 확정
+  _calFetchHolidays(_calYear, _calMonth, function() {
+    _calRender()
+    // 렌더링 완료 후 실제 크기로 위치 계산
+    requestAnimationFrame(function() {
+      const rect = triggerEl.getBoundingClientRect()
+      const pw   = popup.offsetWidth  || 290
+      const ph   = popup.offsetHeight || 340
+
+      // viewport 기준 좌표 (fixed positioning 사용)
+      let left = rect.left
+      let top  = rect.bottom + 6
+
+      // 오른쪽 벗어남 방지
+      if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8
+      if (left < 8) left = 8
+
+      // 아래 벗어남 방지 → 위로 표시
+      if (rect.bottom + ph + 6 > window.innerHeight) {
+        top = rect.top - ph - 6
+      }
+      // 그래도 위로 벗어나면 강제로 viewport 안에
+      if (top < 8) top = 8
+
+      popup.style.left       = left + 'px'
+      popup.style.top        = top  + 'px'
+      popup.style.visibility = 'visible'
+    })
+  })
 }
 
 /** 캘린더 팝업 닫기 */
@@ -10251,14 +10271,13 @@ function _calRender() {
 
 /** 날짜 버튼 스타일 반환 */
 function _calDayStyle(type, isToday, isSelected, isOther) {
-  var base = 'border:none;border-radius:7px;padding:5px 2px;font-size:13px;font-weight:500;cursor:pointer;width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;transition:background .1s;position:relative;'
-  if (isOther)    base += 'color:#3d4455;background:transparent;cursor:default;'
+  var base = 'border:none;border-radius:6px;padding:0;font-size:13px;font-weight:500;cursor:pointer;width:100%;height:34px;display:flex;align-items:center;justify-content:center;transition:background .1s;position:relative;'
+  if (isOther)         base += 'color:#3d4455;background:transparent;cursor:default;'
   else if (isSelected) base += 'background:var(--accent,#6366f1);color:#fff;font-weight:800;'
-  else if (isToday)    base += 'background:var(--accent,#6366f1)22;color:var(--accent,#6366f1);font-weight:800;outline:1.5px solid var(--accent,#6366f1);'
-  else if (type === 'sat')    base += 'color:#60a5fa;background:transparent;'
-  else if (type === 'sun')    base += 'color:#f87171;background:transparent;'
-  else                        base += 'color:var(--text-primary,#e2e8f0);background:transparent;'
-  if (!isOther && !isSelected) base += 'cursor:pointer;'
+  else if (isToday)    base += 'background:var(--accent,#6366f1)22;color:var(--accent,#6366f1);font-weight:800;outline:1.5px solid var(--accent,#6366f1);outline-offset:-1px;'
+  else if (type === 'sat') base += 'color:#60a5fa;background:transparent;'
+  else if (type === 'sun') base += 'color:#f87171;background:transparent;'
+  else                     base += 'color:var(--text-primary,#e2e8f0);background:transparent;'
   return base
 }
 
