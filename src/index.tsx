@@ -16321,8 +16321,6 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         : calcTotalW(bkt.rawWidth, bkt.orders.length)
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
-      // 최대 허용 Loss율 초과 시 해당 조합 건너뜀 (ZERO-LOSS는 항상 허용)
-      if (loss > 0 && lossRate > c.maxLossRate) { return }
       // totalTon: BFD-SET은 1커팅분 × setCount (orders는 1커팅분만 유지하므로 별도 곱셈)
       // 프록시가 있을 때는 expandedOrders 기준으로 ton 합산
       var oneSetTon = finalOrders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
@@ -16333,6 +16331,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // ── minW 미달 버킷 처리 ─────────────────────────────────
       // totalW < minW 이면 pendingBelowMin으로 격리해 repackPass에서 재조합 시도
       // repackPass 결과로도 minW 달성 불가 시 belowMinWidth 콤보로 출력 (미배치 아님)
+      // ※ maxLossRate 체크보다 먼저 처리 — minW 미달 버킷은 오더 증발 없이 반드시 재조합 시도
       if (minW > 0 && totalW < minW) {
         // Roll/Sheet 분리를 위해 rollTag 포함: Roll 오더(_isRoll=true)는 'R', Sheet는 'S'
         // 프록시 포함 버킷은 finalOrders 기준으로 roll/sheet 판단
@@ -16349,6 +16348,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         finalOrders.forEach(function(o) { pendingBelowMin[pKey].orders.push(o) })
         return
       }
+
+      // 최대 허용 Loss율 초과 시 해당 조합 건너뜀 (ZERO-LOSS는 항상 허용)
+      // ※ minW 미달 버킷은 위에서 먼저 pendingBelowMin으로 보냈으므로 여기선 minW 이상 버킷만 해당
+      if (loss > 0 && lossRate > c.maxLossRate) { return }
 
       var belowMinWidth = false  // 이 시점에서는 totalW >= minW 보장됨
 
