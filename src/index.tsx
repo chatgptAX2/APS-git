@@ -19243,21 +19243,41 @@ function renderMcPreview() {
     var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
     return dn >= 2 ? (w * dn + orderMimi * (dn - 1)) : w
   })
-  // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
-  var widthSum = effectiveWidths.reduce(function(s,w) { return s+w }, 0)
-  var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
 
   // 호기 (다수면 첫 번째 기준)
   var machineNo = (orders[0]._machineNoResolved || orders[0].machineNo || '?')
-  var maxW = machineNo === '2' ? (cc.m2MaxWidth || 2520) : (cc.m3MaxWidth || 3420)
-  var minW = machineNo === '2' ? (cc.m2MinWidth || 2400) : (cc.m3MinWidth || 3300)
+  var maxW = machineNo === '2' ? (cc.m2Max || 2520) : (cc.m3Max || 3420)
+  var minW = machineNo === '2' ? (cc.m2Min || 2400) : (cc.m3Min || 3300)
+
+  // ── widthSum 계산 및 유효성 판정 ─────────────────────────────────
+  // 배폭(dn≥2) 오더: 독립 점보롤 → 혼폭 합산 대상 아님. 원본 폭(pw)을 합산에 포함.
+  // 단, 해당 점보롤이 maxW를 초과하는지 개별 검사.
+  // dn=1 오더: 원본 폭 그대로 혼폭 합산
+  var widthSum = widths.reduce(function(s, w) { return s + w }, 0)
+
+  // 배폭 오더 중 maxW 초과하는 항목 검사
+  var dwidthOverflow = effectiveWidths.some(function(ew, idx) {
+    var dn = _mcOrderDwidthMap[idx] || 1
+    return dn >= 2 && ew > maxW
+  })
+
+  var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
+
   var loss = maxW > 0 ? Math.max(0, maxW - widthSum) : 0
   var lossRate = maxW > 0 ? (loss / maxW * 100).toFixed(1) : '-'
   var lossColor = loss === 0 ? '#34d399' : (loss / maxW * 100) < 2 ? '#f59e0b' : '#f87171'
 
-  var ok = widthSum >= minW && widthSum <= maxW
+  // 유효: widthSum이 기준 범위 내 AND 배폭 점보롤이 maxW 이하
+  var ok = widthSum >= minW && widthSum <= maxW && !dwidthOverflow
   var statusColor = ok ? '#34d399' : '#f87171'
-  var statusText  = ok ? '✓ 유효한 조합' : (widthSum < minW ? '⛔ 최소지폭 미달' : '⛔ 최대지폭 초과')
+  var statusText
+  if (!ok) {
+    if (dwidthOverflow) statusText = '⛔ 배폭 점보롤 최대지폭 초과'
+    else if (widthSum < minW) statusText = '⛔ 최소지폭 미달'
+    else statusText = '⛔ 최대지폭 초과'
+  } else {
+    statusText = '✓ 유효한 조합'
+  }
 
   prev.innerHTML =
     '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'+
@@ -19273,18 +19293,26 @@ function renderMcPreview() {
         var dn = _mcOrderDwidthMap[idx] || 1
         var pw = widths[idx]
         var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
-        // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미값)" 형태로 표시
-        var inner = '<span style="font-weight:800;color:#f1f5f9;font-size:13px;">'+w.toLocaleString()+'mm</span>'
+        // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미값)" + 개별 maxW 초과 여부 표시
+        var overMax = dn >= 2 && w > maxW
+        var inner = '<span style="font-weight:800;color:'+(overMax?'#f87171':'#f1f5f9')+';font-size:13px;">'+w.toLocaleString()+'mm</span>'
         if (dn >= 2) {
-          inner += '<span style="font-size:10px;color:#e2e8f0;margin-left:4px;font-weight:600;white-space:nowrap;">('+pw.toLocaleString()+'×'+dn+'+'+orderMimi+')</span>'
+          inner += '<span style="font-size:10px;color:'+(overMax?'#fca5a5':'#e2e8f0')+';margin-left:4px;font-weight:600;white-space:nowrap;">('+pw.toLocaleString()+'×'+dn+'+'+orderMimi+')</span>'
+          if (overMax) inner += '<span style="font-size:9px;color:#f87171;margin-left:3px;font-weight:700;">⛔초과</span>'
         }
-        var borderCol = dn >= 2 ? '#a78bfa88' : '#475569'
-        var bgCol     = dn >= 2 ? '#2d1f60' : '#1e293b'
-        return '<span style="padding:4px 12px;border-radius:6px;font-size:13px;background:'+bgCol+';border:1.5px solid '+borderCol+';display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px #0006;">'+inner+'</span>'
+        var borderCol = overMax ? '#f8717188' : (dn >= 2 ? '#a78bfa88' : '#475569')
+        var bgCol     = overMax ? '#3b0d0d' : (dn >= 2 ? '#2d1f60' : '#1e293b')
+        // 배폭 오더(독립 점보롤)는 블록 표시 — + 구분자 대신 "독립" 라벨
+        return (dn >= 2 ? '<span style="font-size:9px;color:#a78bfa;font-weight:700;align-self:center;">⊕점보롤</span>' : '') +
+          '<span style="padding:4px 12px;border-radius:6px;font-size:13px;background:'+bgCol+';border:1.5px solid '+borderCol+';display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px #0006;">'+inner+'</span>'
       }).join('<span style="color:#94a3b8;font-size:12px;font-weight:700;margin:0 2px;"> + </span>')+
     '</div>'
 
-  if (warn) warn.textContent = ok ? '' : (widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' : '최대 지폭 초과입니다.')
+  if (warn) warn.textContent = ok ? '' : (
+    dwidthOverflow ? '배폭 점보롤이 최대지폭(' + maxW.toLocaleString() + 'mm)을 초과합니다. 배폭 수(×N)를 줄이거나 미미값을 확인하세요.' :
+    widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' :
+    '최대 지폭 초과입니다.'
+  )
 }
 
 // 수기 조합 저장 (신규 추가 or 기존 수정)
@@ -19296,18 +19324,19 @@ function saveManualCombo() {
   var orders  = _editComboOrders.slice()
   var widths  = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
-  // 항목별 배폭 적용: 점보롤 폭으로 widthSum 계산 (per-order mimi 사용)
+  // 항목별 배폭 적용: 점보롤 폭으로 effectiveWidths 계산 (per-order mimi 사용)
   var effectiveWidths = widths.map(function(w, idx) {
     var dn = _mcOrderDwidthMap[idx] || 1
     var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
     return dn >= 2 ? (w * dn + orderMimi * (dn - 1)) : w
   })
-  // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
-  var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0)
+  // widthSum: 배폭 오더는 독립 점보롤이므로 원본 폭(pw) 기준으로 혼폭 합산
+  // (배폭 오더의 점보롤 폭 유효성은 별도 체크)
+  var widthSum= widths.reduce(function(s,w) { return s+w }, 0)
   var totalTon= orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
   var machineNo = orders[0]._machineNoResolved || orders[0].machineNo || ''
   var basisWeight = orders[0].basisWeight || 0
-  var maxW  = machineNo === '2' ? (cc.m2MaxWidth || 2520) : (cc.m3MaxWidth || 3420)
+  var maxW  = machineNo === '2' ? (cc.m2Max || 2520) : (cc.m3Max || 3420)
   var loss  = Math.max(0, maxW - widthSum)
   var lossRate = maxW > 0 ? (loss / maxW * 100).toFixed(1) : '0.0'
 
