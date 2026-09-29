@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 
-type Bindings = { DB: D1Database }
+type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string }
 const app = new Hono<{ Bindings: Bindings }>()
 app.use('*', cors())
 
@@ -4137,6 +4137,43 @@ app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
 // 빌드 시 Vite define으로 고정 주입되는 타임스탬프 (캐시 버스팅용)
 // - 같은 빌드의 모든 Worker 인스턴스가 동일한 값을 가짐
 // - 새 빌드/배포 시에만 값이 바뀜 → ETag 기반 304 캐시 정확 동작
+/* ══════════════════════════════════════════════════════════════════
+   Google Calendar API — 한국 공휴일 조회
+   GET /api/holidays?year=2026&month=8
+   - 서버사이드에서 Google Calendar API 호출 (CORS 우회)
+   - GOOGLE_CALENDAR_KEY: Cloudflare Secret
+══════════════════════════════════════════════════════════════════ */
+app.get('/api/holidays', async (c) => {
+  const year  = Number(c.req.query('year')  || new Date().getFullYear())
+  const month = Number(c.req.query('month') || new Date().getMonth() + 1)
+  const apiKey = c.env.GOOGLE_CALENDAR_KEY
+  if (!apiKey) return c.json({ success: false, message: 'API key not configured', holidays: [] })
+
+  // 해당 월의 시작~끝 (ISO 8601)
+  const timeMin = new Date(year, month - 1, 1).toISOString()
+  const timeMax = new Date(year, month, 1).toISOString()
+  const calId   = encodeURIComponent('ko.south_korea#holiday@group.v.calendar.google.com')
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${calId}/events`
+    + `?key=${apiKey}&timeMin=${timeMin}&timeMax=${timeMax}&singleEvents=true&orderBy=startTime&maxResults=50`
+
+  try {
+    const res  = await fetch(url)
+    const data = await res.json() as any
+    if (!res.ok) return c.json({ success: false, message: data?.error?.message || 'Google API error', holidays: [] })
+
+    // { 'YYYY-MM-DD': '공휴일명' } 형태로 변환
+    const holidays: Record<string, string> = {}
+    for (const item of (data.items || [])) {
+      const date = item.start?.date  // 'YYYY-MM-DD'
+      const name = item.summary || '공휴일'
+      if (date) holidays[date] = name
+    }
+    return c.json({ success: true, holidays })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message, holidays: [] })
+  }
+})
+
 declare const __BUILD_TS__: string
 const _BUILD_TS: string = typeof __BUILD_TS__ !== 'undefined' ? __BUILD_TS__ : Date.now().toString(36)
 
@@ -10008,6 +10045,25 @@ var _calMonth    = 1       // 1-based
 var _calHolidays = {}      // { 'YYYY-MM-DD': '공휴일명' } — 추후 API 연동
 var _calFetchedMonths = {} // 이미 조회한 월 캐시 (준비용)
 
+/** 해당 연/월 공휴일 조회 (캐시 적용) */
+function _calFetchHolidays(year, month, callback) {
+  const key = year + '-' + String(month).padStart(2, '0')
+  if (_calFetchedMonths[key]) { callback(); return }  // 이미 조회한 월
+  fetch('/api/holidays?year=' + year + '&month=' + month)
+    .then(function(r) { return r.json() })
+    .then(function(d) {
+      if (d.success && d.holidays) {
+        Object.assign(_calHolidays, d.holidays)
+      }
+      _calFetchedMonths[key] = true
+      callback()
+    })
+    .catch(function() {
+      _calFetchedMonths[key] = true  // 실패해도 재시도 방지
+      callback()
+    })
+}
+
 /** 캘린더 팝업 열기 */
 function _calOpen(triggerEl, inputId) {
   _calTargetId = inputId
@@ -10024,7 +10080,10 @@ function _calOpen(triggerEl, inputId) {
     _calYear  = now.getFullYear()
     _calMonth = now.getMonth() + 1
   }
-  _calRender()
+  // 공휴일 조회 후 팝업 오픈
+  _calFetchHolidays(_calYear, _calMonth, function() {
+    _calRender()
+  })
   // 팝업 위치: 트리거 버튼 기준 아래
   const popup = document.getElementById('date-cal-popup')
   if (!popup) return
@@ -10055,14 +10114,14 @@ function _calClose() {
 function _calPrevMonth() {
   _calMonth--
   if (_calMonth < 1) { _calMonth = 12; _calYear-- }
-  _calRender()
+  _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
 }
 
 /** 다음 달 */
 function _calNextMonth() {
   _calMonth++
   if (_calMonth > 12) { _calMonth = 1; _calYear++ }
-  _calRender()
+  _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
 }
 
 /** 오늘 선택 */
@@ -10104,7 +10163,7 @@ function _calToggleYearPicker() {
       btn.style.cssText = 'background:' + (y === cur ? 'var(--accent,#6366f1)' : 'var(--bg-input,#252b3b)') +
         ';color:' + (y === cur ? '#fff' : 'var(--text-muted,#9ca3af)') +
         ';border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
-      btn.onclick = (function(yr){ return function(){ _calYear=yr; _calToggleYearPicker(); _calRender() } })(y)
+      btn.onclick = (function(yr){ return function(){ _calYear=yr; _calToggleYearPicker(); _calFetchHolidays(_calYear, _calMonth, function(){ _calRender() }) } })(y)
       yp.appendChild(btn)
     }
   } else {
