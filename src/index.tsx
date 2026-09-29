@@ -18974,61 +18974,28 @@ function _buildComboCardHtml(combo) {
                   '<span style="font-size:14px;font-weight:800;color:var(--text-main);">' + origPw.toLocaleString() + 'mm</span>' +
                 '</div>'
 
+              // ── widthCell 공통 렌더 함수: 기준 이미지와 동일한 구조 ──
+              // 모든 분기 통일: 주문Xmm / → [Ymm  Zm] / [N배폭](배폭일 때만)
+              // 변수 사전 계산
+              var _wcLen   = null   // 남색 chip에 표시할 생산길이(m)
+              var _wcJumbo = origPw // 남색 chip에 표시할 폭(mm) — 기본=원폭, 배폭=점보폭
+              var _wcNw    = 0      // N배폭 배지 숫자 (0=표시안함)
+              var _wcBg    = ''     // orderRowBg
+
+              // 생산길이 공통 조회
+              var _wcCalcLen = (function() {
+                try { var _l = calcLengthLimits(combo, _mach); return _l && _l.maxLen > 0 ? _l.maxLen : null } catch(e) { return null }
+              })()
+
               if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
-                // ── N폭 배폭 조합: 원래 지폭 레이블 위에, 아래 점보/배폭 정보
-                // _isDWidthMixed(DWIDTH-BFD 혼폭)는 이 분기 건너뜀 → 각 오더 개별 판단
-                var _absIdx  = _displayIdx  // 0-base: displayOrders 기준 인덱스 (복제행 포함)
-                var _nw      = _nwInfo.nWidth            // 1커팅당 폭 수
-                var _setNo   = Math.floor(_absIdx / _nw) + 1   // 커팅 번호 (1~maxCutting)
-                var _pokNo   = (_absIdx % _nw) + 1             // 커팅 내 번폭 (1~N)
-                var _jumboW  = _nwInfo.jumboWidth
-                var _prodL   = _nwInfo.prodLength
-                var _nwLabel = _nw + '배폭'
-                var _setLabel = (_nwInfo.setCount && _nwInfo.setCount > 1)
-                  ? _setNo+'컷-'+_pokNo+'번폭'
-                  : _nw+'폭-'+_pokNo+'번폭'
-
-                // AS-IS: 원폭 생산 기준 → N배폭 점보롤 적용 후 비교
-                // 원폭: 지폭 origPw mm × (prodL × nw) m  →  점보: jumboW mm × prodL m
-                var _soloLen   = (_prodL && _prodL > 0) ? (_prodL * _nw) : null   // 원폭 단독 생산 시 소요 길이(m)
-                var _asBadge   =
-                  '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' +
-                    // 원폭 AS-IS — 배경색을 흰색 계열로 고정해 행 배경(파랑)과 구분
-                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #94a3b8;">' +
-                      '<span style="font-size:10px;font-weight:600;color:#64748b;">원폭</span>' +
-                      '<span style="color:#0f172a;">'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
-                      (_soloLen ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+_soloLen.toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
-                    '</span>' +
-                    // 화살표
-                    '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
-                    // 점보 TO-BE — 고대비 고정색 (행 파랑 배경에 묻히지 않도록)
-                    '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
-                      '⚡'+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
-                      (_prodL && _prodL > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
-                    '</span>' +
-                    // 번폭 레이블 — 흰 배경 + 진한 텍스트로 고대비
-                    '<span style="margin-left:2px;display:inline-block;padding:3px 10px;border-radius:4px;font-size:13px;font-weight:700;background:#ffffff;color:#1e40af;border:1.5px solid #93c5fd;">'+_setLabel+'</span>' +
-                  '</div>' +
-                  // 지폭×N / 길이÷N 강조 배지
-                  '<div style="display:flex;gap:5px;">' +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">' +
-                      '↑ 지폭 ×'+_nw +
-                    '</span>' +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">' +
-                      '↓ 길이 ÷'+_nw +
-                    '</span>' +
-                  '</div>'
-
-                widthCellHtml =
-                  '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                  origPwLabel +
-                  _asBadge +
-                  '</div>'
-                orderRowBg = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                // N폭 배폭 조합
+                _wcJumbo = _nwInfo.jumboWidth
+                _wcLen   = _nwInfo.prodLength
+                _wcNw    = _nwInfo.nWidth
+                _wcBg    = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else if (combo._isDWidthMixed) {
-                // ── DWIDTH-BFD 혼폭 조합: 배폭proxy 소속 오더는 배폭 chip, 일반 BFD 오더는 일반 표시
-                // combo._dwidthBkts: 배폭 버킷 배열 (각 버킷.orders에 실제 배폭 오더 포함)
+                // DWIDTH-BFD 혼폭: 배폭 버킷 소속 여부 판단
                 var _isDwProxyOrder = false
                 var _dwBktForRow = null
                 if (combo._dwidthBkts && combo._dwidthBkts.length > 0) {
@@ -19039,144 +19006,81 @@ function _buildComboCardHtml(combo) {
                         var _dOrd = _dbkt.orders[_doi]
                         var _dOrdId = _dOrd.orderId || (_dOrd.sapOrderNo + '_' + (_dOrd.sapItemNo || ''))
                         var _curOrdId = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo || ''))
-                        if (_dOrdId === _curOrdId) {
-                          _isDwProxyOrder = true
-                          _dwBktForRow = _dbkt
-                          break
-                        }
+                        if (_dOrdId === _curOrdId) { _isDwProxyOrder = true; _dwBktForRow = _dbkt; break }
                       }
                     }
                     if (_isDwProxyOrder) break
                   }
                 }
-
                 if (_isDwProxyOrder && _dwBktForRow) {
-                  // 배폭 proxy에 속한 오더 (DWIDTH-BFD 혼폭):
-                  // 헤더에 이미 배폭 요약이 있으므로 오더 행은 간소화
-                  // → "주문 640mm → 점보 1,310mm · N배폭" (N≥2일 때만 배폭 배지)
-                  var _dmNW     = _dwBktForRow._nWidth || 2
-                  var _dmMimiVal= (getConstraints().mimi || 30)
-                  var _dmJumboW = _dwBktForRow._jumboW || (origPw * _dmNW + _dmMimiVal * (_dmNW - 1))
-                  var _dmProdL  = _dwBktForRow._prodLen
-                  widthCellHtml =
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                    origPwLabel +
-                    '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' +
-                      '<span style="font-size:11px;color:#f59e0b;font-weight:700;">→</span>' +
-                      '<span style="display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:4px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
-                        _dmJumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
-                        (_dmProdL && _dmProdL > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">'+_dmProdL.toLocaleString()+'m</span>' : '') +
-                      '</span>' +
-                      (_dmNW >= 2 ? '<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+_dmNW+'배폭</span>' : '') +
-                    '</div>' +
-                    '</div>'
-                  orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                  var _dmNW2     = _dwBktForRow._nWidth || 2
+                  var _dmMimi2   = (getConstraints().mimi || 30)
+                  _wcJumbo = _dwBktForRow._jumboW || (origPw * _dmNW2 + _dmMimi2 * (_dmNW2 - 1))
+                  _wcLen   = _dwBktForRow._prodLen
+                  _wcNw    = _dmNW2 >= 2 ? _dmNW2 : 0
+                  _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
                 } else {
-                  // 일반 BFD 오더 (배폭 없음): 폭mm × 생산길이m chip 표시
-                  var _bfdNormalLen = (function() {
-                    try { var _ll = calcLengthLimits(combo, _mach); return _ll && _ll.maxLen > 0 ? _ll.maxLen : null } catch(e) { return null }
-                  })()
-                  widthCellHtml =
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                    origPwLabel +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-input);color:var(--text-secondary);border:1px solid var(--border);">' +
-                      origPw.toLocaleString()+'mm' + (_bfdNormalLen ? ' × '+_bfdNormalLen.toLocaleString()+'m' : '') +
-                    '</span>' +
-                    '</div>'
-                  orderRowBg = ''
+                  // 일반 BFD 오더 (배폭 없음)
+                  _wcJumbo = origPw
+                  _wcLen   = _wcCalcLen
+                  _wcNw    = 0
+                  _wcBg    = ''
                 }
 
               } else if (combo._isBFDSet && combo._nWidth >= 1) {
-                // ── BFD 커팅 혼폭 조합: 커팅 번호 + 번폭 표시
-                var _bAbsIdx = _displayIdx  // 0-base: displayOrders 기준 인덱스 (복제행 포함)
-                var _bNw     = combo._nWidth
-                var _bSetNo  = Math.floor(_bAbsIdx / _bNw) + 1
-                var _bPokNo  = (_bAbsIdx % _bNw) + 1
-                var _bLabel  = _bSetNo+'컷-'+_bPokNo+'번폭'
-
-                widthCellHtml =
-                  '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                  origPwLabel +
-                  // BFD 혼폭 배지 — 흰 배경 + 진한 텍스트로 고대비
-                  '<span style="display:inline-block;padding:3px 10px;border-radius:4px;font-size:13px;font-weight:700;background:#ffffff;color:#1e40af;border:1.5px solid #93c5fd;">'+
-                    '🔄 '+_bLabel+
-                  '</span>'+
-                  '</div>'
-                orderRowBg = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                // BFD 혼폭 — 폭=원폭, 생산길이 표시
+                _wcJumbo = origPw
+                _wcLen   = _wcCalcLen
+                _wcNw    = 0
+                _wcBg    = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else {
-                // ── 단독 1폭 또는 단독 배폭(×2) / 수기조합 항목별 배폭 ──
-                // 수기조합: _orderDwidthMap에서 이 오더 인덱스의 배폭 배수 확인
+                // 단독 1폭 / 단독 배폭(×2) / 수기조합
                 var _manualDn = (combo._isManual && combo._orderDwidthMap)
-                  ? (combo._orderDwidthMap[_displayIdx] || 1)
-                  : 1
+                  ? (combo._orderDwidthMap[_displayIdx] || 1) : 1
                 var _cc4row   = getConstraints()
                 var _mimi4row = _cc4row.mimi || 30
-                // per-order mimi: combo._orderMimiMap에 있으면 사용
-                var _rowMimi = (combo._isManual && combo._orderMimiMap && combo._orderMimiMap[_displayIdx] != null)
-                  ? combo._orderMimiMap[_displayIdx]
-                  : _mimi4row
+                var _rowMimi  = (combo._isManual && combo._orderMimiMap && combo._orderMimiMap[_displayIdx] != null)
+                  ? combo._orderMimiMap[_displayIdx] : _mimi4row
+
                 if (_manualDn >= 2) {
-                  // 수기조합 배폭 행: 원본폭 × N + 미미 → 점보롤 폭 표시
-                  var _manJumboW = origPw * _manualDn + _rowMimi * (_manualDn - 1)
-                  widthCellHtml =
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                    origPwLabel +
-                    '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:3px;">' +
-                      '<span style="color:var(--text-faint);font-size:10px;">×'+_manualDn+' + 미미'+_rowMimi+'mm</span>' +
-                      '<span style="color:#f59e0b;font-weight:700;">→</span>' +
-                      '<span style="display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-                        '⚡점보 '+_manJumboW.toLocaleString()+'mm'+
-                      '</span>'+
-                    '</div>' +
-                    '</div>'
-                  orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                  // 수기조합 배폭
+                  _wcJumbo = origPw * _manualDn + _rowMimi * (_manualDn - 1)
+                  _wcLen   = _wcCalcLen
+                  _wcNw    = _manualDn
+                  _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
                 } else {
-                var dwInfo = enrichDoubleWidthInfo(o, _machinesCache || [])
-                if (dwInfo._isDoubleWidth) {
-                  var _dwJW    = dwInfo._jumboWidth
-                  var _dwLen   = dwInfo._prodLength
-                  var _dwMimi4row = _dwJW ? (_dwJW - origPw * 2) : (_mimi4row || 30)
-                  // N폭 배폭 행과 동일한 레이아웃: 원폭 → 점보 흐름 + 폭×2/길이÷2 배지
-                  widthCellHtml =
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                    origPwLabel +
-                    '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' +
-                      // 원폭 AS-IS
-                      '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #94a3b8;">' +
-                        '<span style="font-size:10px;font-weight:600;color:#64748b;">원폭</span>' +
-                        '<span style="color:#0f172a;">'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
-                        (_dwLen && _dwLen > 0 ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+(Math.round(_dwLen*2)).toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
-                      '</span>' +
-                      '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
-                      // 점보 TO-BE
-                      '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="배폭생산: 점보롤 '+(_dwJW ? _dwJW.toLocaleString()+'mm' : '-')+' / 생산길이 '+(_dwLen ? _dwLen.toLocaleString()+'m' : '-')+'">' +
-                        '⚡'+(_dwJW ? _dwJW.toLocaleString()+'mm' : '') +
-                        (_dwLen && _dwLen > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_dwLen.toLocaleString()+'m</span>' : '') +
-                      '</span>' +
-                    '</div>'+
-                    '<div style="display:flex;gap:5px;">'+
-                      '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×2</span>'+
-                      (_dwLen ? '<span style="display:inline-flex;align-items:center;gap:2px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷2</span>' : '')+
-                    '</div>' +
-                    '</div>'
-                  orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
-                } else {
-                  // 일반 1폭 (배폭 없음): 폭mm × 생산길이m chip 표시
-                  var _soloLen4row = (function() {
-                    try { var _ll2 = calcLengthLimits(combo, _mach); return _ll2 && _ll2.maxLen > 0 ? _ll2.maxLen : null } catch(e) { return null }
-                  })()
-                  widthCellHtml =
-                    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
-                    origPwLabel +
-                    '<span style="display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-input);color:var(--text-secondary);border:1px solid var(--border);">' +
-                      origPw.toLocaleString()+'mm' + (_soloLen4row ? ' × '+_soloLen4row.toLocaleString()+'m' : '') +
-                    '</span>' +
-                    '</div>'
-                  orderRowBg = ''
+                  var dwInfo = enrichDoubleWidthInfo(o, _machinesCache || [])
+                  if (dwInfo._isDoubleWidth) {
+                    // 단독 2배폭
+                    _wcJumbo = dwInfo._jumboWidth || (origPw * 2 + _mimi4row)
+                    _wcLen   = dwInfo._prodLength
+                    _wcNw    = 2
+                    _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                  } else {
+                    // 일반 1폭
+                    _wcJumbo = origPw
+                    _wcLen   = _wcCalcLen
+                    _wcNw    = 0
+                    _wcBg    = ''
+                  }
                 }
-                } // end: _manualDn < 2 (enrichDoubleWidthInfo 분기)
               }
+
+              // ── 공통 렌더: 주문Xmm / → [Ymm Zm] / [N배폭]
+              orderRowBg = _wcBg
+              widthCellHtml =
+                '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
+                origPwLabel +
+                '<div style="display:flex;align-items:center;gap:4px;">' +
+                  '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
+                  '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
+                    _wcJumbo.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
+                    (_wcLen && _wcLen > 0 ? '<span style="font-size:10px;font-weight:400;opacity:.85;margin-left:5px;">'+_wcLen.toLocaleString()+'m</span>' : '') +
+                  '</span>' +
+                  (_wcNw >= 2 ? '<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+_wcNw+'배폭</span>' : '') +
+                '</div>' +
+                '</div>'
 
               // ── 최종 안전망: widthCellHtml이 빈 문자열이면 origPwLabel 보장 ──
               // 어떤 분기도 설정하지 않은 경우(조건 누락 등) 지폭은 항상 표시
