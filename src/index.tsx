@@ -16340,9 +16340,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // wjSeparate='no'이면 'X'(혼합허용), 아니면 R/S 분리
         var _rtag2 = (c.wjSeparate === 'no') ? 'X'
           : (_hasRoll2 && !_hasSheet2) ? 'R' : (_hasSheet2 && !_hasRoll2) ? 'S' : 'M'
-        var pKey = machineNo + '_' + ptCode + '_' + bw + '_' + _rtag2
+        var pKey = machineNo + '_' + ptCode + '_' + bw + '_' + pl + '_' + _rtag2
         if (!pendingBelowMin[pKey]) {
-          pendingBelowMin[pKey] = { orders: [], maxW: maxW, minW: minW, maxPok: maxPok, fourPokMin: fourPokMin, rollTag: _rtag2 }
+          pendingBelowMin[pKey] = { orders: [], maxW: maxW, minW: minW, maxPok: maxPok, fourPokMin: fourPokMin, rollTag: _rtag2, pl: pl }
         }
         // 프록시가 있으면 실제 오더들(finalOrders)을 pendingBelowMin에 추가
         finalOrders.forEach(function(o) { pendingBelowMin[pKey].orders.push(o) })
@@ -16445,7 +16445,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         goodIdx.push(i)
       }
     })
-    if (poorIdx.length === 0) return
+    // poorIdx가 없어도 pendingBelowMin 오더가 있으면 repackPass를 계속 진행해야 함
+    if (poorIdx.length === 0 && Object.keys(pendingBelowMin).length === 0) return
 
     var mimi2 = c.mimi
 
@@ -16462,14 +16463,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           : pc.orders.some(function(o){ return !o._isRoll }) && !pc.orders.some(function(o){ return !!o._isRoll }) ? 'S'
           : 'M')
         : 'X'
-      var key     = pc.machineNo + '_' + (pc.paperTypeCode || '') + '_' + pc.basisWeight + '_' + _pcRollTag
+      var _pcPl   = pc.paperLength != null ? (Number(pc.paperLength) || 0) : 0
+      var key     = pc.machineNo + '_' + (pc.paperTypeCode || '') + '_' + pc.basisWeight + '_' + _pcPl + '_' + _pcRollTag
       var maxW2   = pc.maxWidth
       var minW2   = pc.minWidth || 0
       var maxPok2 = pc.machineNo === '2' ? c.m2MaxPok : c.m3MaxPok
       var fp2     = pc.machineNo === '2' ? (c.m2FourPokMin || 0) : 0
 
       if (!repackPool[key]) {
-        repackPool[key] = { orders: [], maxW: maxW2, minW: minW2, maxPok: maxPok2, fourPokMin: fp2, ptCode: pc.paperTypeCode || '' }
+        repackPool[key] = { orders: [], maxW: maxW2, minW: minW2, maxPok: maxPok2, fourPokMin: fp2, ptCode: pc.paperTypeCode || '', pl: _pcPl }
       }
 
       pc.orders.forEach(function(order) {
@@ -16573,12 +16575,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var machNo    = keyParts2[0]
       var ptCode2   = keyParts2[1]
       var bw2       = Number(keyParts2[2])
-      // keyParts2[3]은 rollTag('R'/'S'/'M'/'X') — 숫자가 아님
-      // pl2(지장)는 오더들에서 직접 추출 (Roll이면 0, Sheet이면 양수)
-      var _rollTag2 = keyParts2[3] || 'X'
-      var pl2       = (orders2.length > 0 && orders2[0].paperLength != null)
-                        ? (Number(orders2[0].paperLength) || 0)
-                        : 0
+      // key 구조: mn_pt_bw_pl_rollTag (5파트, pendingBelowMin/poorIdx 공통 포맷)
+      // pool.pl: 저장된 지장값 우선 사용
+      var _rollTag2 = keyParts2[4] || 'X'
+      // pl2(지장): pool에 저장된 pl 우선, 없으면 key[3]에서 추출
+      var pl2       = (pool.pl != null) ? pool.pl
+                    : (keyParts2.length >= 5 ? (Number(keyParts2[3]) || 0) : 0)
 
       orders2.sort(function(a, b) { return b._pw - a._pw })
 
