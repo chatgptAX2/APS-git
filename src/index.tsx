@@ -15384,10 +15384,11 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         if (!available.length) return
 
         // mustDouble: thresh545(545mm) 미만 또는 noProdLim(625mm) 이하 → 반드시 배폭만
-        // tryDouble:  thresh545 이상 ~ thresh889d(889mm) 이하 → 배폭 우선 시도, 불가 시 BFD fallback
-        // 일반:       thresh889d 초과 → BFD 일반 조합만
+        // tryDouble:  mustDouble 아니고, 배폭 후 점보롤(pw*2+mimi)이 maxW 이하면 배폭 우선 시도 → 불가 시 BFD fallback
+        //             (thresh889d 고정값 대신 실제 기계 최대폭 기준으로 판단 — 890mm도 포함)
+        // 일반:       배폭하면 maxW 초과하는 오더 → BFD 일반 조합만
         var mustDouble = (pw < thresh545) || (pw <= noProdLim)
-        var tryDouble  = !mustDouble && (pw <= thresh889d)
+        var tryDouble  = !mustDouble && ((pw * 2 + mimi) <= maxW)
 
         // evalPw: 배폭 시도 대상(mustDouble/tryDouble)은 점보롤 기준(pw×2+mimi)
         // 일반 오더는 원래 지폭 pw 그대로 사용
