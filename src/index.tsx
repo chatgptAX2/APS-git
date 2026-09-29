@@ -7028,6 +7028,13 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <input type="number" class="form-input" id="c-dpok-ratio" value="30" min="0" max="100">
               <span class="form-hint">이상 시 지폭조합 진행 가능</span>
             </div>
+            <div class="form-group" style="border:1.5px solid #f87171;border-radius:8px;padding:10px 12px;background:rgba(248,113,113,0.05);">
+              <label class="form-label" style="color:#f87171;font-weight:700;">
+                <i class="fas fa-exclamation-circle" style="color:#f87171;font-size:9px;margin-right:3px;"></i>최대 허용 Loss율 (%)
+              </label>
+              <input type="number" class="form-input" id="c-max-loss-rate" value="15" min="0" max="100" step="1" style="border-color:#f87171;">
+              <span class="form-hint" style="color:#f87171;">이 값 초과하는 조합은 생성하지 않음 (BFD + repack 기준)</span>
+            </div>
           </div>
           <div class="form-group">
             <label class="form-label"><i class="fas fa-layer-group" style="color:#fb923c;font-size:9px;margin-right:3px;"></i>원지 구분</label>
@@ -14277,6 +14284,7 @@ function getConstraints() {
     stockMillroll: g('stock-millroll') !== false && g('stock-millroll') !== 'false',
     stockSheet   : g('stock-sheet')    !== false && g('stock-sheet')    !== 'false',
     stockNew     : g('stock-new')      !== false && g('stock-new')      !== 'false',
+    maxLossRate  : Number(g('max-loss-rate')) > 0 ? Number(g('max-loss-rate')) : 15,
   }
 }
 
@@ -16228,6 +16236,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var totalW   = bkt._jumboW   // 점보롤 지폭
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
+      // 최대 허용 Loss율 초과 시 배폭 조합도 건너뜀 (단, ZERO-LOSS는 항상 허용)
+      if (loss > 0 && lossRate > c.maxLossRate) { return }
       var totalTon = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
       var isZeroLoss  = (loss === 0)
       // pokCount = 1커팅당 폭 수 (_nWidth). 커팅횟수×폭 전체 orders.length 아님
@@ -16293,6 +16303,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         : calcTotalW(bkt.rawWidth, bkt.orders.length)
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
+      // 최대 허용 Loss율 초과 시 해당 조합 건너뜀 (ZERO-LOSS는 항상 허용)
+      if (loss > 0 && lossRate > c.maxLossRate) { return }
       // totalTon: BFD-SET은 1커팅분 × setCount (orders는 1커팅분만 유지하므로 별도 곱셈)
       // 프록시가 있을 때는 expandedOrders 기준으로 ton 합산
       var oneSetTon = finalOrders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
@@ -16392,7 +16404,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   //  • loss > 임계값인 조합만 재조합 시도
   // ════════════════════════════════════════════════════════════
   ;(function repackPass() {
-    var REPACK_THRESHOLD = 15
+    var REPACK_THRESHOLD = c.maxLossRate || 15
 
     var poorIdx = []
     var goodIdx = []
