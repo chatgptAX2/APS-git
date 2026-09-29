@@ -15023,26 +15023,24 @@ function isExcludedOrder(o) {
 
 // ── MOQ 기준 필터: 톤 환산 가능한 오더만 검사 ─────────────────
 // 규칙 (이미지 기준):
-//   - 규격당 MOQ: c.moq 톤 미만이면 시뮬레이션 제외
+//   - 조합 MOQ: 동일 호기+지종+평량 그룹 합계 톤이 c.moq 미만이면 시뮬레이션 제외
 //   - 같은 규격 + 포장만 다른 경우(동일 matCode prefix): c.moqSame 톤 이상이면 허용
+// ※ 지폭(paperWidth)은 그룹 키에 포함하지 않음 — MOQ는 "조합 단위(호기+지종+평량)" 기준
 // allOrders 전체를 받아 그룹핑 후 미달 오더를 반환
 function applyMoqFilter(orders) {
   var c = getConstraints()
   var moq     = c.moq     || 3
   var moqSame = c.moqSame || 1.5
 
-  // 그룹 키: machineNo + paperTypeCode + basisWeight + paperWidth + paperLength (= 동일규격)
-  // 포장만 다른 그룹 키: machineNo + paperTypeCode + basisWeight + paperWidth + paperLength (packCode 제외)
-  var grpTon = {}  // 동일규격 TON 합산
+  // 그룹 키: machineNo + paperTypeCode + basisWeight (지폭·지장·포장 제외)
+  // → "같은 호기에서 같은 지종·평량으로 조합 가능한 오더 전체 합계" 기준
+  var grpTon = {}  // 조합단위 TON 합산
   orders.forEach(function(o) {
     var ton = o.orderQtyTon || 0
     if (ton <= 0) return  // 톤 정보 없는 오더(R단위 등)는 MOQ 체크 제외
-    var pw = o.paperWidth || 0
-    var pl = (o.paperLength != null && Number(o.paperLength) > 0) ? Number(o.paperLength) : 0
     var pt = o.paperTypeCode || ''
     var mn = o._machineNoResolved || o.machineNo || ''
-    // 포장(packCode) 포함 키 → 완전 동일규격
-    var key = mn+'_'+pt+'_'+(o.basisWeight||'')+'_'+pw+'_'+pl+'_'+(o.packCode||'')
+    var key = mn+'_'+pt+'_'+(o.basisWeight||'')
     grpTon[key] = (grpTon[key] || 0) + ton
   })
 
@@ -15051,15 +15049,13 @@ function applyMoqFilter(orders) {
   orders.forEach(function(o) {
     var ton = o.orderQtyTon || 0
     if (ton <= 0) { included.push(o); return }  // R단위 → 제외 없음
-    var pw = o.paperWidth || 0
-    var pl = (o.paperLength != null && Number(o.paperLength) > 0) ? Number(o.paperLength) : 0
     var pt = o.paperTypeCode || ''
     var mn = o._machineNoResolved || o.machineNo || ''
-    var key = mn+'_'+pt+'_'+(o.basisWeight||'')+'_'+pw+'_'+pl+'_'+(o.packCode||'')
+    var key = mn+'_'+pt+'_'+(o.basisWeight||'')
     var grpTotal = grpTon[key] || 0
 
     if (grpTotal >= moq) {
-      // 규격당 합계 ≥ MOQ → 통과
+      // 조합단위 합계 ≥ MOQ → 통과
       included.push(o)
     } else if (grpTotal >= moqSame) {
       // moqSame 이상이면 속포장 허용 (동일규격 포장 다를 경우)
