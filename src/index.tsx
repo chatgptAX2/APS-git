@@ -18007,14 +18007,32 @@ function _buildComboCardHtml(combo) {
           '🔄 혼폭 '+_bfdSets+'커팅(×'+_bfdSets+')'+
         '</span>'
     } else {
-      // 일반 조합 또는 단독 협폭
-      widthBars = combo.orders.map(function(o) {
+      // 일반 조합 또는 단독 협폭 / 수기조합
+      var _cc4bar  = getConstraints()
+      var _mimi4bar = _cc4bar.mimi || 30
+      widthBars = combo.orders.map(function(o, _oIdx) {
+        var pw = o.paperWidth || o._pw || 0
+        // 수기조합: _orderDwidthMap에서 항목별 배폭 배수 읽기
+        var manualDn = (combo._isManual && combo._orderDwidthMap)
+          ? (combo._orderDwidthMap[_oIdx] || 1)
+          : 1
+        if (manualDn >= 2) {
+          // 수기조합 배폭: 점보롤 폭 = pw * N + mimi * (N-1)
+          var jumboW4bar = pw * manualDn + _mimi4bar * (manualDn - 1)
+          return '<span style="display:inline-flex;align-items:center;gap:3px;padding:5px 10px;margin:2px;background:var(--badge-dwidth-bg);border:1.5px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);">'+
+            pw.toLocaleString()+'mm'+
+            '<span style="font-size:10px;opacity:.8;font-weight:600;margin:0 1px;">×'+manualDn+'+미미</span>'+
+            '<span style="color:#f59e0b;font-weight:700;margin:0 2px;">→</span>'+
+            '<span style="color:#fff;font-weight:800;">'+jumboW4bar.toLocaleString()+'mm</span>'+
+            '<span style="font-size:9px;opacity:.7;margin-left:2px;">점보</span>'+
+          '</span>'
+        }
         var dwInfoBar = enrichDoubleWidthInfo(o, _mach)
         var dwSuffix = dwInfoBar._isDoubleWidth
           ? '<span style="font-size:11px;color:var(--badge-dwidth-txt);font-weight:700;vertical-align:super;">×2</span>'
           : ''
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:6px;font-size:14px;font-weight:800;color:var(--text-main);">'+
-          (o.paperWidth||o._pw||0).toLocaleString()+'mm'+dwSuffix+'</span>'
+          pw.toLocaleString()+'mm'+dwSuffix+'</span>'
       }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + </span>')
     }
     const cid = 'combo-check-' + combo.comboId
@@ -18468,7 +18486,27 @@ function _buildComboCardHtml(combo) {
                 orderRowBg = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else {
-                // ── 단독 1폭 또는 단독 배폭(×2) ─────────────────────
+                // ── 단독 1폭 또는 단독 배폭(×2) / 수기조합 항목별 배폭 ──
+                // 수기조합: _orderDwidthMap에서 이 오더 인덱스의 배폭 배수 확인
+                var _manualDn = (combo._isManual && combo._orderDwidthMap)
+                  ? (combo._orderDwidthMap[_displayIdx] || 1)
+                  : 1
+                var _cc4row   = getConstraints()
+                var _mimi4row = _cc4row.mimi || 30
+                if (_manualDn >= 2) {
+                  // 수기조합 배폭 행: 원본폭 × N + 미미 → 점보롤 폭 표시
+                  var _manJumboW = origPw * _manualDn + _mimi4row * (_manualDn - 1)
+                  widthCellHtml =
+                    origPwLabel +
+                    '<div style="margin-top:3px;display:flex;align-items:center;flex-wrap:wrap;gap:3px;">' +
+                      '<span style="color:var(--text-faint);font-size:10px;">×'+_manualDn+' + 미미'+_mimi4row+'mm</span>' +
+                      '<span style="color:#f59e0b;font-weight:700;">→</span>' +
+                      '<span style="display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
+                        '⚡점보 '+_manJumboW.toLocaleString()+'mm'+
+                      '</span>'+
+                    '</div>'
+                  orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                } else {
                 var dwInfo = enrichDoubleWidthInfo(o, _machinesCache || [])
                 if (dwInfo._isDoubleWidth) {
                   var _dwJW    = dwInfo._jumboWidth
@@ -18488,6 +18526,7 @@ function _buildComboCardHtml(combo) {
                   widthCellHtml = origPwLabel
                   orderRowBg = ''
                 }
+                } // end: _manualDn < 2 (enrichDoubleWidthInfo 분기)
               }
 
               // ── orderRowBg 확정 후 색상 계산 ──────────────────────
@@ -19155,13 +19194,20 @@ function renderMcPreview() {
       '<span style="font-size:12px;color:#34d399;">'+totalTon.toFixed(3)+'T</span>'+
       '<span style="font-size:11px;color:var(--text-faint);">(기준 '+minW.toLocaleString()+'~'+maxW.toLocaleString()+'mm)</span>'+
     '</div>'+
-    '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">'+
+    '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">'+
       effectiveWidths.map(function(w, idx) {
         var dn = _mcOrderDwidthMap[idx] || 1
-        var label = w.toLocaleString()+'mm'
-        if (dn >= 2) label += '<sup style="font-size:9px;color:#a78bfa;">×'+dn+'</sup>'
-        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;background:var(--bg-input);border:1px solid var(--border);color:var(--text-main);">'+label+'</span>'
-      }).join('<span style="color:var(--text-faint);font-size:11px;align-self:center;"> + </span>')+
+        var pw = widths[idx]
+        // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미)" 형태로 표시
+        // ×N 위첨자는 제거 — effectiveW 자체가 이미 미미 포함된 최종 점보롤 폭임
+        var inner = '<span style="font-weight:700;color:var(--text-main);">'+w.toLocaleString()+'mm</span>'
+        if (dn >= 2) {
+          inner += '<span style="font-size:9px;color:#a78bfa;margin-left:3px;">('+pw.toLocaleString()+'×'+dn+'+미미)</span>'
+        }
+        var borderCol = dn >= 2 ? '#a78bfa55' : 'var(--border)'
+        var bgCol     = dn >= 2 ? '#1e164088' : 'var(--bg-input)'
+        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;background:'+bgCol+';border:1px solid '+borderCol+';display:inline-flex;align-items:center;gap:2px;">'+inner+'</span>'
+      }).join('<span style="color:var(--text-faint);font-size:11px;"> + </span>')+
     '</div>'
 
   if (warn) warn.textContent = ok ? '' : (widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' : '최대 지폭 초과입니다.')
