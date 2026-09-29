@@ -15393,19 +15393,29 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // 일반 오더는 원래 지폭 pw 그대로 사용
         var evalPw = (mustDouble || tryDouble) ? (pw * 2 + mimi) : pw
 
+        // ── [규칙1] 배폭 불가 판정 ────────────────────────────────────────────
+        // ■ 일반폭 (evalPw=pw): pw ≥ thresh889(899) → N배폭하면 maxW 초과 → BFD fallback
+        // ■ mustDouble/tryDouble (evalPw=pw*2+mimi): 점보롤 폭 기준으로 maxW 초과 여부 체크
+        //   - 단순히 evalPw >= thresh889 로 막으면 안 됨!
+        //     예) 525mm → evalPw=1080mm → 1080 >= 899 → 배폭 불가 판정하면 오류!
+        //   - 올바른 체크: evalPw > maxW (점보롤이 기계 최대폭 초과할 때만 불가)
+        if (!mustDouble && !tryDouble) {
+          // 일반폭: 원래 지폭(pw)이 thresh889 이상이면 BFD fallback
+          if (pw >= thresh889) {
+            return
+          }
+        } else {
+          // mustDouble/tryDouble: 점보롤 폭(evalPw)이 기계 최대폭(maxW) 초과 시만 배폭 불가
+          if (evalPw > maxW) {
+            return
+          }
+        }
+
         // 배폭 가능 최대 N 계산 (evalPw 기준)
         var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
         maxN = Math.min(maxN, maxPok, 4)
 
-        // ── [규칙1] evalPw ≥ thresh889 → 배폭 불가 ──────────────────────────────
-        // mustDouble: 반드시 배폭이어야 하는데 불가 → BFD fallback (미배치 확정 안 함)
-        // tryDouble:  배폭 우선이었지만 불가 → BFD fallback
-        // 일반폭(evalPw=pw):  thresh889 이상이면 BFD로 처리 (이미 pass)
-        if (evalPw >= thresh889) {
-          return  // 전부 BFD fallback
-        }
-
-        // evalPw < 2 (maxN 계산 불가) — BFD fallback
+        // maxN < 2 — BFD fallback
         if (maxN < 2) {
           return  // BFD fallback
         }
