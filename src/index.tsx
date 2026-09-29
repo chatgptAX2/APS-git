@@ -10003,13 +10003,21 @@ function _isValidDatePure(y, m, d) {
   return d >= 1 && d <= maxD
 }
 function _dateApply(txtEl) {
-  // 이미 YYYY-MM-DD 형식이면 그대로 유지 (추가 처리 불필요)
-  if (/^\d{4}-\d{2}-\d{2}$/.test(txtEl.value.trim())) {
+  var cur = (txtEl.value || '').trim()
+  // 이미 YYYY-MM-DD 형식이면 그대로 유지
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cur)) {
+    txtEl.style.borderColor = ''
+    return
+  }
+  // YYYYMMDD 8자리 숫자 형식도 그대로 → YYYY-MM-DD 로 변환만
+  if (/^\d{8}$/.test(cur)) {
+    var iso8 = cur.slice(0,4)+'-'+cur.slice(4,6)+'-'+cur.slice(6,8)
+    txtEl.value = iso8
     txtEl.style.borderColor = ''
     return
   }
   // 하이픈 제거 후 숫자만 추출 (브라우저 자동완성으로 깨진 값 방어)
-  const raw = txtEl.value.replace(/-/g,'').replace(/\D/g,'')
+  const raw = txtEl.value.replace(/-/g,'').replace(/[^0-9]/g,'')
   // 숨김 date 필드 id = text 필드 id + '_date' 또는 text 필드 data-target
   const targetId = txtEl.dataset.target || (txtEl.id + '_date')
   const dateEl = document.getElementById(targetId)
@@ -10080,7 +10088,7 @@ function _calOpen(triggerEl, inputId) {
   const inp = document.getElementById(inputId)
   // 현재 input 값으로 초기 연/월 결정
   if (inp && inp.value) {
-    const s = inp.value.replace(/\D/g,'')
+    const s = inp.value.replace(/[^0-9]/g,'')
     if (s.length >= 6) {
       const y = +s.slice(0,4), m = +s.slice(4,6)
       if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12) { _calYear = y; _calMonth = m }
@@ -10183,11 +10191,9 @@ function _calPickDate(iso) {
   if (inp) {
     inp.value = iso
     inp.style.borderColor = ''
+    // change 이벤트만 dispatch (blur 는 _dateApply를 재호출해 값을 지울 수 있으므로 제거)
     inp.dispatchEvent(new Event('change', {bubbles:true}))
-    inp.dispatchEvent(new Event('blur',   {bubbles:true}))
-    // onchange 핸들러 직접 실행 (이벤트 dispatch로 안 될 때 대비)
     if (typeof inp.onchange === 'function') inp.onchange.call(inp)
-    _dateApply(inp)
   }
   _calClose()
 }
@@ -10286,7 +10292,7 @@ function _calRender() {
   const inp = document.getElementById(_calTargetId)
   var selectedISO = ''
   if (inp && inp.value) {
-    const s = inp.value.replace(/\D/g,'')
+    const s = inp.value.replace(/[^0-9]/g,'')
     if (s.length >= 8) selectedISO = s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)
   }
 
@@ -17364,14 +17370,13 @@ async function simGenerate() {
   }
 
   // ── 날짜 필수 검증 ──────────────────────────────────────────────────
-  // _dateApply를 호출하지 않고 직접 값을 읽어서 정규화 (blur race condition 완전 회피)
   var _fromEl = document.getElementById('sim-createdDateFrom')
   var _toEl   = document.getElementById('sim-createdDateTo')
 
   // 날짜값 정규화: YYYYMMDD 또는 YYYY-MM-DD → YYYY-MM-DD
-  // async 함수 내 중첩 function 선언 대신 변수에 할당
+  // \D 대신 [^0-9] 사용 (Vite/esbuild HTML 내 백슬래시 이스케이프 문제 방지)
   var _toISO = function(v) {
-    var s = String(v || '').replace(/\D/g, '')   // 숫자만 추출 (하이픈 등 제거)
+    var s = String(v || '').replace(/[^0-9]/g, '')   // 숫자만 추출
     if (s.length < 8) return null
     var yy = parseInt(s.slice(0,4), 10)
     var mm = parseInt(s.slice(4,6), 10)
