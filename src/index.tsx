@@ -7607,13 +7607,40 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:0;min-height:400px;">
         <!-- 좌: 선택 가능한 오더 목록 -->
-        <div style="border-right:1px solid var(--border);padding:16px;">
-          <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:10px;display:flex;align-items:center;gap:8px;">
-            <i class="fas fa-list" style="color:#60a5fa;"></i>선택 가능한 오더
-            <span id="mc-available-count" style="font-size:11px;color:var(--text-faint);font-weight:400;"></span>
+        <div style="border-right:1px solid var(--border);padding:16px;display:flex;flex-direction:column;">
+
+          <!-- ① 탭: 미배치 / 배치된 오더 -->
+          <div style="display:flex;gap:0;margin-bottom:10px;border-radius:7px;overflow:hidden;border:1px solid var(--border);flex-shrink:0;">
+            <button id="mc-tab-unassigned" onclick="mcSetTab('unassigned')"
+              style="flex:1;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;border:none;background:#1e3a5f;color:#60a5fa;border-right:1px solid var(--border);transition:all .15s;">
+              <i class="fas fa-exclamation-circle" style="margin-right:4px;"></i>미배치
+              <span id="mc-tab-unassigned-cnt" style="font-size:10px;font-weight:400;margin-left:3px;"></span>
+            </button>
+            <button id="mc-tab-assigned" onclick="mcSetTab('assigned')"
+              style="flex:1;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;border:none;background:var(--bg-input);color:var(--text-muted);transition:all .15s;">
+              <i class="fas fa-check-circle" style="margin-right:4px;"></i>배치된 오더
+              <span id="mc-tab-assigned-cnt" style="font-size:10px;font-weight:400;margin-left:3px;"></span>
+            </button>
           </div>
-          <input type="text" id="mc-search" placeholder="오더번호/납품처/지폭 검색..." oninput="renderMcAvailable()" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;margin-bottom:10px;box-sizing:border-box;">
-          <div id="mc-available-list" style="max-height:360px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
+
+          <!-- ② 검색 필드: 오더번호 / 지종 / 평량 -->
+          <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;flex-shrink:0;">
+            <input type="text" id="mc-search-orderno" placeholder="오더번호 검색..." oninput="renderMcAvailable()"
+              style="width:100%;padding:5px 9px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;box-sizing:border-box;">
+            <div style="display:flex;gap:5px;">
+              <input type="text" id="mc-search-ptcode" placeholder="지종 (예: S11)" oninput="renderMcAvailable()"
+                style="flex:1;padding:5px 9px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;box-sizing:border-box;">
+              <input type="text" id="mc-search-bw" placeholder="평량 (예: 350)" oninput="renderMcAvailable()"
+                style="flex:1;padding:5px 9px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;box-sizing:border-box;">
+            </div>
+          </div>
+
+          <!-- ③ 건수 표시 -->
+          <div style="font-size:11px;color:var(--text-faint);margin-bottom:6px;flex-shrink:0;">
+            <span id="mc-available-count"></span>
+          </div>
+
+          <div id="mc-available-list" style="flex:1;max-height:340px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
         </div>
 
         <!-- 우: 선택된 조합 오더 -->
@@ -14852,6 +14879,7 @@ var _editComboId     = null        // 현재 수정 중인 comboId (null = 수�
 var _editComboOrders = []          // 수정 모달에 임시 보관 중인 오더 목록
 var _mcDoubleWidthN  = 0           // 수기조합 배폭 배수 (0=없음, 2/3/4) — 전체 일괄 적용용 (레거시)
 var _mcOrderDwidthMap = {}         // 항목별 배폭 배수: key=idx, value=N(1~4, 1=1배=배폭없음)
+var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미배치 / 'assigned'=배치된 오더
 
 async function loadSimulation() {
   const timer = _showDataLoading('시뮬레이션 데이터를 불러오는 중...')
@@ -18818,10 +18846,15 @@ function openManualComboModal(comboId, preSelected) {
   }
 
   // 검색 초기화
-  var search = document.getElementById('mc-search')
+  var search = document.getElementById('mc-search-orderno')
   if (search) search.value = ''
+  var srchPt = document.getElementById('mc-search-ptcode')
+  if (srchPt) srchPt.value = ''
+  var srchBw = document.getElementById('mc-search-bw')
+  if (srchBw) srchBw.value = ''
   _mcDoubleWidthN = 0  // 배폭 상태 초기화
   _mcOrderDwidthMap = {}  // 항목별 배폭 초기화
+  _mcTab = 'unassigned'  // 탭 초기화: 미배치 탭으로
 
   modal.style.display = 'block'
   renderMcAvailable()
@@ -18836,49 +18869,124 @@ function closeManualComboModal() {
   _editComboOrders = []
   _mcDoubleWidthN = 0
   _mcOrderDwidthMap = {}
+  _mcTab = 'unassigned'
 }
 
-// 모달 — 사용 가능한 오더 목록 렌더
+// 수기조합 모달 — 탭 전환
+function mcSetTab(tab) {
+  _mcTab = tab
+  // 탭 버튼 활성 스타일 갱신
+  var btnU = document.getElementById('mc-tab-unassigned')
+  var btnA = document.getElementById('mc-tab-assigned')
+  if (btnU) {
+    btnU.style.background = (tab === 'unassigned') ? '#1e3a5f' : 'var(--bg-input)'
+    btnU.style.color      = (tab === 'unassigned') ? '#60a5fa' : 'var(--text-muted)'
+  }
+  if (btnA) {
+    btnA.style.background = (tab === 'assigned') ? '#1a2b0e' : 'var(--bg-input)'
+    btnA.style.color      = (tab === 'assigned') ? '#4ade80' : 'var(--text-muted)'
+  }
+  renderMcAvailable()
+}
+
+// 모달 — 사용 가능한 오더 목록 렌더 (탭 + 3개 검색 필드)
 function renderMcAvailable() {
-  var list = document.getElementById('mc-available-list')
+  var list  = document.getElementById('mc-available-list')
   var cntEl = document.getElementById('mc-available-count')
   if (!list) return
 
-  var search = (document.getElementById('mc-search') || {}).value || ''
-  var sq = search.toLowerCase().trim()
+  // ── 검색값 읽기 ──────────────────────────────────────────────────────
+  var sqOrder = ((document.getElementById('mc-search-orderno') || {}).value || '').toLowerCase().trim()
+  var sqPt    = ((document.getElementById('mc-search-ptcode')  || {}).value || '').toLowerCase().trim()
+  var sqBw    = ((document.getElementById('mc-search-bw')      || {}).value || '').toLowerCase().trim()
 
-  // 소스: 미배치 오더 + (편집 시) 기존 조합에 있던 오더
-  var src = simUnassigned ? simUnassigned.slice() : []
-  // 편집 모드: 다른 조합의 오더도 사용 가능
-  if (_editComboId != null) {
-    simCombos.forEach(function(cb) {
-      if (cb.comboId !== _editComboId && cb.orders) {
-        cb.orders.forEach(function(o) { src.push(o) })
-      }
-    })
-  }
-
-  // 이미 _editComboOrders에 있는 오더 제외 (orderId 기준 — 동일 오더번호 다품번 구분)
+  // ── 탭 카운트 배지 갱신 ───────────────────────────────────────────────
+  // 미배치 탭
+  var unassignedSrc = simUnassigned ? simUnassigned.slice() : []
   var selIds = _editComboOrders.map(function(o) { return o.orderId })
+  var unassignedCnt = unassignedSrc.filter(function(o) { return selIds.indexOf(o.orderId) < 0 }).length
+  var cntU = document.getElementById('mc-tab-unassigned-cnt')
+  if (cntU) cntU.textContent = '(' + unassignedCnt + ')'
+
+  // 배치된 오더 탭: 현재 편집 중인 조합을 제외한 모든 조합의 오더
+  var assignedSrc = []
+  simCombos.forEach(function(cb) {
+    if (cb.comboId !== _editComboId && cb.orders) {
+      cb.orders.forEach(function(o) { assignedSrc.push(o) })
+    }
+  })
+  var assignedCnt = assignedSrc.filter(function(o) { return selIds.indexOf(o.orderId) < 0 }).length
+  var cntA = document.getElementById('mc-tab-assigned-cnt')
+  if (cntA) cntA.textContent = '(' + assignedCnt + ')'
+
+  // ── 소스 선택 (탭 기준) ───────────────────────────────────────────────
+  var src = (_mcTab === 'assigned') ? assignedSrc : unassignedSrc
+
+  // ── 이미 선택된 오더 제외 + 검색 필터 적용 ───────────────────────────
   var filtered = src.filter(function(o) {
-    if (selIds.indexOf(o.orderId) >= 0) return false // 이미 선택됨
-    if (!sq) return true
-    var hay = [o.sapOrderNo, o.customerName, String(o.paperWidth||''), String(o.basisWeight||'')].join(' ').toLowerCase()
-    return hay.indexOf(sq) >= 0
+    if (selIds.indexOf(o.orderId) >= 0) return false  // 이미 선택됨
+
+    // 오더번호 필터
+    if (sqOrder) {
+      var orderNo = (o.sapOrderNo || '').toLowerCase()
+      if (orderNo.indexOf(sqOrder) < 0) return false
+    }
+    // 지종 필터 (paperTypeCode 또는 paperTypeName)
+    if (sqPt) {
+      var ptc = (o.paperTypeCode || '').toLowerCase()
+      var ptn = (o.paperTypeName || '').toLowerCase()
+      if (ptc.indexOf(sqPt) < 0 && ptn.indexOf(sqPt) < 0) return false
+    }
+    // 평량 필터 (basisWeight)
+    if (sqBw) {
+      var bw = String(o.basisWeight || '').toLowerCase()
+      if (bw.indexOf(sqBw) < 0) return false
+    }
+    return true
   })
 
-  if (cntEl) cntEl.textContent = '(' + filtered.length + '건)'
+  if (cntEl) cntEl.textContent = '검색 결과: ' + filtered.length + '건'
 
+  // 탭 버튼 스타일 초기 동기화 (렌더 시 항상 보정)
+  var btnU2 = document.getElementById('mc-tab-unassigned')
+  var btnA2 = document.getElementById('mc-tab-assigned')
+  if (btnU2) {
+    btnU2.style.background = (_mcTab === 'unassigned') ? '#1e3a5f' : 'var(--bg-input)'
+    btnU2.style.color      = (_mcTab === 'unassigned') ? '#60a5fa' : 'var(--text-muted)'
+  }
+  if (btnA2) {
+    btnA2.style.background = (_mcTab === 'assigned') ? '#1a2b0e' : 'var(--bg-input)'
+    btnA2.style.color      = (_mcTab === 'assigned') ? '#4ade80' : 'var(--text-muted)'
+  }
+
+  // ── 오더 카드 렌더 ────────────────────────────────────────────────────
+  var isAssigned = (_mcTab === 'assigned')
   list.innerHTML = filtered.length === 0
     ? '<div style="padding:16px;text-align:center;color:var(--text-faint);font-size:12px;">오더가 없습니다.</div>'
     : filtered.map(function(o) {
         var pw = o._pw || o.paperWidth || 0
         var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
-        return '<div data-mcid="'+o.orderId+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="#fb923c" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
-          '<i class="fas fa-plus-circle" style="color:#fb923c;font-size:14px;flex-shrink:0;"></i>'+
+        // 배치된 오더의 경우 소속 조합 번호 표시
+        var comboBadge = ''
+        if (isAssigned) {
+          var ownerCombo = simCombos.find(function(cb) {
+            return cb.comboId !== _editComboId && cb.orders && cb.orders.some(function(x) { return x.orderId === o.orderId })
+          })
+          if (ownerCombo) {
+            comboBadge = '<span style="font-size:10px;padding:1px 6px;border-radius:3px;background:#1a2b0e;color:#4ade80;border:1px solid #4ade8033;margin-left:5px;">#'+ownerCombo.comboId+'</span>'
+          }
+        }
+        var ptLabel = o.paperTypeCode ? ('<span style="color:#a78bfa;font-weight:700;">'+o.paperTypeCode+'</span>' + (o.paperTypeName ? ' <span style="color:var(--text-faint);font-size:10px;">'+o.paperTypeName+'</span>' : '')) : ''
+        var hoverCol  = isAssigned ? '#4ade80' : '#fb923c'
+        var iconColor = isAssigned ? '#4ade80' : '#fb923c'
+        return '<div data-mcid="'+o.orderId+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="'+hoverCol+'" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
+          '<i class="fas fa-plus-circle" style="color:'+iconColor+';font-size:14px;flex-shrink:0;"></i>'+
           '<div style="flex:1;min-width:0;">'+
-            '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</div>'+
-            '<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+o.customerName+' · '+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
+            '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+comboBadge+'</div>'+
+            '<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+
+              (ptLabel ? ptLabel + ' · ' : '')+
+              pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+
+            '</div>'+
           '</div>'+
         '</div>'
       }).join('')
