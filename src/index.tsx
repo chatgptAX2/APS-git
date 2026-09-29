@@ -19067,8 +19067,19 @@ function _buildComboCardHtml(combo) {
                     '</div>'
                   orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
                 } else {
-                  // 일반 BFD 오더 (배폭 아님 — 1,390mm 등): 지폭 표시
-                  widthCellHtml = origPwLabel
+                  // 일반 BFD 오더 (배폭 아님 — 1,390mm 등): 지폭 + 생산길이 chip
+                  var _bfdRl   = getRollLengthLimit(12, o.basisWeight || combo.basisWeight, _rollLengthCache || [])
+                  var _bfdMaxL = _bfdRl ? _bfdRl.maxLen : null
+                  widthCellHtml = origPwLabel +
+                    (_bfdMaxL
+                      ? '<div style="margin-top:4px;">'+
+                          '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">'+
+                            origPw.toLocaleString()+'<span style="font-size:9px;opacity:.8;margin-left:1px;">mm</span>'+
+                            '<span style="opacity:.6;margin:0 3px;">×</span>'+
+                            _bfdMaxL.toLocaleString()+'<span style="font-size:9px;opacity:.8;margin-left:1px;">m</span>'+
+                          '</span>'+
+                        '</div>'
+                      : '')
                   orderRowBg = ''
                 }
 
@@ -19144,8 +19155,19 @@ function _buildComboCardHtml(combo) {
                     '</div>'
                   orderRowBg = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
                 } else {
-                  // 일반 1폭: 원래 지폭 그대로 표시 (레이블 포함)
-                  widthCellHtml = origPwLabel
+                  // 일반 1폭: 지폭 + 생산길이 chip
+                  var _s1Rl   = getRollLengthLimit(12, o.basisWeight || combo.basisWeight, _rollLengthCache || [])
+                  var _s1MaxL = _s1Rl ? _s1Rl.maxLen : null
+                  widthCellHtml = origPwLabel +
+                    (_s1MaxL
+                      ? '<div style="margin-top:4px;">'+
+                          '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">'+
+                            origPw.toLocaleString()+'<span style="font-size:9px;opacity:.8;margin-left:1px;">mm</span>'+
+                            '<span style="opacity:.6;margin:0 3px;">×</span>'+
+                            _s1MaxL.toLocaleString()+'<span style="font-size:9px;opacity:.8;margin-left:1px;">m</span>'+
+                          '</span>'+
+                        '</div>'
+                      : '')
                   orderRowBg = ''
                 }
                 } // end: _manualDn < 2 (enrichDoubleWidthInfo 분기)
