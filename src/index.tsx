@@ -19002,7 +19002,7 @@ function _buildComboCardHtml(combo) {
                     '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
                     // 점보 TO-BE — 고대비 고정색 (행 파랑 배경에 묻히지 않도록)
                     '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
-                      '⚡점보 '+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
+                      '⚡'+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
                       (_prodL && _prodL > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
                     '</span>' +
                     // 번폭 레이블 — 흰 배경 + 진한 텍스트로 고대비
@@ -19058,7 +19058,7 @@ function _buildComboCardHtml(combo) {
                   widthCellHtml =
                     origPwLabel +
                     '<div style="display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap;">' +
-                      '<span style="font-size:11px;color:#f59e0b;font-weight:700;">→ 점보</span>' +
+                      '<span style="font-size:11px;color:#f59e0b;font-weight:700;">→</span>' +
                       '<span style="display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:4px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
                         _dmJumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
                         (_dmProdL && _dmProdL > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">'+_dmProdL.toLocaleString()+'m</span>' : '') +
@@ -19134,7 +19134,7 @@ function _buildComboCardHtml(combo) {
                       '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
                       // 점보 TO-BE
                       '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="배폭생산: 점보롤 '+(_dwJW ? _dwJW.toLocaleString()+'mm' : '-')+' / 생산길이 '+(_dwLen ? _dwLen.toLocaleString()+'m' : '-')+'">' +
-                        '⚡점보'+(_dwJW ? ' '+_dwJW.toLocaleString()+'mm' : '') +
+                        '⚡'+(_dwJW ? _dwJW.toLocaleString()+'mm' : '') +
                         (_dwLen && _dwLen > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_dwLen.toLocaleString()+'m</span>' : '') +
                       '</span>' +
                     '</div>'+
