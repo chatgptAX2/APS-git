@@ -16702,6 +16702,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       Object.keys(sigMap).forEach(function(sig) {
         var idxList = sigMap[sig]
 
+        // ── thresh889 체크: 버킷 내 오더 중 thresh889 이상인 폭이 있으면 N폭 세트로 묶지 않음
+        // (단독 배폭 불가 기준 — N폭 BFD 세트도 동일하게 적용)
+        var repBkt0 = buckets[idxList[0]]
+        var hasAboveThresh889 = repBkt0.orders.some(function(o) {
+          return (o._pw || o.paperWidth || 0) >= thresh889
+        })
+        if (hasAboveThresh889) return  // thresh889 이상 폭 포함 버킷: N폭 묶기 금지
+
         // ── 버킷이 1개인 경우: Roll이면 커팅 횟수 부여 (오더는 복제 안 함 — totalTon 부풀마 방지)
         if (idxList.length === 1) {
           var singleBkt = buckets[idxList[0]]
@@ -18967,7 +18975,7 @@ function _buildComboCardHtml(combo) {
 
                 // AS-IS: 원폭 생산 기준 → N배폭 점보롤 적용 후 비교
                 // 원폭: 지폭 origPw mm × (prodL × nw) m  →  점보: jumboW mm × prodL m
-                var _soloLen   = _prodL ? (_prodL * _nw) : null   // 원폭 단독 생산 시 소요 길이(m)
+                var _soloLen   = (_prodL && _prodL > 0) ? (_prodL * _nw) : null   // 원폭 단독 생산 시 소요 길이(m)
                 var _asBadge   =
                   '<div style="display:flex;align-items:center;gap:4px;margin-top:5px;flex-wrap:wrap;">' +
                     // 원폭 AS-IS — 배경색을 흰색 계열로 고정해 행 배경(파랑)과 구분
@@ -18981,7 +18989,7 @@ function _buildComboCardHtml(combo) {
                     // 점보 TO-BE — 고대비 고정색 (행 파랑 배경에 묻히지 않도록)
                     '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="'+_nwLabel+' 점보롤 '+_jumboW.toLocaleString()+'mm / 생산'+(_prodL?_prodL.toLocaleString()+'m':'?')+'">' +
                       '⚡점보 '+_jumboW.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
-                      (_prodL ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
+                      (_prodL && _prodL > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_prodL.toLocaleString()+'m</span>' : '') +
                     '</span>' +
                     // 번폭 레이블 — 흰 배경 + 진한 텍스트로 고대비
                     '<span style="margin-left:2px;display:inline-block;padding:3px 10px;border-radius:4px;font-size:13px;font-weight:700;background:#ffffff;color:#1e40af;border:1.5px solid #93c5fd;">'+_setLabel+'</span>' +
@@ -19058,13 +19066,13 @@ function _buildComboCardHtml(combo) {
                       '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:#f1f5f9;color:#334155;border:1px solid #94a3b8;">' +
                         '<span style="font-size:10px;font-weight:600;color:#64748b;">원폭</span>' +
                         '<span style="color:#0f172a;">'+origPw.toLocaleString()+'<span style="font-size:9px;font-weight:500;">mm</span></span>' +
-                        (_dwLen ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+(Math.round(_dwLen*2)).toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
+                        (_dwLen && _dwLen > 0 ? '<span style="color:#64748b;margin:0 1px;">×</span><span style="color:#0f172a;">'+(Math.round(_dwLen*2)).toLocaleString()+'<span style="font-size:9px;font-weight:500;">m</span></span>' : '') +
                       '</span>' +
                       '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
                       // 점보 TO-BE
                       '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;" title="배폭생산: 점보롤 '+(_dwJW ? _dwJW.toLocaleString()+'mm' : '-')+' / 생산길이 '+(_dwLen ? _dwLen.toLocaleString()+'m' : '-')+'">' +
                         '⚡점보'+(_dwJW ? ' '+_dwJW.toLocaleString()+'mm' : '') +
-                        (_dwLen ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_dwLen.toLocaleString()+'m</span>' : '') +
+                        (_dwLen && _dwLen > 0 ? '<span style="font-size:9px;font-weight:400;opacity:.8;margin-left:4px;">× '+_dwLen.toLocaleString()+'m</span>' : '') +
                       '</span>' +
                     '</div>'+
                     '<div style="display:flex;gap:5px;margin-top:4px;">'+
