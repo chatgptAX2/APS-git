@@ -16909,8 +16909,11 @@ async function simGenerate() {
   }
 
   // ── 날짜 필수 검증 ──────────────────────────────────────────────────
-  const _fromEl = document.getElementById('sim-createdDateFrom')
-  const _toEl   = document.getElementById('sim-createdDateTo')
+  const _fromEl = document.getElementById('sim-createdDateFrom') as HTMLInputElement | null
+  const _toEl   = document.getElementById('sim-createdDateTo')   as HTMLInputElement | null
+  // 버튼 클릭 시 blur 이벤트보다 먼저 값을 읽을 수 있으므로 강제 정규화
+  if (_fromEl) _dateApply(_fromEl)
+  if (_toEl)   _dateApply(_toEl)
   const _fromVal = (_fromEl?.value || '').trim()
   const _toVal   = (_toEl?.value   || '').trim()
   if (!_fromVal || !_toVal) {
