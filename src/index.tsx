@@ -8944,8 +8944,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   display:none;
   position:fixed;
   z-index:99999;
-  background:var(--bg-card,#1e2330);
-  border:1.5px solid var(--border,#2e3348);
+  background:#242b3d;
+  border:1.5px solid #3a4060;
   border-radius:12px;
   box-shadow:0 8px 32px #0008,0 2px 8px #0004;
   padding:0;
@@ -8954,13 +8954,13 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   overflow:hidden;
 ">
   <!-- 헤더: 월 이동 -->
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;background:var(--bg-sidebar,#161b27);border-bottom:1px solid var(--border,#2e3348);">
-    <button onclick="_calPrevMonth()" style="background:none;border:none;color:var(--text-muted,#9ca3af);cursor:pointer;font-size:16px;padding:2px 8px;border-radius:6px;line-height:1;" title="이전 달">&#8249;</button>
-    <span id="cal-month-label" style="font-size:14px;font-weight:700;color:var(--text-primary,#e2e8f0);letter-spacing:.04em;cursor:pointer;" onclick="_calToggleYearPicker()" title="연도 선택">2026년 1월</span>
-    <button onclick="_calNextMonth()" style="background:none;border:none;color:var(--text-muted,#9ca3af);cursor:pointer;font-size:16px;padding:2px 8px;border-radius:6px;line-height:1;" title="다음 달">&#8250;</button>
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;background:#1a2035;border-bottom:1px solid #3a4060;">
+    <button onclick="_calPrevMonth()" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:22px;font-weight:bold;padding:2px 10px;border-radius:6px;line-height:1;" title="이전 달">&#8249;</button>
+    <span id="cal-month-label" style="font-size:15px;font-weight:700;color:#ffffff;letter-spacing:.04em;cursor:pointer;" onclick="_calToggleYearPicker()" title="연도 선택">2026년 1월</span>
+    <button onclick="_calNextMonth()" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:22px;font-weight:bold;padding:2px 10px;border-radius:6px;line-height:1;" title="다음 달">&#8250;</button>
   </div>
   <!-- 연도 빠른 선택 (토글) -->
-  <div id="cal-year-picker" style="display:none;padding:10px 12px;background:var(--bg-sidebar,#161b27);border-bottom:1px solid var(--border,#2e3348);flex-wrap:wrap;gap:4px;justify-content:center;"></div>
+  <div id="cal-year-picker" style="display:none;padding:10px 12px;background:#1a2035;border-bottom:1px solid #3a4060;flex-wrap:wrap;gap:4px;justify-content:center;"></div>
   <!-- 요일 헤더 -->
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:8px 8px 2px;">
     <div style="text-align:center;font-size:11px;font-weight:700;color:#f87171;padding:3px 0;">일</div>
@@ -8974,9 +8974,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <!-- 날짜 그리드 -->
   <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:1px;padding:2px 8px 8px;"></div>
   <!-- 하단: 오늘/닫기 -->
-  <div style="display:flex;gap:6px;padding:8px 8px 10px;border-top:1px solid var(--border,#2e3348);">
-    <button onclick="_calSelectToday()" style="flex:1;background:var(--accent,#6366f1);color:#fff;border:none;border-radius:7px;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;">오늘</button>
-    <button onclick="_calClose()" style="flex:1;background:var(--bg-input,#252b3b);color:var(--text-muted,#9ca3af);border:1px solid var(--border,#2e3348);border-radius:7px;padding:6px 0;font-size:12px;font-weight:600;cursor:pointer;">닫기</button>
+  <div style="display:flex;gap:6px;padding:8px 8px 10px;border-top:1px solid #3a4060;">
+    <button onclick="_calSelectToday()" style="flex:1;background:#6366f1;color:#fff;border:none;border-radius:7px;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;">오늘</button>
+    <button onclick="_calClose()" style="flex:1;background:#2a3145;color:#c0c8dd;border:1px solid #3a4060;border-radius:7px;padding:6px 0;font-size:12px;font-weight:600;cursor:pointer;">닫기</button>
   </div>
 </div>
 
@@ -10180,9 +10180,9 @@ function _calToggleYearPicker() {
     for (let y = cur - 5; y <= cur + 5; y++) {
       const btn = document.createElement('button')
       btn.textContent = y + '년'
-      btn.style.cssText = 'background:' + (y === cur ? 'var(--accent,#6366f1)' : 'var(--bg-input,#252b3b)') +
-        ';color:' + (y === cur ? '#fff' : 'var(--text-muted,#9ca3af)') +
-        ';border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
+      btn.style.cssText = 'background:' + (y === cur ? '#6366f1' : '#2a3145') +
+        ';color:' + (y === cur ? '#fff' : '#c0c8dd') +
+        ';border:1px solid #3a4060;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
       btn.onclick = (function(yr){ return function(){ _calYear=yr; _calToggleYearPicker(); _calFetchHolidays(_calYear, _calMonth, function(){ _calRender() }) } })(y)
       yp.appendChild(btn)
     }
@@ -10273,11 +10273,11 @@ function _calRender() {
 function _calDayStyle(type, isToday, isSelected, isOther) {
   var base = 'border:none;border-radius:6px;padding:0;font-size:13px;font-weight:500;cursor:pointer;width:100%;height:34px;display:flex;align-items:center;justify-content:center;transition:background .1s;position:relative;'
   if (isOther)         base += 'color:#3d4455;background:transparent;cursor:default;'
-  else if (isSelected) base += 'background:var(--accent,#6366f1);color:#fff;font-weight:800;'
-  else if (isToday)    base += 'background:var(--accent,#6366f1)22;color:var(--accent,#6366f1);font-weight:800;outline:1.5px solid var(--accent,#6366f1);outline-offset:-1px;'
+  else if (isSelected) base += 'background:#6366f1;color:#fff;font-weight:800;'
+  else if (isToday)    base += 'background:#6366f122;color:#818cf8;font-weight:800;outline:1.5px solid #6366f1;outline-offset:-1px;'
   else if (type === 'sat') base += 'color:#60a5fa;background:transparent;'
   else if (type === 'sun') base += 'color:#f87171;background:transparent;'
-  else                     base += 'color:var(--text-primary,#e2e8f0);background:transparent;'
+  else                     base += 'color:#e2e8f0;background:transparent;'
   return base
 }
 
