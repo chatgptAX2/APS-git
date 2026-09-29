@@ -5611,11 +5611,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="3">3호기</option>
           </select>
         </div>
-        <div><label class="field-label">생성일 From</label>
-          <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+        <div><label class="field-label">생성일 From <span style="color:#f87171;font-weight:900;">*</span></label>
+          <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
         </div>
-        <div><label class="field-label">생성일 To</label>
-          <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+        <div><label class="field-label">생성일 To <span style="color:#f87171;font-weight:900;">*</span></label>
+          <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
         </div>
         <div><label class="field-label">생성자</label>
           <input class="inp" id="fi-createdBy" placeholder="예: 홍길동">
@@ -7264,12 +7264,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">생성일 (From)</label>
-              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10">
+              <label class="form-label">생성일 (From) <span style="color:#f87171;font-weight:900;">*</span></label>
+              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" style="border-color:#f8717144;">
             </div>
             <div class="form-group">
-              <label class="form-label">생성일 (To)</label>
-              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10">
+              <label class="form-label">생성일 (To) <span style="color:#f87171;font-weight:900;">*</span></label>
+              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" style="border-color:#f8717144;">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -10068,6 +10068,14 @@ async function confirmResetAllData() {
 }
 
 async function runRfcSync() {
+  // ── 날짜 필수 검증 ──────────────────────────────────────────────────
+  const _fiFrom = (document.getElementById('fi-dateFrom')?.value || '').trim()
+  const _fiTo   = (document.getElementById('fi-dateTo')?.value   || '').trim()
+  if (!_fiFrom || !_fiTo) {
+    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜는 필수입니다.</span><br><span style="font-size:13px;color:var(--text-muted);margin-top:6px;display:block;">조회 시작일과 종료일을 모두 입력해 주세요.</span></div>')
+    return
+  }
+
   const params = {
     plant       : document.getElementById('fi-plant').value,
     orderType   : document.getElementById('fi-orderType').value,
@@ -16891,9 +16899,18 @@ async function simGenerate() {
     return
   }
 
-  // ── 날짜 처리: YYYYMMDD 또는 YYYY-MM-DD → YYYY-MM-DD 정규화, 검증 없이 통과
+  // ── 날짜 필수 검증 ──────────────────────────────────────────────────
   const _fromEl = document.getElementById('sim-createdDateFrom')
   const _toEl   = document.getElementById('sim-createdDateTo')
+  const _fromVal = (_fromEl?.value || '').trim()
+  const _toVal   = (_toEl?.value   || '').trim()
+  if (!_fromVal || !_toVal) {
+    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜는 필수입니다.</span><br><span style="font-size:13px;color:var(--text-muted);margin-top:6px;display:block;">조회 시작일과 종료일을 모두 입력해 주세요.</span></div>')
+    return
+  }
+
+  // ── 날짜 처리: YYYYMMDD 또는 YYYY-MM-DD → YYYY-MM-DD 정규화
+  // (검증은 위에서 완료)
   const _toISO  = (v) => { const s=String(v||'').replace(/\D/g,''); return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):v }
   if (_fromEl && _fromEl.value.trim()) _fromEl.value = _toISO(_fromEl.value.trim())
   if (_toEl   && _toEl.value.trim())   _toEl.value   = _toISO(_toEl.value.trim())
