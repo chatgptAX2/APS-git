@@ -17986,7 +17986,7 @@ function _buildComboCardHtml(combo) {
           : ''
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:6px;font-size:14px;font-weight:800;color:var(--text-main);">'+
           (o.paperWidth||o._pw||0).toLocaleString()+'mm'+dwSuffix+'</span>'
-      }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + 미미30 + </span>')
+      }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + </span>')
     }
     const cid = 'combo-check-' + combo.comboId
 
@@ -19046,9 +19046,12 @@ function renderMcPreview() {
       '<span style="font-size:11px;color:var(--text-faint);">(기준 '+minW.toLocaleString()+'~'+maxW.toLocaleString()+'mm)</span>'+
     '</div>'+
     '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">'+
-      effectiveWidths.map(function(w) {
-        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;background:var(--bg-input);border:1px solid var(--border);color:var(--text-main);">'+w.toLocaleString()+'mm</span>'
-      }).join('<span style="color:var(--text-faint);font-size:11px;align-self:center;"> + 미미'+mimi+'+ </span>')+
+      effectiveWidths.map(function(w, idx) {
+        var dn = _mcOrderDwidthMap[idx] || 1
+        var label = w.toLocaleString()+'mm'
+        if (dn >= 2) label += '<sup style="font-size:9px;color:#a78bfa;">×'+dn+'</sup>'
+        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;font-weight:700;background:var(--bg-input);border:1px solid var(--border);color:var(--text-main);">'+label+'</span>'
+      }).join('<span style="color:var(--text-faint);font-size:11px;align-self:center;"> + </span>')+
     '</div>'
 
   if (warn) warn.textContent = ok ? '' : (widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' : '최대 지폭 초과입니다.')
