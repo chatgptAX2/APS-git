@@ -7622,13 +7622,13 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <i class="fas fa-layer-group" style="color:#a78bfa;"></i>조합 구성
             <span id="mc-selected-count" style="font-size:11px;color:var(--text-faint);font-weight:400;"></span>
           </div>
-          <!-- 배폭 버튼 영역 -->
+          <!-- 배폭 일괄 설정 버튼 영역 -->
           <div style="margin-bottom:8px;padding:8px 10px;background:var(--bg-input);border-radius:7px;border:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;font-weight:700;color:var(--text-muted);flex-shrink:0;">배폭 강제:</span>
-            <button onclick="mcApplyDoubleWidth(2)" title="선택된 오더를 2배폭으로 처리" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #a78bfa55;background:#1e1640;color:#a78bfa;cursor:pointer;transition:all .15s;letter-spacing:.3px;">✕2</button>
-            <button onclick="mcApplyDoubleWidth(3)" title="선택된 오더를 3배폭으로 처리" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #60a5fa55;background:#0e1f40;color:#60a5fa;cursor:pointer;transition:all .15s;letter-spacing:.3px;">✕3</button>
-            <button onclick="mcApplyDoubleWidth(4)" title="선택된 오더를 4배폭으로 처리" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #34d39955;background:#0e2a1f;color:#34d399;cursor:pointer;transition:all .15s;letter-spacing:.3px;">✕4</button>
-            <button onclick="mcResetDoubleWidth()" title="배폭 해제" style="padding:4px 10px;font-size:12px;font-weight:700;border-radius:5px;border:1.5px solid #6b728055;background:var(--bg-input);color:var(--text-muted);cursor:pointer;transition:all .15s;">해제</button>
+            <span style="font-size:11px;font-weight:700;color:var(--text-muted);flex-shrink:0;">전체 배폭:</span>
+            <button onclick="mcApplyDoubleWidth(1)" title="전체 오더 배폭 해제(1배)" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #6b728055;background:#1a1a1a;color:#9ca3af;cursor:pointer;transition:all .15s;letter-spacing:.3px;">×1</button>
+            <button onclick="mcApplyDoubleWidth(2)" title="전체 오더를 2배폭으로" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #a78bfa55;background:#1e1640;color:#a78bfa;cursor:pointer;transition:all .15s;letter-spacing:.3px;">×2</button>
+            <button onclick="mcApplyDoubleWidth(3)" title="전체 오더를 3배폭으로" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #60a5fa55;background:#0e1f40;color:#60a5fa;cursor:pointer;transition:all .15s;letter-spacing:.3px;">×3</button>
+            <button onclick="mcApplyDoubleWidth(4)" title="전체 오더를 4배폭으로" style="padding:4px 10px;font-size:12px;font-weight:800;border-radius:5px;border:1.5px solid #34d39955;background:#0e2a1f;color:#34d399;cursor:pointer;transition:all .15s;letter-spacing:.3px;">×4</button>
             <span id="mc-dwidth-info" style="font-size:11px;color:#a78bfa;margin-left:4px;"></span>
           </div>
           <div id="mc-selected-list" style="flex:1;max-height:320px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
@@ -14850,7 +14850,8 @@ var _manualComboSeq  = 9000       // 수기 조합 comboId 시작값 (시스템 
 var _confirmedOrderIds = new Set() // 확정 완료된 오더 orderId/sapOrderNo 집합 (재불러오기 필터용)
 var _editComboId     = null        // 현재 수정 중인 comboId (null = 수기 신규)
 var _editComboOrders = []          // 수정 모달에 임시 보관 중인 오더 목록
-var _mcDoubleWidthN  = 0           // 수기조합 배폭 배수 (0=없음, 2/3/4)
+var _mcDoubleWidthN  = 0           // 수기조합 배폭 배수 (0=없음, 2/3/4) — 전체 일괄 적용용 (레거시)
+var _mcOrderDwidthMap = {}         // 항목별 배폭 배수: key=idx, value=N(1~4, 1=1배=배폭없음)
 
 async function loadSimulation() {
   const timer = _showDataLoading('시뮬레이션 데이터를 불러오는 중...')
@@ -18792,6 +18793,13 @@ function openManualComboModal(comboId, preSelected) {
     // 기존 조합 오더 로드
     var existing = simCombos.find(function(c) { return c.comboId === _editComboId })
     _editComboOrders = existing ? existing.orders.slice() : []
+    // 기존 항목별 배폭 복원 (없으면 1배 기본값)
+    _mcOrderDwidthMap = {}
+    if (existing && existing._orderDwidthMap) {
+      _mcOrderDwidthMap = Object.assign({}, existing._orderDwidthMap)
+    } else {
+      _editComboOrders.forEach(function(_, i) { _mcOrderDwidthMap[i] = 1 })
+    }
   } else {
     if (title) title.textContent = '수기 조합 생성'
     if (saveLabel) saveLabel.textContent = '조합 추가'
@@ -18804,12 +18812,15 @@ function openManualComboModal(comboId, preSelected) {
         if (o) _editComboOrders.push(o)
       })
     }
+    // 신규: 모든 항목 기본값 1배
+    _editComboOrders.forEach(function(_, i) { _mcOrderDwidthMap[i] = 1 })
   }
 
   // 검색 초기화
   var search = document.getElementById('mc-search')
   if (search) search.value = ''
   _mcDoubleWidthN = 0  // 배폭 상태 초기화
+  _mcOrderDwidthMap = {}  // 항목별 배폭 초기화
 
   modal.style.display = 'block'
   renderMcAvailable()
@@ -18823,6 +18834,7 @@ function closeManualComboModal() {
   _editComboId = null
   _editComboOrders = []
   _mcDoubleWidthN = 0
+  _mcOrderDwidthMap = {}
 }
 
 // 모달 — 사용 가능한 오더 목록 렌더
@@ -18887,16 +18899,31 @@ function renderMcSelected() {
     list.innerHTML = _editComboOrders.map(function(o, idx) {
       var pw = o._pw || o.paperWidth || 0
       var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
-      // 배폭 적용 시: 이 오더의 점보롤 폭 표시
+      // 항목별 배폭: _mcOrderDwidthMap[idx] (1=1배/없음, 2/3/4=배폭)
+      var dn = _mcOrderDwidthMap[idx] || 1
       var dwidthBadge = ''
-      if (_mcDoubleWidthN >= 2) {
-        var jumboW = pw * _mcDoubleWidthN + mimi * (_mcDoubleWidthN - 1)
-        dwidthBadge = '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+_mcDoubleWidthN+' → '+jumboW.toLocaleString()+'mm</span>'
+      if (dn >= 2) {
+        var jumboW = pw * dn + mimi * (dn - 1)
+        dwidthBadge = '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
       }
-      return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:center;gap:10px;">'+
+      // 항목별 배폭 버튼: ×1/×2/×3/×4
+      var btnStyle = function(n, col, bg) {
+        var active = (dn === n)
+        return 'onclick="mcSetOrderDwidth('+idx+','+n+')" style="padding:2px 7px;font-size:10px;font-weight:800;border-radius:4px;cursor:pointer;border:1.5px solid '+(active?col+'aa':col+'44')+';background:'+(active?bg:bg+'33')+';color:'+col+';transition:all .1s;'+(active?'box-shadow:0 0 6px '+col+'55;':'')+'">×'+n+'</button>'
+      }
+      var dwidthBtns =
+        '<div style="display:flex;gap:3px;margin-top:5px;align-items:center;">' +
+          '<span style="font-size:10px;color:var(--text-faint);margin-right:2px;">배폭:</span>' +
+          '<button '+btnStyle(1,'#6b7280','#1a1a1a')+ // ×1: 회색
+          '<button '+btnStyle(2,'#a78bfa','#1e1640')+ // ×2: 보라
+          '<button '+btnStyle(3,'#60a5fa','#0e1f40')+ // ×3: 파랑
+          '<button '+btnStyle(4,'#34d399','#0e2a1f')+  // ×4: 초록
+        '</div>'
+      return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:flex-start;gap:10px;">'+
         '<div style="flex:1;min-width:0;">'+
           '<div style="font-size:12px;font-weight:700;font-family:monospace;color:#fb923c;display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+dwidthBadge+'</div>'+
           '<div style="font-size:11px;color:var(--text-muted);">'+o.customerName+' · '+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
+          dwidthBtns+
         '</div>'+
         '<button onclick="mcRemoveOrder('+idx+')" style="width:24px;height:24px;border-radius:5px;border:1px solid #f8717155;background:#1e0909;color:#f87171;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">×</button>'+
       '</div>'
@@ -18917,7 +18944,9 @@ function mcAddOrder(orderId) {
   })
   var o = src.find(function(x) { return x.orderId === oid })
   if (!o) return
+  var newIdx = _editComboOrders.length
   _editComboOrders.push(o)
+  _mcOrderDwidthMap[newIdx] = 1  // 기본값: 1배(배폭 없음)
   renderMcAvailable()
   renderMcSelected()
 }
@@ -18925,26 +18954,49 @@ function mcAddOrder(orderId) {
 // 오더 제거 (Selected에서 제거)
 function mcRemoveOrder(idx) {
   _editComboOrders.splice(idx, 1)
+  // dwidthMap 재정렬: 제거된 idx 이후 항목들을 앞으로 당김
+  var newMap = {}
+  Object.keys(_mcOrderDwidthMap).forEach(function(k) {
+    var ki = Number(k)
+    if (ki < idx) newMap[ki] = _mcOrderDwidthMap[ki]
+    else if (ki > idx) newMap[ki - 1] = _mcOrderDwidthMap[ki]
+    // ki === idx: 제거됨 → newMap에 포함 안 함
+  })
+  _mcOrderDwidthMap = newMap
   renderMcAvailable()
   renderMcSelected()
 }
 
-// ── 수기조합 배폭 강제 적용 (X2/X3/X4) ────────────────────────
-// 선택된 오더가 1개여야 함 — 그 오더를 N배폭 점보롤로 처리
+// ── 수기조합 배폭 강제 적용 (전체 일괄: X1/X2/X3/X4) ────────────────────────
 function mcApplyDoubleWidth(n) {
   if (!_editComboOrders.length) { toast('먼저 오더를 1개 이상 선택하세요.', 'warn'); return }
   _mcDoubleWidthN = n
+  // 전체 항목에 일괄 적용
+  _editComboOrders.forEach(function(_, idx) {
+    _mcOrderDwidthMap[idx] = n
+  })
   var infoEl = document.getElementById('mc-dwidth-info')
-  if (infoEl) infoEl.textContent = '× ' + n + ' 배폭 적용 중'
+  if (infoEl) infoEl.textContent = n >= 2 ? '전체 × ' + n + ' 배폭 적용' : '전체 배폭 해제'
   renderMcSelected()
 }
 
-// 배폭 해제
+// 배폭 해제 (전체)
 function mcResetDoubleWidth() {
   _mcDoubleWidthN = 0
+  // 전체 항목을 1배(배폭 없음)로
+  _editComboOrders.forEach(function(_, idx) {
+    _mcOrderDwidthMap[idx] = 1
+  })
   var infoEl = document.getElementById('mc-dwidth-info')
   if (infoEl) infoEl.textContent = ''
   renderMcSelected()
+}
+
+// ── 항목별 배폭 변경 ────────────────────────────────────────────
+function mcSetOrderDwidth(idx, n) {
+  _mcOrderDwidthMap[idx] = n
+  renderMcSelected()
+  renderMcPreview()
 }
 
 // 수기 조합 미리보기 계산
@@ -18964,9 +19016,10 @@ function renderMcPreview() {
   var orders = _editComboOrders
   var widths = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
-  // 배폭 적용 시: 오더별 실제 점보롤 폭으로 치환
-  var effectiveWidths = widths.map(function(w) {
-    return (_mcDoubleWidthN >= 2) ? (w * _mcDoubleWidthN + mimi * (_mcDoubleWidthN - 1)) : w
+  // 항목별 배폭 적용: 오더별 실제 점보롤 폭으로 치환
+  var effectiveWidths = widths.map(function(w, idx) {
+    var dn = _mcOrderDwidthMap[idx] || 1
+    return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
   })
   var widthSum = effectiveWidths.reduce(function(s,w) { return s+w }, 0) + (effectiveWidths.length > 1 ? mimi * (effectiveWidths.length - 1) : 0)
   var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
@@ -19010,9 +19063,10 @@ function saveManualCombo() {
   var orders  = _editComboOrders.slice()
   var widths  = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
-  // 배폭 적용 시: 점보롤 폭으로 widthSum 계산
-  var effectiveWidths = widths.map(function(w) {
-    return (_mcDoubleWidthN >= 2) ? (w * _mcDoubleWidthN + mimi * (_mcDoubleWidthN - 1)) : w
+  // 항목별 배폭 적용: 점보롤 폭으로 widthSum 계산
+  var effectiveWidths = widths.map(function(w, idx) {
+    var dn = _mcOrderDwidthMap[idx] || 1
+    return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
   })
   var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0) + (effectiveWidths.length > 1 ? mimi * (effectiveWidths.length - 1) : 0)
   var totalTon= orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
@@ -19055,6 +19109,8 @@ function saveManualCombo() {
     combo.lossRate    = lossRate
     combo.maxWidth    = maxW
     combo._isManual   = true
+    combo._orderDwidthMap = Object.assign({}, _mcOrderDwidthMap)  // 항목별 배폭 저장
+    combo._isDWidthForced = orders.some(function(_, i){ return (_mcOrderDwidthMap[i]||1) >= 2 })
     combo._cachedCardHtml = null   // 캐시 무효화 → 재렌더
 
     toast('조합 #' + _editComboId + ' 수정 완료', 'ok')
@@ -19079,9 +19135,10 @@ function saveManualCombo() {
       belowMinWidth: widthSum < (machineNo === '2' ? (cc.m2MinWidth||2400) : (cc.m3MinWidth||3300)),
       _isManual   : true,
       _cachedCardHtml: null,
-      // 배폭 강제 적용 정보
-      _isDWidthForced : _mcDoubleWidthN >= 2,
-      _dwidthN        : _mcDoubleWidthN >= 2 ? _mcDoubleWidthN : null,
+      // 항목별 배폭 정보
+      _orderDwidthMap : Object.assign({}, _mcOrderDwidthMap),
+      _isDWidthForced : orders.some(function(_, i){ return (_mcOrderDwidthMap[i]||1) >= 2 }),
+      _dwidthN        : null,  // 항목별이므로 단일값 사용 안 함
     }
     simCombos.push(newCombo)
 
