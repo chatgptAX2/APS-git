@@ -14887,6 +14887,7 @@ var _editComboId     = null        // 현재 수정 중인 comboId (null = 수�
 var _editComboOrders = []          // 수정 모달에 임시 보관 중인 오더 목록
 var _mcDoubleWidthN  = 0           // 수기조합 배폭 배수 (0=없음, 2/3/4) — 전체 일괄 적용용 (레거시)
 var _mcOrderDwidthMap = {}         // 항목별 배폭 배수: key=idx, value=N(1~4, 1=1배=배폭없음)
+var _mcOrderMimiMap = {}           // 항목별 미미값: key=idx, value=mm수치 (기본값: getConstraints().mimi)
 var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미배치 / 'assigned'=배치된 오더
 
 async function loadSimulation() {
@@ -18029,16 +18030,20 @@ function _buildComboCardHtml(combo) {
       var _mimi4bar = _cc4bar.mimi || 30
       widthBars = combo.orders.map(function(o, _oIdx) {
         var pw = o.paperWidth || o._pw || 0
-        // 수기조합: _orderDwidthMap에서 항목별 배폭 배수 읽기
+        // 수기조합: _orderDwidthMap에서 항목별 배폭 배수, _orderMimiMap에서 항목별 미미값 읽기
         var manualDn = (combo._isManual && combo._orderDwidthMap)
           ? (combo._orderDwidthMap[_oIdx] || 1)
           : 1
+        // per-order mimi: combo._orderMimiMap에 있으면 사용, 없으면 제약조건 기본값
+        var barMimi = (combo._isManual && combo._orderMimiMap && combo._orderMimiMap[_oIdx] != null)
+          ? combo._orderMimiMap[_oIdx]
+          : _mimi4bar
         if (manualDn >= 2) {
           // 수기조합 배폭: 점보롤 폭 = pw * N + mimi * (N-1)
-          var jumboW4bar = pw * manualDn + _mimi4bar * (manualDn - 1)
+          var jumboW4bar = pw * manualDn + barMimi * (manualDn - 1)
           return '<span style="display:inline-flex;align-items:center;gap:3px;padding:5px 10px;margin:2px;background:var(--badge-dwidth-bg);border:1.5px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);">'+
             pw.toLocaleString()+'mm'+
-            '<span style="font-size:10px;opacity:.8;font-weight:600;margin:0 1px;">×'+manualDn+'+미미</span>'+
+            '<span style="font-size:10px;opacity:.8;font-weight:600;margin:0 1px;">×'+manualDn+'+'+barMimi+'</span>'+
             '<span style="color:#f59e0b;font-weight:700;margin:0 2px;">→</span>'+
             '<span style="color:#fff;font-weight:800;">'+jumboW4bar.toLocaleString()+'mm</span>'+
             '<span style="font-size:9px;opacity:.7;margin-left:2px;">점보</span>'+
@@ -18510,13 +18515,17 @@ function _buildComboCardHtml(combo) {
                   : 1
                 var _cc4row   = getConstraints()
                 var _mimi4row = _cc4row.mimi || 30
+                // per-order mimi: combo._orderMimiMap에 있으면 사용
+                var _rowMimi = (combo._isManual && combo._orderMimiMap && combo._orderMimiMap[_displayIdx] != null)
+                  ? combo._orderMimiMap[_displayIdx]
+                  : _mimi4row
                 if (_manualDn >= 2) {
                   // 수기조합 배폭 행: 원본폭 × N + 미미 → 점보롤 폭 표시
-                  var _manJumboW = origPw * _manualDn + _mimi4row * (_manualDn - 1)
+                  var _manJumboW = origPw * _manualDn + _rowMimi * (_manualDn - 1)
                   widthCellHtml =
                     origPwLabel +
                     '<div style="margin-top:3px;display:flex;align-items:center;flex-wrap:wrap;gap:3px;">' +
-                      '<span style="color:var(--text-faint);font-size:10px;">×'+_manualDn+' + 미미'+_mimi4row+'mm</span>' +
+                      '<span style="color:var(--text-faint);font-size:10px;">×'+_manualDn+' + 미미'+_rowMimi+'mm</span>' +
                       '<span style="color:#f59e0b;font-weight:700;">→</span>' +
                       '<span style="display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
                         '⚡점보 '+_manJumboW.toLocaleString()+'mm'+
@@ -18880,10 +18889,18 @@ function openManualComboModal(comboId, preSelected) {
     _editComboOrders = existing ? existing.orders.slice() : []
     // 기존 항목별 배폭 복원 (없으면 1배 기본값)
     _mcOrderDwidthMap = {}
+    _mcOrderMimiMap = {}
+    var _defaultMimi = (getConstraints().mimi || 30)
     if (existing && existing._orderDwidthMap) {
       _mcOrderDwidthMap = Object.assign({}, existing._orderDwidthMap)
     } else {
       _editComboOrders.forEach(function(_, i) { _mcOrderDwidthMap[i] = 1 })
+    }
+    // 기존 항목별 미미값 복원 (없으면 제약조건 기본값)
+    if (existing && existing._orderMimiMap) {
+      _mcOrderMimiMap = Object.assign({}, existing._orderMimiMap)
+    } else {
+      _editComboOrders.forEach(function(_, i) { _mcOrderMimiMap[i] = _defaultMimi })
     }
   } else {
     if (title) title.textContent = '수기 조합 생성'
@@ -18898,7 +18915,11 @@ function openManualComboModal(comboId, preSelected) {
       })
     }
     // 신규: 모든 항목 기본값 1배
-    _editComboOrders.forEach(function(_, i) { _mcOrderDwidthMap[i] = 1 })
+    var _defMimi = (getConstraints().mimi || 30)
+    _editComboOrders.forEach(function(_, i) {
+      _mcOrderDwidthMap[i] = 1
+      _mcOrderMimiMap[i] = _defMimi
+    })
   }
 
   // 검색 초기화
@@ -18910,6 +18931,7 @@ function openManualComboModal(comboId, preSelected) {
   if (srchBw) srchBw.value = ''
   _mcDoubleWidthN = 0  // 배폭 상태 초기화
   _mcOrderDwidthMap = {}  // 항목별 배폭 초기화
+  _mcOrderMimiMap = {}    // 항목별 미미값 초기화
   _mcTab = 'unassigned'  // 탭 초기화: 미배치 탭으로
 
   modal.style.display = 'block'
@@ -18925,6 +18947,7 @@ function closeManualComboModal() {
   _editComboOrders = []
   _mcDoubleWidthN = 0
   _mcOrderDwidthMap = {}
+  _mcOrderMimiMap = {}
   _mcTab = 'unassigned'
 }
 
@@ -19060,15 +19083,17 @@ function renderMcSelected() {
     list.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-faint);font-size:12px;border:2px dashed var(--border);border-radius:8px;">왼쪽에서 오더를 클릭해 추가하세요.</div>'
   } else {
     var cc = getConstraints()
-    var mimi = cc.mimi || 30
+    var defaultMimi = cc.mimi || 30
     list.innerHTML = _editComboOrders.map(function(o, idx) {
       var pw = o._pw || o.paperWidth || 0
       var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
       // 항목별 배폭: _mcOrderDwidthMap[idx] (1=1배/없음, 2/3/4=배폭)
       var dn = _mcOrderDwidthMap[idx] || 1
+      // 항목별 미미: _mcOrderMimiMap[idx]
+      var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : defaultMimi
       var dwidthBadge = ''
       if (dn >= 2) {
-        var jumboW = pw * dn + mimi * (dn - 1)
+        var jumboW = pw * dn + orderMimi * (dn - 1)
         dwidthBadge = '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
       }
       // 항목별 배폭 버튼: ×1/×2/×3/×4
@@ -19076,13 +19101,23 @@ function renderMcSelected() {
         var active = (dn === n)
         return 'onclick="mcSetOrderDwidth('+idx+','+n+')" style="padding:2px 7px;font-size:10px;font-weight:800;border-radius:4px;cursor:pointer;border:1.5px solid '+(active?col+'aa':col+'44')+';background:'+(active?bg:bg+'33')+';color:'+col+';transition:all .1s;'+(active?'box-shadow:0 0 6px '+col+'55;':'')+'">×'+n+'</button>'
       }
+      // 미미 입력 필드 (배폭 ≥2 일 때 강조, 항상 표시)
+      var mimiInputStyle = dn >= 2
+        ? 'width:48px;padding:2px 5px;font-size:11px;font-weight:700;border-radius:4px;border:1.5px solid #a78bfa88;background:#1e1640;color:#c4b5fd;text-align:center;outline:none;'
+        : 'width:48px;padding:2px 5px;font-size:11px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);text-align:center;outline:none;'
       var dwidthBtns =
-        '<div style="display:flex;gap:3px;margin-top:5px;align-items:center;">' +
+        '<div style="display:flex;gap:3px;margin-top:5px;align-items:center;flex-wrap:wrap;">' +
           '<span style="font-size:10px;color:var(--text-faint);margin-right:2px;">배폭:</span>' +
           '<button '+btnStyle(1,'#6b7280','#1a1a1a')+ // ×1: 회색
           '<button '+btnStyle(2,'#a78bfa','#1e1640')+ // ×2: 보라
           '<button '+btnStyle(3,'#60a5fa','#0e1f40')+ // ×3: 파랑
           '<button '+btnStyle(4,'#34d399','#0e2a1f')+  // ×4: 초록
+          '<span style="margin-left:8px;font-size:10px;color:var(--text-faint);">미미:</span>' +
+          '<input type="number" id="mc-mimi-'+idx+'" value="'+orderMimi+'" min="0" max="200" '+
+            'onchange="mcSetOrderMimi('+idx+', this.value)" '+
+            'oninput="mcSetOrderMimi('+idx+', this.value)" '+
+            'style="'+mimiInputStyle+'" title="이 오더의 미미값 (mm)" />' +
+          '<span style="font-size:10px;color:var(--text-faint);">mm</span>' +
         '</div>'
       return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:flex-start;gap:10px;">'+
         '<div style="flex:1;min-width:0;">'+
@@ -19112,6 +19147,7 @@ function mcAddOrder(orderId) {
   var newIdx = _editComboOrders.length
   _editComboOrders.push(o)
   _mcOrderDwidthMap[newIdx] = 1  // 기본값: 1배(배폭 없음)
+  _mcOrderMimiMap[newIdx] = (getConstraints().mimi || 30)  // 기본값: 제약조건 미미값
   renderMcAvailable()
   renderMcSelected()
 }
@@ -19121,13 +19157,20 @@ function mcRemoveOrder(idx) {
   _editComboOrders.splice(idx, 1)
   // dwidthMap 재정렬: 제거된 idx 이후 항목들을 앞으로 당김
   var newMap = {}
+  var newMimiMap = {}
   Object.keys(_mcOrderDwidthMap).forEach(function(k) {
     var ki = Number(k)
     if (ki < idx) newMap[ki] = _mcOrderDwidthMap[ki]
     else if (ki > idx) newMap[ki - 1] = _mcOrderDwidthMap[ki]
     // ki === idx: 제거됨 → newMap에 포함 안 함
   })
+  Object.keys(_mcOrderMimiMap).forEach(function(k) {
+    var ki = Number(k)
+    if (ki < idx) newMimiMap[ki] = _mcOrderMimiMap[ki]
+    else if (ki > idx) newMimiMap[ki - 1] = _mcOrderMimiMap[ki]
+  })
   _mcOrderDwidthMap = newMap
+  _mcOrderMimiMap = newMimiMap
   renderMcAvailable()
   renderMcSelected()
 }
@@ -19164,6 +19207,18 @@ function mcSetOrderDwidth(idx, n) {
   renderMcPreview()
 }
 
+// ── 항목별 미미값 변경 ────────────────────────────────────────────
+function mcSetOrderMimi(idx, val) {
+  var v = parseInt(val, 10)
+  if (isNaN(v) || v < 0) v = 0
+  if (v > 500) v = 500
+  _mcOrderMimiMap[idx] = v
+  // 입력 필드 값 업데이트 (숫자 정규화)
+  var el = document.getElementById('mc-mimi-'+idx)
+  if (el && el.value !== String(v)) el.value = String(v)
+  renderMcPreview()
+}
+
 // 수기 조합 미리보기 계산
 function renderMcPreview() {
   var prev = document.getElementById('mc-preview')
@@ -19181,10 +19236,11 @@ function renderMcPreview() {
   var orders = _editComboOrders
   var widths = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
-  // 항목별 배폭 적용: 오더별 실제 점보롤 폭으로 치환
+  // 항목별 배폭 적용: 오더별 실제 점보롤 폭으로 치환 (per-order mimi 사용)
   var effectiveWidths = widths.map(function(w, idx) {
     var dn = _mcOrderDwidthMap[idx] || 1
-    return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
+    var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
+    return dn >= 2 ? (w * dn + orderMimi * (dn - 1)) : w
   })
   // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
   var widthSum = effectiveWidths.reduce(function(s,w) { return s+w }, 0)
@@ -19215,16 +19271,16 @@ function renderMcPreview() {
       effectiveWidths.map(function(w, idx) {
         var dn = _mcOrderDwidthMap[idx] || 1
         var pw = widths[idx]
-        // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미)" 형태로 표시
-        // ×N 위첨자는 제거 — effectiveW 자체가 이미 미미 포함된 최종 점보롤 폭임
-        var inner = '<span style="font-weight:700;color:var(--text-main);">'+w.toLocaleString()+'mm</span>'
+        var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
+        // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미값)" 형태로 표시
+        var inner = '<span style="font-weight:800;color:#f1f5f9;font-size:13px;">'+w.toLocaleString()+'mm</span>'
         if (dn >= 2) {
-          inner += '<span style="font-size:9px;color:#a78bfa;margin-left:3px;">('+pw.toLocaleString()+'×'+dn+'+미미)</span>'
+          inner += '<span style="font-size:10px;color:#e2e8f0;margin-left:4px;font-weight:600;white-space:nowrap;">('+pw.toLocaleString()+'×'+dn+'+'+orderMimi+')</span>'
         }
-        var borderCol = dn >= 2 ? '#a78bfa55' : 'var(--border)'
-        var bgCol     = dn >= 2 ? '#1e164088' : 'var(--bg-input)'
-        return '<span style="padding:3px 10px;border-radius:5px;font-size:12px;background:'+bgCol+';border:1px solid '+borderCol+';display:inline-flex;align-items:center;gap:2px;">'+inner+'</span>'
-      }).join('<span style="color:var(--text-faint);font-size:11px;"> + </span>')+
+        var borderCol = dn >= 2 ? '#a78bfa88' : '#475569'
+        var bgCol     = dn >= 2 ? '#2d1f60' : '#1e293b'
+        return '<span style="padding:4px 12px;border-radius:6px;font-size:13px;background:'+bgCol+';border:1.5px solid '+borderCol+';display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px #0006;">'+inner+'</span>'
+      }).join('<span style="color:#94a3b8;font-size:12px;font-weight:700;margin:0 2px;"> + </span>')+
     '</div>'
 
   if (warn) warn.textContent = ok ? '' : (widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' : '최대 지폭 초과입니다.')
@@ -19239,10 +19295,11 @@ function saveManualCombo() {
   var orders  = _editComboOrders.slice()
   var widths  = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
-  // 항목별 배폭 적용: 점보롤 폭으로 widthSum 계산
+  // 항목별 배폭 적용: 점보롤 폭으로 widthSum 계산 (per-order mimi 사용)
   var effectiveWidths = widths.map(function(w, idx) {
     var dn = _mcOrderDwidthMap[idx] || 1
-    return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
+    var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
+    return dn >= 2 ? (w * dn + orderMimi * (dn - 1)) : w
   })
   // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
   var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0)
@@ -19287,6 +19344,7 @@ function saveManualCombo() {
     combo.maxWidth    = maxW
     combo._isManual   = true
     combo._orderDwidthMap = Object.assign({}, _mcOrderDwidthMap)  // 항목별 배폭 저장
+    combo._orderMimiMap   = Object.assign({}, _mcOrderMimiMap)    // 항목별 미미값 저장
     combo._isDWidthForced = orders.some(function(_, i){ return (_mcOrderDwidthMap[i]||1) >= 2 })
     combo._cachedCardHtml = null   // 캐시 무효화 → 재렌더
 
@@ -19314,6 +19372,7 @@ function saveManualCombo() {
       _cachedCardHtml: null,
       // 항목별 배폭 정보
       _orderDwidthMap : Object.assign({}, _mcOrderDwidthMap),
+      _orderMimiMap   : Object.assign({}, _mcOrderMimiMap),   // 항목별 미미값
       _isDWidthForced : orders.some(function(_, i){ return (_mcOrderDwidthMap[i]||1) >= 2 }),
       _dwidthN        : null,  // 항목별이므로 단일값 사용 안 함
     }
