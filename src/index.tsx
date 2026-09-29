@@ -19021,7 +19021,8 @@ function renderMcPreview() {
     var dn = _mcOrderDwidthMap[idx] || 1
     return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
   })
-  var widthSum = effectiveWidths.reduce(function(s,w) { return s+w }, 0) + (effectiveWidths.length > 1 ? mimi * (effectiveWidths.length - 1) : 0)
+  // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
+  var widthSum = effectiveWidths.reduce(function(s,w) { return s+w }, 0)
   var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
 
   // 호기 (다수면 첫 번째 기준)
@@ -19071,7 +19072,8 @@ function saveManualCombo() {
     var dn = _mcOrderDwidthMap[idx] || 1
     return dn >= 2 ? (w * dn + mimi * (dn - 1)) : w
   })
-  var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0) + (effectiveWidths.length > 1 ? mimi * (effectiveWidths.length - 1) : 0)
+  // widthSum: effectiveWidths 단순 합산 (오더 간 미미 없음 — 미미는 N배폭 내부에서만 적용)
+  var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0)
   var totalTon= orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
   var machineNo = orders[0]._machineNoResolved || orders[0].machineNo || ''
   var basisWeight = orders[0].basisWeight || 0
