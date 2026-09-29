@@ -5612,10 +5612,16 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 From <span style="color:#f87171;font-weight:900;">*</span></label>
-          <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'fi-dateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div><label class="field-label">생성일 To <span style="color:#f87171;font-weight:900;">*</span></label>
-          <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'fi-dateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div><label class="field-label">생성자</label>
           <input class="inp" id="fi-createdBy" placeholder="예: 홍길동">
@@ -5754,13 +5760,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 From</label>
-            <input type="text" class="inp" id="rf-dateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
-              style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <input type="text" class="inp" id="rf-dateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+                style="width:110px;height:28px;padding:3px 8px;font-size:12px;">
+              <button class="cal-icon-btn" onclick="_calOpen(this,'rf-dateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:12px;line-height:1;flex-shrink:0;height:28px;"><i class="fas fa-calendar-alt"></i></button>
+            </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 To</label>
-            <input type="text" class="inp" id="rf-dateTo" placeholder="20261231" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
-              style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <input type="text" class="inp" id="rf-dateTo" placeholder="20261231" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+                style="width:110px;height:28px;padding:3px 8px;font-size:12px;">
+              <button class="cal-icon-btn" onclick="_calOpen(this,'rf-dateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:12px;line-height:1;flex-shrink:0;height:28px;"><i class="fas fa-calendar-alt"></i></button>
+            </div>
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성자</label>
@@ -5871,10 +5883,16 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 (From)</label>
-          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'lq-createdDateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div><label class="field-label">생성일 (To)</label>
-          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'lq-createdDateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
       </div>
     </div>
@@ -6161,10 +6179,16 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">계획시작일 From</label>
-          <input class="inp" id="pl-planFrom" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" id="pl-planFrom" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'pl-planFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div><label class="field-label">계획시작일 To</label>
-          <input class="inp" id="pl-planTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input class="inp" id="pl-planTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'pl-planTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="filterProdList()"><i class="fas fa-search"></i> 조회</button>
@@ -7265,11 +7289,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (From) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+                <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+              </div>
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (To) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+              <div style="display:flex;align-items:center;gap:4px;">
+                <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+                <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+              </div>
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -7833,7 +7863,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div>
           <label class="field-label">기간</label>
-          <input id="sh-filter-date" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="sh-filter-date" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'sh-filter-date')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="resetSimHistoryFilter()"><i class="fas fa-undo"></i> 초기화</button>
@@ -8866,6 +8899,49 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 </div>
 
 <div id="toast"></div>
+
+<!-- ╔══════════════════════════════════════════════════════════════╗
+     ║  공통 날짜 캘린더 팝업                                       ║
+     ╚══════════════════════════════════════════════════════════════╝ -->
+<div id="date-cal-popup" style="
+  display:none;
+  position:fixed;
+  z-index:99999;
+  background:var(--bg-card,#1e2330);
+  border:1.5px solid var(--border,#2e3348);
+  border-radius:12px;
+  box-shadow:0 8px 32px #0008,0 2px 8px #0004;
+  padding:0;
+  min-width:280px;
+  user-select:none;
+  overflow:hidden;
+">
+  <!-- 헤더: 월 이동 -->
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;background:var(--bg-sidebar,#161b27);border-bottom:1px solid var(--border,#2e3348);">
+    <button onclick="_calPrevMonth()" style="background:none;border:none;color:var(--text-muted,#9ca3af);cursor:pointer;font-size:16px;padding:2px 8px;border-radius:6px;line-height:1;" title="이전 달">&#8249;</button>
+    <span id="cal-month-label" style="font-size:14px;font-weight:700;color:var(--text-primary,#e2e8f0);letter-spacing:.04em;cursor:pointer;" onclick="_calToggleYearPicker()" title="연도 선택">2026년 1월</span>
+    <button onclick="_calNextMonth()" style="background:none;border:none;color:var(--text-muted,#9ca3af);cursor:pointer;font-size:16px;padding:2px 8px;border-radius:6px;line-height:1;" title="다음 달">&#8250;</button>
+  </div>
+  <!-- 연도 빠른 선택 (토글) -->
+  <div id="cal-year-picker" style="display:none;padding:10px 12px;background:var(--bg-sidebar,#161b27);border-bottom:1px solid var(--border,#2e3348);flex-wrap:wrap;gap:4px;justify-content:center;"></div>
+  <!-- 요일 헤더 -->
+  <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:8px 10px 4px;">
+    <div style="text-align:center;font-size:11px;font-weight:700;color:#f87171;padding:2px 0;">일</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">월</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">화</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">수</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">목</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:var(--text-subtle,#6b7280);padding:2px 0;">금</div>
+    <div style="text-align:center;font-size:11px;font-weight:700;color:#60a5fa;padding:2px 0;">토</div>
+  </div>
+  <!-- 날짜 그리드 -->
+  <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:2px 10px 10px;"></div>
+  <!-- 하단: 오늘/닫기 -->
+  <div style="display:flex;gap:6px;padding:8px 10px 10px;border-top:1px solid var(--border,#2e3348);">
+    <button onclick="_calSelectToday()" style="flex:1;background:var(--accent,#6366f1);color:#fff;border:none;border-radius:7px;padding:6px 0;font-size:12px;font-weight:700;cursor:pointer;">오늘</button>
+    <button onclick="_calClose()" style="flex:1;background:var(--bg-input,#252b3b);color:var(--text-muted,#9ca3af);border:1px solid var(--border,#2e3348);border-radius:7px;padding:6px 0;font-size:12px;font-weight:600;cursor:pointer;">닫기</button>
+  </div>
+</div>
 
 <script>
 const API = ''
@@ -9918,6 +9994,225 @@ function _dateApply(txtEl) {
 }
 // 하위 호환 — 단독 text 필드(data-target 없고 _date 형제도 없는 경우)
 function autoDateFormat(el) { _dateApply(el) }
+
+/* ══════════════════════════════════════════════════════════════════
+   공통 날짜 캘린더 팝업
+   사용법: <button onclick="_calOpen(this,'input-id')">📅</button>
+   - 아이콘 버튼 클릭 → 팝업 오픈, 해당 input에 YYYY-MM-DD 입력
+   - 토요일: 파란색, 일요일: 빨간색
+   - 공휴일: Google Calendar API 연동 후 빨간색 (준비 중)
+══════════════════════════════════════════════════════════════════ */
+var _calTargetId = ''      // 현재 팝업이 연결된 input id
+var _calYear     = 2026
+var _calMonth    = 1       // 1-based
+var _calHolidays = {}      // { 'YYYY-MM-DD': '공휴일명' } — 추후 API 연동
+var _calFetchedMonths = {} // 이미 조회한 월 캐시 (준비용)
+
+/** 캘린더 팝업 열기 */
+function _calOpen(triggerEl, inputId) {
+  _calTargetId = inputId
+  const inp = document.getElementById(inputId)
+  // 현재 input 값으로 초기 연/월 결정
+  if (inp && inp.value) {
+    const s = inp.value.replace(/\D/g,'')
+    if (s.length >= 6) {
+      const y = +s.slice(0,4), m = +s.slice(4,6)
+      if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12) { _calYear = y; _calMonth = m }
+    }
+  } else {
+    const now = new Date()
+    _calYear  = now.getFullYear()
+    _calMonth = now.getMonth() + 1
+  }
+  _calRender()
+  // 팝업 위치: 트리거 버튼 기준 아래
+  const popup = document.getElementById('date-cal-popup')
+  if (!popup) return
+  popup.style.display = 'block'
+  const rect = triggerEl.getBoundingClientRect()
+  const pw   = popup.offsetWidth  || 280
+  const ph   = popup.offsetHeight || 320
+  let left   = rect.left + window.scrollX
+  let top    = rect.bottom + window.scrollY + 4
+  // 화면 오른쪽 벗어남 방지
+  if (left + pw > window.innerWidth - 8) left = window.innerWidth - pw - 8
+  // 화면 아래 벗어남 방지 → 위로 표시
+  if (rect.bottom + ph + 8 > window.innerHeight) top = rect.top + window.scrollY - ph - 4
+  popup.style.left = left + 'px'
+  popup.style.top  = top  + 'px'
+}
+
+/** 캘린더 팝업 닫기 */
+function _calClose() {
+  const popup = document.getElementById('date-cal-popup')
+  if (popup) popup.style.display = 'none'
+  // 연도 피커도 닫기
+  const yp = document.getElementById('cal-year-picker')
+  if (yp) yp.style.display = 'none'
+}
+
+/** 이전 달 */
+function _calPrevMonth() {
+  _calMonth--
+  if (_calMonth < 1) { _calMonth = 12; _calYear-- }
+  _calRender()
+}
+
+/** 다음 달 */
+function _calNextMonth() {
+  _calMonth++
+  if (_calMonth > 12) { _calMonth = 1; _calYear++ }
+  _calRender()
+}
+
+/** 오늘 선택 */
+function _calSelectToday() {
+  const now = new Date()
+  const iso = now.getFullYear() + '-' +
+    String(now.getMonth()+1).padStart(2,'0') + '-' +
+    String(now.getDate()).padStart(2,'0')
+  _calPickDate(iso)
+}
+
+/** 날짜 선택 → input에 값 설정 */
+function _calPickDate(iso) {
+  const inp = document.getElementById(_calTargetId)
+  if (inp) {
+    inp.value = iso
+    inp.style.borderColor = ''
+    inp.dispatchEvent(new Event('change', {bubbles:true}))
+    inp.dispatchEvent(new Event('blur',   {bubbles:true}))
+    // onchange 핸들러 직접 실행 (이벤트 dispatch로 안 될 때 대비)
+    if (typeof inp.onchange === 'function') inp.onchange.call(inp)
+    _dateApply(inp)
+  }
+  _calClose()
+}
+
+/** 연도 빠른 선택 토글 */
+function _calToggleYearPicker() {
+  const yp = document.getElementById('cal-year-picker')
+  if (!yp) return
+  if (yp.style.display === 'none' || yp.style.display === '') {
+    // 현재 연도 ±5년 범위 버튼 생성
+    yp.innerHTML = ''
+    yp.style.display = 'flex'
+    const cur = _calYear
+    for (let y = cur - 5; y <= cur + 5; y++) {
+      const btn = document.createElement('button')
+      btn.textContent = y + '년'
+      btn.style.cssText = 'background:' + (y === cur ? 'var(--accent,#6366f1)' : 'var(--bg-input,#252b3b)') +
+        ';color:' + (y === cur ? '#fff' : 'var(--text-muted,#9ca3af)') +
+        ';border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
+      btn.onclick = (function(yr){ return function(){ _calYear=yr; _calToggleYearPicker(); _calRender() } })(y)
+      yp.appendChild(btn)
+    }
+  } else {
+    yp.style.display = 'none'
+  }
+}
+
+/** 달력 그리드 렌더링 */
+function _calRender() {
+  const label = document.getElementById('cal-month-label')
+  if (label) label.textContent = _calYear + '년 ' + _calMonth + '월'
+
+  const grid = document.getElementById('cal-grid')
+  if (!grid) return
+  grid.innerHTML = ''
+
+  // 현재 선택된 값
+  const inp = document.getElementById(_calTargetId)
+  var selectedISO = ''
+  if (inp && inp.value) {
+    const s = inp.value.replace(/\D/g,'')
+    if (s.length >= 8) selectedISO = s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)
+  }
+
+  // 오늘
+  const now = new Date()
+  const todayISO = now.getFullYear() + '-' +
+    String(now.getMonth()+1).padStart(2,'0') + '-' +
+    String(now.getDate()).padStart(2,'0')
+
+  // 해당 월 첫째 날 요일(0=일)
+  const firstDay  = new Date(_calYear, _calMonth - 1, 1).getDay()
+  // 해당 월 마지막 날
+  const lastDate  = new Date(_calYear, _calMonth, 0).getDate()
+  // 이전 달 마지막 날
+  const prevLast  = new Date(_calYear, _calMonth - 1, 0).getDate()
+
+  // 앞 빈칸 (이전 달 날짜)
+  for (let i = 0; i < firstDay; i++) {
+    const d   = prevLast - firstDay + 1 + i
+    const btn = document.createElement('button')
+    btn.textContent = d
+    btn.style.cssText = _calDayStyle(6 === 0+i ? 'sat' : 0+i === 0 ? 'sun' : 'other', false, false, true)
+    btn.disabled = true
+    grid.appendChild(btn)
+  }
+
+  // 이번 달 날짜
+  for (let d = 1; d <= lastDate; d++) {
+    const iso     = _calYear + '-' + String(_calMonth).padStart(2,'0') + '-' + String(d).padStart(2,'0')
+    const dow     = new Date(_calYear, _calMonth - 1, d).getDay() // 0=일
+    const isToday = (iso === todayISO)
+    const isSel   = (iso === selectedISO)
+    const isHol   = !!_calHolidays[iso]
+    const isSat   = (dow === 6)
+    const isSun   = (dow === 0) || isHol
+
+    const btn = document.createElement('button')
+    btn.textContent = d
+    btn.title = isHol ? _calHolidays[iso] : ''
+    btn.style.cssText = _calDayStyle(isSat ? 'sat' : isSun ? 'sun' : 'normal', isToday, isSel, false)
+    btn.onclick = (function(i){ return function(){ _calPickDate(i) } })(iso)
+    if (isHol) {
+      // 공휴일 점 표시
+      btn.style.position = 'relative'
+      const dot = document.createElement('span')
+      dot.style.cssText = 'position:absolute;bottom:3px;left:50%;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;background:#f87171;'
+      btn.appendChild(dot)
+    }
+    grid.appendChild(btn)
+  }
+
+  // 뒤 빈칸 (다음 달 날짜) — 6줄 고정이 아닌 필요한 만큼
+  const total = firstDay + lastDate
+  const remain = total % 7 === 0 ? 0 : 7 - (total % 7)
+  for (let i = 1; i <= remain; i++) {
+    const dow = (total + i - 1) % 7
+    const btn = document.createElement('button')
+    btn.textContent = i
+    btn.style.cssText = _calDayStyle(dow === 6 ? 'sat' : dow === 0 ? 'sun' : 'other', false, false, true)
+    btn.disabled = true
+    grid.appendChild(btn)
+  }
+}
+
+/** 날짜 버튼 스타일 반환 */
+function _calDayStyle(type, isToday, isSelected, isOther) {
+  var base = 'border:none;border-radius:7px;padding:5px 2px;font-size:13px;font-weight:500;cursor:pointer;width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;transition:background .1s;position:relative;'
+  if (isOther)    base += 'color:#3d4455;background:transparent;cursor:default;'
+  else if (isSelected) base += 'background:var(--accent,#6366f1);color:#fff;font-weight:800;'
+  else if (isToday)    base += 'background:var(--accent,#6366f1)22;color:var(--accent,#6366f1);font-weight:800;outline:1.5px solid var(--accent,#6366f1);'
+  else if (type === 'sat')    base += 'color:#60a5fa;background:transparent;'
+  else if (type === 'sun')    base += 'color:#f87171;background:transparent;'
+  else                        base += 'color:var(--text-primary,#e2e8f0);background:transparent;'
+  if (!isOther && !isSelected) base += 'cursor:pointer;'
+  return base
+}
+
+/** 외부 클릭 시 팝업 닫기 */
+document.addEventListener('mousedown', function(e) {
+  const popup = document.getElementById('date-cal-popup')
+  if (!popup || popup.style.display === 'none') return
+  if (!popup.contains(e.target)) {
+    // 캘린더 아이콘 버튼 클릭은 _calOpen이 처리하므로 제외
+    if (e.target.closest && e.target.closest('.cal-icon-btn')) return
+    _calClose()
+  }
+})
 
 /* ══════════════════════════════════════
    토스트
