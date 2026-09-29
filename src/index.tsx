@@ -18536,11 +18536,19 @@ function _buildComboCardHtml(combo) {
           '</span>'
         }
         var dwInfoBar = enrichDoubleWidthInfo(o, _mach)
-        var dwSuffix = dwInfoBar._isDoubleWidth
-          ? '<span style="font-size:11px;color:var(--badge-dwidth-txt);font-weight:700;vertical-align:super;">×2</span>'
-          : ''
+        if (dwInfoBar._isDoubleWidth) {
+          // 배폭 오더: 점보 폭 + 미미 + 생산길이 표시
+          var _dw_jumbo  = dwInfoBar._jumboWidth  || (pw * 2 + _mimi4bar)
+          var _dw_mimi   = dwInfoBar._jumboWidth  ? (dwInfoBar._jumboWidth - pw * 2) : _mimi4bar
+          var _dw_len    = dwInfoBar._prodLength
+          return '<span style="display:inline-flex;flex-direction:column;align-items:center;gap:1px;padding:4px 10px;margin:2px;background:var(--badge-dwidth-bg);border:1.5px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);">'+
+            '<span>'+pw.toLocaleString()+'mm<sup style="font-size:10px;font-weight:700;">×2</sup></span>'+
+            '<span style="font-size:10px;font-weight:600;opacity:.9;white-space:nowrap;">점보 '+_dw_jumbo.toLocaleString()+'mm / 미미 '+_dw_mimi+'mm</span>'+
+            (_dw_len ? '<span style="font-size:9px;font-weight:500;opacity:.75;white-space:nowrap;">생산 '+_dw_len.toLocaleString()+'m</span>' : '')+
+          '</span>'
+        }
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:6px;font-size:14px;font-weight:800;color:var(--text-main);">'+
-          pw.toLocaleString()+'mm'+dwSuffix+'</span>'
+          pw.toLocaleString()+'mm</span>'
       }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + </span>')
     }
     const cid = 'combo-check-' + combo.comboId
