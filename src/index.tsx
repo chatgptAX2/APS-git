@@ -15639,40 +15639,41 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     }
 
     function checkConstraints(currentOrders, currentRaw, newOrder) {
-      // ── 슬롯 수 체크: proxy는 실제 nWidth만큼 슬롯 소비 ──────────────────
-      var curReal  = realPokCount(currentOrders)
-      var addReal  = orderRealPokCount(newOrder)
-      if (curReal + addReal > maxPok) return false
+      // ── 슬롯 수 체크 ──────────────────────────────────────────────────
+      // 슬롯 = 버킷 내 항목(오더/proxy) 수
+      // proxy도 1슬롯으로 계산 — proxy 내부 nWidth는 개별 점보롤 유효성에서 이미 보장됨
+      // (DWIDTH-BFD 혼폭: proxy 1개 = 점보롤 1개, 일반 오더 = 지폭 1개 → 합산이 maxPok 이하)
+      var curSlots = currentOrders.length
+      var addSlots = 1  // 오더/proxy 1개 추가
+      if (curSlots + addSlots > maxPok) return false
 
       var newRaw    = currentRaw + newOrder._pw
-      var newTotal  = calcTotalW(newRaw, curReal + addReal)
+      var newTotal  = calcTotalW(newRaw, curSlots + addSlots)
 
       // ① 최대 지폭 초과 → 항상 거부
       if (newTotal > maxW) return false
 
       // ② 최소 지폭 검사 (모든 슬롯에서 적용)
       if (minW > 0) {
-        var newRealCount = curReal + addReal
-        if (newRealCount === maxPok) {
+        var newSlotCount = curSlots + addSlots
+        if (newSlotCount === maxPok) {
           // 마지막 슬롯: 완성된 totalW가 minW 미달이면 거부
           if (newTotal < minW) return false
         } else {
           // 중간 슬롯: 남은 슬롯을 최대로 채워도 minW에 못 미치면 거부
-          // maxPerSlot = maxW (1개 슬롯에 최대 maxW까지 올 수 있으므로)
-          // 기존 maxW/maxPok는 너무 보수적 — 단독 대형 오더를 배제해버림
-          var slotsLeft = maxPok - newRealCount
-          var maxPerSlot = maxW  // 슬롯당 최대 기여 = maxW (상한)
+          var slotsLeft = maxPok - newSlotCount
+          var maxPerSlot = maxW
           var bestCaseTotal = newTotal + slotsLeft * maxPerSlot
           if (bestCaseTotal < minW) return false
         }
       }
 
-      // ③ 4폭 최소 폭 조건 (2호기): 실제 지폭 수가 maxPok에 도달할 때
+      // ③ 4폭 최소 폭 조건 (2호기): 슬롯 수가 maxPok에 도달할 때
       //    "4폭 중 최소 1폭이 fourPokMin(630mm) 이상"이어야 함
       //    proxy는 내부 실제 폭으로 펼쳐서 체크
       //    Ex) 970mm proxy(470×2) + 545 + 940 → allW=[470,470,545,940] → 940≥630 → OK ✅
       //    Ex) 970mm proxy(470×2) + 545 + 545 → allW=[470,470,545,545] → 최대545<630 → 거부 ❌
-      if (fourPokMin > 0 && curReal + addReal === maxPok) {
+      if (fourPokMin > 0 && curSlots + addSlots === maxPok) {
         var allW = []
         currentOrders.forEach(function(o) {
           if (o._isDWidthProxy && o._dwidthBkt) {
