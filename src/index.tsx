@@ -8954,13 +8954,18 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   overflow:hidden;
 ">
   <!-- 헤더: 월 이동 -->
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px 10px;background:#1a2035;border-bottom:1px solid #3a4060;">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px 10px;background:#1a2035;border-bottom:1px solid #3a4060;">
     <button onclick="_calPrevMonth()" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:22px;font-weight:bold;padding:2px 10px;border-radius:6px;line-height:1;" title="이전 달">&#8249;</button>
-    <span id="cal-month-label" style="font-size:15px;font-weight:700;color:#ffffff;letter-spacing:.04em;cursor:pointer;" onclick="_calToggleYearPicker()" title="연도 선택">2026년 1월</span>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <button id="cal-year-btn" onclick="_calToggleYearPicker()" style="background:none;border:1px solid transparent;color:#ffffff;cursor:pointer;font-size:15px;font-weight:700;padding:3px 8px;border-radius:6px;letter-spacing:.02em;" title="연도 선택">2026년</button>
+      <button id="cal-month-btn" onclick="_calToggleMonthPicker()" style="background:none;border:1px solid transparent;color:#ffffff;cursor:pointer;font-size:15px;font-weight:700;padding:3px 8px;border-radius:6px;letter-spacing:.02em;" title="월 선택">1월</button>
+    </div>
     <button onclick="_calNextMonth()" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:22px;font-weight:bold;padding:2px 10px;border-radius:6px;line-height:1;" title="다음 달">&#8250;</button>
   </div>
-  <!-- 연도 빠른 선택 (토글) -->
+  <!-- 연도 선택 피커 (토글) -->
   <div id="cal-year-picker" style="display:none;padding:10px 12px;background:#1a2035;border-bottom:1px solid #3a4060;flex-wrap:wrap;gap:4px;justify-content:center;"></div>
+  <!-- 월 선택 피커 (토글) -->
+  <div id="cal-month-picker" style="display:none;padding:10px 12px;background:#1a2035;border-bottom:1px solid #3a4060;flex-wrap:wrap;gap:4px;justify-content:center;"></div>
   <!-- 요일 헤더 -->
   <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:8px 8px 2px;">
     <div style="text-align:center;font-size:11px;font-weight:700;color:#f87171;padding:3px 0;">일</div>
@@ -10125,13 +10130,22 @@ function _calOpen(triggerEl, inputId) {
 function _calClose() {
   const popup = document.getElementById('date-cal-popup')
   if (popup) popup.style.display = 'none'
-  // 연도 피커도 닫기
+  // 년도/월 피커 닫기
   const yp = document.getElementById('cal-year-picker')
-  if (yp) yp.style.display = 'none'
+  if (yp) { yp.style.display = 'none'; yp.innerHTML = '' }
+  const mp = document.getElementById('cal-month-picker')
+  if (mp) { mp.style.display = 'none'; mp.innerHTML = '' }
+  const yBtn = document.getElementById('cal-year-btn'); if(yBtn) yBtn.style.border='1px solid transparent'
+  const mBtn = document.getElementById('cal-month-btn'); if(mBtn) mBtn.style.border='1px solid transparent'
 }
 
 /** 이전 달 */
 function _calPrevMonth() {
+  // 열린 피커 닫기
+  var yp = document.getElementById('cal-year-picker'); if(yp){yp.style.display='none';yp.innerHTML=''}
+  var mp = document.getElementById('cal-month-picker'); if(mp){mp.style.display='none';mp.innerHTML=''}
+  var yBtn = document.getElementById('cal-year-btn'); if(yBtn) yBtn.style.border='1px solid transparent'
+  var mBtn = document.getElementById('cal-month-btn'); if(mBtn) mBtn.style.border='1px solid transparent'
   _calMonth--
   if (_calMonth < 1) { _calMonth = 12; _calYear-- }
   _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
@@ -10139,6 +10153,11 @@ function _calPrevMonth() {
 
 /** 다음 달 */
 function _calNextMonth() {
+  // 열린 피커 닫기
+  var yp = document.getElementById('cal-year-picker'); if(yp){yp.style.display='none';yp.innerHTML=''}
+  var mp = document.getElementById('cal-month-picker'); if(mp){mp.style.display='none';mp.innerHTML=''}
+  var yBtn = document.getElementById('cal-year-btn'); if(yBtn) yBtn.style.border='1px solid transparent'
+  var mBtn = document.getElementById('cal-month-btn'); if(mBtn) mBtn.style.border='1px solid transparent'
   _calMonth++
   if (_calMonth > 12) { _calMonth = 1; _calYear++ }
   _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
@@ -10171,30 +10190,88 @@ function _calPickDate(iso) {
 /** 연도 빠른 선택 토글 */
 function _calToggleYearPicker() {
   const yp = document.getElementById('cal-year-picker')
+  const mp = document.getElementById('cal-month-picker')
+  const yBtn = document.getElementById('cal-year-btn')
   if (!yp) return
-  if (yp.style.display === 'none' || yp.style.display === '') {
-    // 현재 연도 ±5년 범위 버튼 생성
-    yp.innerHTML = ''
-    yp.style.display = 'flex'
-    const cur = _calYear
-    for (let y = cur - 5; y <= cur + 5; y++) {
-      const btn = document.createElement('button')
-      btn.textContent = y + '년'
-      btn.style.cssText = 'background:' + (y === cur ? '#6366f1' : '#2a3145') +
-        ';color:' + (y === cur ? '#fff' : '#c0c8dd') +
-        ';border:1px solid #3a4060;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
-      btn.onclick = (function(yr){ return function(){ _calYear=yr; _calToggleYearPicker(); _calFetchHolidays(_calYear, _calMonth, function(){ _calRender() }) } })(y)
-      yp.appendChild(btn)
-    }
-  } else {
+  // 월 피커가 열려 있으면 먼저 닫기
+  if (mp) { mp.style.display = 'none' }
+  if (mp) { mp.innerHTML = '' }
+  if (yp.style.display !== 'none' && yp.style.display !== '') {
     yp.style.display = 'none'
+    yp.innerHTML = ''
+    if (yBtn) yBtn.style.border = '1px solid transparent'
+    return
+  }
+  // 연도 피커 열기
+  yp.innerHTML = ''
+  yp.style.display = 'flex'
+  if (yBtn) yBtn.style.border = '1px solid #6366f1'
+  const cur = _calYear
+  for (let y = cur - 5; y <= cur + 5; y++) {
+    const btn = document.createElement('button')
+    btn.textContent = y + '년'
+    btn.style.cssText = 'background:' + (y === cur ? '#6366f1' : '#2a3145') +
+      ';color:' + (y === cur ? '#fff' : '#c0c8dd') +
+      ';border:1px solid #3a4060;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;'
+    btn.onclick = (function(yr) {
+      return function() {
+        _calYear = yr
+        yp.style.display = 'none'
+        yp.innerHTML = ''
+        if (yBtn) yBtn.style.border = '1px solid transparent'
+        _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
+      }
+    })(y)
+    yp.appendChild(btn)
+  }
+}
+
+function _calToggleMonthPicker() {
+  const mp = document.getElementById('cal-month-picker')
+  const yp = document.getElementById('cal-year-picker')
+  const mBtn = document.getElementById('cal-month-btn')
+  if (!mp) return
+  // 연도 피커가 열려 있으면 먼저 닫기
+  if (yp) { yp.style.display = 'none'; yp.innerHTML = '' }
+  const yBtn = document.getElementById('cal-year-btn')
+  if (yBtn) yBtn.style.border = '1px solid transparent'
+  if (mp.style.display !== 'none' && mp.style.display !== '') {
+    mp.style.display = 'none'
+    mp.innerHTML = ''
+    if (mBtn) mBtn.style.border = '1px solid transparent'
+    return
+  }
+  // 월 피커 열기: 1월~12월 그리드
+  mp.innerHTML = ''
+  mp.style.display = 'flex'
+  if (mBtn) mBtn.style.border = '1px solid #6366f1'
+  const MONTHS = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월']
+  for (let m = 1; m <= 12; m++) {
+    const btn = document.createElement('button')
+    btn.textContent = MONTHS[m - 1]
+    btn.style.cssText = 'background:' + (m === _calMonth ? '#6366f1' : '#2a3145') +
+      ';color:' + (m === _calMonth ? '#fff' : '#c0c8dd') +
+      ';border:1px solid #3a4060;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;min-width:44px;'
+    btn.onclick = (function(mo) {
+      return function() {
+        _calMonth = mo
+        mp.style.display = 'none'
+        mp.innerHTML = ''
+        if (mBtn) mBtn.style.border = '1px solid transparent'
+        _calFetchHolidays(_calYear, _calMonth, function() { _calRender() })
+      }
+    })(m)
+    mp.appendChild(btn)
   }
 }
 
 /** 달력 그리드 렌더링 */
 function _calRender() {
-  const label = document.getElementById('cal-month-label')
-  if (label) label.textContent = _calYear + '년 ' + _calMonth + '월'
+  // 년도/월 버튼 텍스트 업데이트
+  const yBtn = document.getElementById('cal-year-btn')
+  const mBtn = document.getElementById('cal-month-btn')
+  if (yBtn) yBtn.textContent = _calYear + '년'
+  if (mBtn) mBtn.textContent = _calMonth + '월'
 
   const grid = document.getElementById('cal-grid')
   if (!grid) return
