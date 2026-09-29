@@ -17967,9 +17967,18 @@ function validateNWidthGroup(orders, machineObj, constraints) {
     }
   }
 
-  // ③ thresh889d 미만: 2폭(n=2)만 허용, 5T 이하 조건
+  // ③ thresh889 이상 지폭이 N≥2 배폭 조합에 포함되면 불가 (N배폭 생산 불가 기준)
+  // thresh889(기본 899mm) 이상 지폭은 어떤 N배폭 조합에도 포함 불가
   var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
   var thresh889_  = c.thresh889 != null ? c.thresh889 : 899
+  if (n >= 2) {
+    var overThresh889 = widths.filter(function(w){ return w >= thresh889_ })
+    if (overThresh889.length > 0) {
+      return { ok: false, reason: thresh889_+'mm 이상 지폭 '+overThresh889.join('mm, ')+'mm은 N배폭 생산 불가 기준 초과 — 단독 BFD만 가능' }
+    }
+  }
+
+  // ④ thresh889d 미만: 2폭(n=2)만 허용, 5T 이하 조건
   if (widths.every(function(w){ return w < thresh889d_ })) {
     // thresh889d 미만 지폭은 2폭 한정 (3폭·4폭 불가)
     if (n > 2) {
@@ -19739,12 +19748,27 @@ function mcRemoveOrder(idx) {
 function mcApplyDoubleWidth(n) {
   if (!_editComboOrders.length) { toast('먼저 오더를 1개 이상 선택하세요.', 'warn'); return }
   _mcDoubleWidthN = n
-  // 전체 항목에 일괄 적용
-  _editComboOrders.forEach(function(_, idx) {
+  var _cc2 = getConstraints()
+  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 899
+  var skipped = 0
+  // 전체 항목에 일괄 적용 — thresh889 이상 오더는 N≥2 설정 차단
+  _editComboOrders.forEach(function(o, idx) {
+    if (n >= 2) {
+      var _pw2 = o._pw || o.paperWidth || 0
+      if (_pw2 >= _thresh889_mc) {
+        // thresh889 이상 오더: 배폭 불가 → 1배 유지
+        _mcOrderDwidthMap[idx] = 1
+        skipped++
+        return
+      }
+    }
     _mcOrderDwidthMap[idx] = n
   })
+  if (skipped > 0) {
+    toast(skipped + '개 오더(' + _thresh889_mc + 'mm 이상)는 N배폭 생산 불가 기준 초과로 배폭 적용이 제외되었습니다.', 'warn')
+  }
   var infoEl = document.getElementById('mc-dwidth-info')
-  if (infoEl) infoEl.textContent = n >= 2 ? '전체 × ' + n + ' 배폭 적용' : '전체 배폭 해제'
+  if (infoEl) infoEl.textContent = n >= 2 ? '전체 × ' + n + ' 배폭 적용' + (skipped > 0 ? ' (' + skipped + '개 제외)' : '') : '전체 배폭 해제'
   renderMcSelected()
 }
 
@@ -19806,6 +19830,7 @@ function renderMcPreview() {
 
   var cc = getConstraints()
   var mimi   = cc.mimi || 30
+  var _thresh889_prev = cc.thresh889 != null ? cc.thresh889 : 899
   var orders = _editComboOrders
   var widths = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
@@ -19833,18 +19858,25 @@ function renderMcPreview() {
     return dn >= 2 && ew > maxW
   })
 
+  // thresh889 이상 오더에 N≥2 배폭이 설정된 항목 검사
+  var thresh889Violation = widths.some(function(pw, idx) {
+    var dn = _mcOrderDwidthMap[idx] || 1
+    return dn >= 2 && pw >= _thresh889_prev
+  })
+
   var totalTon = orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
 
   var loss = maxW > 0 ? Math.max(0, maxW - widthSum) : 0
   var lossRate = maxW > 0 ? (loss / maxW * 100).toFixed(1) : '-'
   var lossColor = loss === 0 ? '#34d399' : (loss / maxW * 100) < 2 ? '#f59e0b' : '#f87171'
 
-  // 유효: widthSum이 기준 범위 내 AND 배폭 점보롤이 maxW 이하
-  var ok = widthSum >= minW && widthSum <= maxW && !dwidthOverflow
+  // 유효: widthSum이 기준 범위 내 AND 배폭 점보롤이 maxW 이하 AND thresh889 위반 없음
+  var ok = widthSum >= minW && widthSum <= maxW && !dwidthOverflow && !thresh889Violation
   var statusColor = ok ? '#34d399' : '#f87171'
   var statusText
   if (!ok) {
-    if (dwidthOverflow) statusText = '⛔ 배폭 점보롤 최대지폭 초과'
+    if (thresh889Violation) statusText = '⛔ ' + _thresh889_prev + 'mm 이상 오더 배폭 불가'
+    else if (dwidthOverflow) statusText = '⛔ 배폭 점보롤 최대지폭 초과'
     else if (widthSum < minW) statusText = '⛔ 최소지폭 미달'
     else statusText = '⛔ 최대지폭 초과'
   } else {
@@ -19865,26 +19897,31 @@ function renderMcPreview() {
         var dn = _mcOrderDwidthMap[idx] || 1
         var pw = widths[idx]
         var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
+        // thresh889 위반 여부 (배폭인데 원폭이 thresh889 이상)
+        var overThresh = dn >= 2 && pw >= _thresh889_prev
         // 배폭 적용 시: "점보롤폭mm (원본폭×N+미미값)" + 개별 maxW 초과 여부 표시
         var overMax = dn >= 2 && w > maxW
-        var inner = '<span style="font-weight:800;color:'+(overMax?'#f87171':'#f1f5f9')+';font-size:13px;">'+w.toLocaleString()+'mm</span>'
+        var hasError = overMax || overThresh
+        var inner = '<span style="font-weight:800;color:'+(hasError?'#f87171':'#f1f5f9')+';font-size:13px;">'+w.toLocaleString()+'mm</span>'
         if (dn >= 2) {
-          inner += '<span style="font-size:10px;color:'+(overMax?'#fca5a5':'#e2e8f0')+';margin-left:4px;font-weight:600;white-space:nowrap;">('+pw.toLocaleString()+'×'+dn+'+'+orderMimi+')</span>'
-          if (overMax) inner += '<span style="font-size:9px;color:#f87171;margin-left:3px;font-weight:700;">⛔초과</span>'
+          inner += '<span style="font-size:10px;color:'+(hasError?'#fca5a5':'#e2e8f0')+';margin-left:4px;font-weight:600;white-space:nowrap;">('+pw.toLocaleString()+'×'+dn+'+'+orderMimi+')</span>'
+          if (overThresh) inner += '<span style="font-size:9px;color:#f87171;margin-left:3px;font-weight:700;">⛔배폭불가</span>'
+          else if (overMax) inner += '<span style="font-size:9px;color:#f87171;margin-left:3px;font-weight:700;">⛔초과</span>'
         }
-        var borderCol = overMax ? '#f8717188' : (dn >= 2 ? '#a78bfa88' : '#475569')
-        var bgCol     = overMax ? '#3b0d0d' : (dn >= 2 ? '#2d1f60' : '#1e293b')
+        var borderCol = hasError ? '#f8717188' : (dn >= 2 ? '#a78bfa88' : '#475569')
+        var bgCol     = hasError ? '#3b0d0d' : (dn >= 2 ? '#2d1f60' : '#1e293b')
         // 배폭 오더(독립 점보롤)는 블록 표시 — + 구분자 대신 "독립" 라벨
-        return (dn >= 2 ? '<span style="font-size:9px;color:#a78bfa;font-weight:700;align-self:center;">⊕점보롤</span>' : '') +
+        return (dn >= 2 ? '<span style="font-size:9px;color:'+(overThresh?'#f87171':'#a78bfa')+';font-weight:700;align-self:center;">'+(overThresh?'⛔배폭불가':'⊕점보롤')+'</span>' : '') +
           '<span style="padding:4px 12px;border-radius:6px;font-size:13px;background:'+bgCol+';border:1.5px solid '+borderCol+';display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px #0006;">'+inner+'</span>'
       }).join('<span style="color:#94a3b8;font-size:12px;font-weight:700;margin:0 2px;"> + </span>')+
     '</div>'
 
-  if (warn) warn.textContent = ok ? '' : (
+  if (warn) warn.textContent = !ok ? (
+    thresh889Violation ? _thresh889_prev + 'mm 이상 오더는 N배폭 생산 불가 기준 초과입니다. 해당 오더의 배폭을 ×1로 해제하세요.' :
     dwidthOverflow ? '배폭 점보롤이 최대지폭(' + maxW.toLocaleString() + 'mm)을 초과합니다. 배폭 수(×N)를 줄이거나 미미값을 확인하세요.' :
     widthSum < minW ? '최소 지폭 기준 ' + minW.toLocaleString() + 'mm 미달입니다. 그래도 저장 가능합니다.' :
     '최대 지폭 초과입니다.'
-  )
+  ) : ''
 }
 
 // 수기 조합 저장 (신규 추가 or 기존 수정)
