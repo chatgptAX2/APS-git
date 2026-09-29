@@ -18931,9 +18931,18 @@ function openManualComboModal(comboId, preSelected) {
   var srchBw = document.getElementById('mc-search-bw')
   if (srchBw) srchBw.value = ''
   _mcDoubleWidthN = 0  // 배폭 상태 초기화
-  _mcOrderDwidthMap = {}  // 항목별 배폭 초기화
-  _mcOrderMimiMap = {}    // 항목별 미미값 초기화
+  // ★ 주의: _mcOrderDwidthMap / _mcOrderMimiMap는 위에서 이미 복원/초기화했으므로 여기서 재초기화 금지
   _mcTab = 'unassigned'  // 탭 초기화: 미배치 탭으로
+
+  // 기존 조합 수정 시: thresh889 초과 오더의 배폭 설정 강제 정정
+  var _cc2 = getConstraints()
+  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 899
+  _editComboOrders.forEach(function(o, i) {
+    var _pw2 = o._pw || o.paperWidth || 0
+    if (_pw2 >= _thresh889_mc && (_mcOrderDwidthMap[i] || 1) >= 2) {
+      _mcOrderDwidthMap[i] = 1  // N배폭 불가 기준 초과 → 강제 1배폭으로 정정
+    }
+  })
 
   modal.style.display = 'block'
   renderMcAvailable()
@@ -19097,28 +19106,48 @@ function renderMcSelected() {
         var jumboW = pw * dn + orderMimi * (dn - 1)
         dwidthBadge = '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
       }
+      // N배폭 불가 기준(thresh889) 체크: pw >= thresh889 이면 N배폭 버튼 비활성화
+      var thresh889mc = cc.thresh889 != null ? cc.thresh889 : 899
+      var isNwidthBlocked = (pw >= thresh889mc)
+      // 이미 N배폭으로 설정되어 있으면 강제로 1로 초기화
+      if (isNwidthBlocked && dn >= 2) {
+        _mcOrderDwidthMap[idx] = 1
+        dn = 1
+        // dwidthBadge도 리셋
+        dwidthBadge = ''
+      }
       // 항목별 배폭 버튼: ×1/×2/×3/×4
       var btnStyle = function(n, col, bg) {
         var active = (dn === n)
+        // N배폭 불가 기준 이상: ×2/×3/×4 버튼 비활성화
+        var blocked = isNwidthBlocked && n >= 2
+        if (blocked) {
+          return 'disabled style="padding:2px 7px;font-size:10px;font-weight:800;border-radius:4px;cursor:not-allowed;border:1.5px solid #4b556355;background:#1a1a1a33;color:#4b5563;opacity:0.4;">×'+n+'</button>'
+        }
         return 'onclick="mcSetOrderDwidth('+idx+','+n+')" style="padding:2px 7px;font-size:10px;font-weight:800;border-radius:4px;cursor:pointer;border:1.5px solid '+(active?col+'aa':col+'44')+';background:'+(active?bg:bg+'33')+';color:'+col+';transition:all .1s;'+(active?'box-shadow:0 0 6px '+col+'55;':'')+'">×'+n+'</button>'
       }
       // 미미 입력 필드 (배폭 ≥2 일 때 강조, 항상 표시)
       var mimiInputStyle = dn >= 2
         ? 'width:48px;padding:2px 5px;font-size:11px;font-weight:700;border-radius:4px;border:1.5px solid #a78bfa88;background:#1e1640;color:#c4b5fd;text-align:center;outline:none;'
         : 'width:48px;padding:2px 5px;font-size:11px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);text-align:center;outline:none;'
+      // N배폭 불가 안내 텍스트
+      var nwidthBlockMsg = isNwidthBlocked
+        ? '<span style="font-size:9px;color:#f87171;margin-left:6px;font-weight:700;">⛔ '+pw.toLocaleString()+'mm ≥ '+thresh889mc+'mm → N배폭 불가</span>'
+        : ''
       var dwidthBtns =
         '<div style="display:flex;gap:3px;margin-top:5px;align-items:center;flex-wrap:wrap;">' +
           '<span style="font-size:10px;color:var(--text-faint);margin-right:2px;">배폭:</span>' +
           '<button '+btnStyle(1,'#6b7280','#1a1a1a')+ // ×1: 회색
-          '<button '+btnStyle(2,'#a78bfa','#1e1640')+ // ×2: 보라
-          '<button '+btnStyle(3,'#60a5fa','#0e1f40')+ // ×3: 파랑
-          '<button '+btnStyle(4,'#34d399','#0e2a1f')+  // ×4: 초록
+          '<button '+btnStyle(2,'#a78bfa','#1e1640')+ // ×2: 보라 (thresh889 이상이면 disabled)
+          '<button '+btnStyle(3,'#60a5fa','#0e1f40')+ // ×3: 파랑 (thresh889 이상이면 disabled)
+          '<button '+btnStyle(4,'#34d399','#0e2a1f')+  // ×4: 초록 (thresh889 이상이면 disabled)
           '<span style="margin-left:8px;font-size:10px;color:var(--text-faint);">미미:</span>' +
           '<input type="number" id="mc-mimi-'+idx+'" value="'+orderMimi+'" min="0" max="200" '+
             'onchange="mcSetOrderMimi('+idx+', this.value)" '+
             'oninput="mcSetOrderMimi('+idx+', this.value)" '+
             'style="'+mimiInputStyle+'" title="이 오더의 미미값 (mm)" />' +
           '<span style="font-size:10px;color:var(--text-faint);">mm</span>' +
+          nwidthBlockMsg +
         '</div>'
       return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:flex-start;gap:10px;">'+
         '<div style="flex:1;min-width:0;">'+
@@ -19203,6 +19232,19 @@ function mcResetDoubleWidth() {
 
 // ── 항목별 배폭 변경 ────────────────────────────────────────────
 function mcSetOrderDwidth(idx, n) {
+  // N배폭 불가 기준(thresh889) 초과 오더는 N≥2 설정 차단
+  if (n >= 2) {
+    var _o = _editComboOrders[idx]
+    if (_o) {
+      var _pw = _o._pw || _o.paperWidth || 0
+      var _cc = getConstraints()
+      var _thresh889 = _cc.thresh889 != null ? _cc.thresh889 : 899
+      if (_pw >= _thresh889) {
+        toast(_pw.toLocaleString()+'mm는 N배폭 불가 기준('+_thresh889+'mm) 이상으로 배폭 생산 불가합니다.', 'error')
+        return
+      }
+    }
+  }
   _mcOrderDwidthMap[idx] = n
   renderMcSelected()
   renderMcPreview()
@@ -19321,6 +19363,15 @@ function saveManualCombo() {
 
   var cc      = getConstraints()
   var mimi    = cc.mimi || 30
+  var _thresh889_save = cc.thresh889 != null ? cc.thresh889 : 899
+
+  // N배폭 불가 기준(thresh889) 초과 오더의 배폭 설정 강제 정정 (저장 시 최종 방어)
+  _editComboOrders.forEach(function(o, i) {
+    var _pw2 = o._pw || o.paperWidth || 0
+    if (_pw2 >= _thresh889_save && (_mcOrderDwidthMap[i] || 1) >= 2) {
+      _mcOrderDwidthMap[i] = 1
+    }
+  })
   var orders  = _editComboOrders.slice()
   var widths  = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
