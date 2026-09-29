@@ -10003,6 +10003,11 @@ function _isValidDatePure(y, m, d) {
   return d >= 1 && d <= maxD
 }
 function _dateApply(txtEl) {
+  // 이미 YYYY-MM-DD 형식이면 그대로 유지 (추가 처리 불필요)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(txtEl.value.trim())) {
+    txtEl.style.borderColor = ''
+    return
+  }
   // 하이픈 제거 후 숫자만 추출 (브라우저 자동완성으로 깨진 값 방어)
   const raw = txtEl.value.replace(/-/g,'').replace(/\D/g,'')
   // 숨김 date 필드 id = text 필드 id + '_date' 또는 text 필드 data-target
@@ -17359,39 +17364,36 @@ async function simGenerate() {
   }
 
   // ── 날짜 필수 검증 ──────────────────────────────────────────────────
+  // _dateApply를 호출하지 않고 직접 값을 읽어서 정규화 (blur race condition 완전 회피)
   var _fromEl = document.getElementById('sim-createdDateFrom')
   var _toEl   = document.getElementById('sim-createdDateTo')
-  // 버튼 클릭 시 blur 이벤트보다 먼저 값을 읽을 수 있으므로 강제 정규화
-  if (_fromEl) _dateApply(_fromEl)
-  if (_toEl)   _dateApply(_toEl)
-  var _fromVal = _fromEl ? (_fromEl.value || '').trim() : ''
-  var _toVal   = _toEl   ? (_toEl.value   || '').trim() : ''
-  if (!_fromVal || !_toVal) {
-    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜는 필수입니다.</span><br><span style="font-size:13px;color:var(--text-muted);margin-top:6px;display:block;">조회 시작일과 종료일을 모두 입력해 주세요.</span></div>')
-    return
-  }
 
-  // ── 날짜 정규화: YYYYMMDD 또는 YYYY-MM-DD 모두 허용 → YYYY-MM-DD 로 통일
-  function _toISO(v) {
-    var s = String(v || '').replace(/\D/g, '')   // 숫자만 추출
+  // 날짜값 정규화: YYYYMMDD 또는 YYYY-MM-DD → YYYY-MM-DD
+  // async 함수 내 중첩 function 선언 대신 변수에 할당
+  var _toISO = function(v) {
+    var s = String(v || '').replace(/\D/g, '')   // 숫자만 추출 (하이픈 등 제거)
     if (s.length < 8) return null
-    var y = parseInt(s.slice(0,4), 10)
-    var m = parseInt(s.slice(4,6), 10)
-    var d = parseInt(s.slice(6,8), 10)
-    // 기본 범위 체크
-    if (y < 1900 || y > 2100) return null
-    if (m < 1 || m > 12) return null
-    if (d < 1 || d > 31) return null
+    var yy = parseInt(s.slice(0,4), 10)
+    var mm = parseInt(s.slice(4,6), 10)
+    var dd = parseInt(s.slice(6,8), 10)
+    if (yy < 1900 || yy > 2100) return null
+    if (mm < 1 || mm > 12) return null
+    if (dd < 1 || dd > 31) return null
     return s.slice(0,4) + '-' + s.slice(4,6) + '-' + s.slice(6,8)
   }
-  var fromISO = _toISO(_fromVal)
-  var toISO   = _toISO(_toVal)
+
+  var _fromRaw  = _fromEl ? String(_fromEl.value || '').trim() : ''
+  var _toRaw    = _toEl   ? String(_toEl.value   || '').trim() : ''
+  var fromISO   = _toISO(_fromRaw)
+  var toISO     = _toISO(_toRaw)
+
   if (!fromISO || !toISO) {
-    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜 형식이 올바르지 않습니다.</span><br><span style="font-size:13px;color:var(--text-muted);margin-top:6px;display:block;">YYYYMMDD 또는 YYYY-MM-DD 형식으로 입력해 주세요.<br>(예: 20260801 또는 2026-08-01)</span></div>')
-    if (_fromEl && !fromISO) { _fromEl.value = ''; _fromEl.style.borderColor = '#f87171' }
-    if (_toEl   && !toISO)   { _toEl.value   = ''; _toEl.style.borderColor   = '#f87171' }
+    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜는 필수입니다.</span><br><span style="font-size:13px;color:#9ca3af;margin-top:6px;display:block;">생성일 From/To를 YYYYMMDD 또는 YYYY-MM-DD 형식으로 입력해 주세요.<br>(예: 20260801 또는 2026-08-01)</span></div>')
+    if (_fromEl && !fromISO) _fromEl.style.borderColor = '#f87171'
+    if (_toEl   && !toISO)   _toEl.style.borderColor   = '#f87171'
     return
   }
+  // 정규화된 값으로 교체
   if (_fromEl) { _fromEl.value = fromISO; _fromEl.style.borderColor = '' }
   if (_toEl)   { _toEl.value   = toISO;   _toEl.style.borderColor   = '' }
 
