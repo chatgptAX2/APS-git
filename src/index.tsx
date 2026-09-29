@@ -5612,10 +5612,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 From <span style="color:#f87171;font-weight:900;">*</span></label>
-          <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+          <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
         </div>
         <div><label class="field-label">생성일 To <span style="color:#f87171;font-weight:900;">*</span></label>
-          <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
+          <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
         </div>
         <div><label class="field-label">생성자</label>
           <input class="inp" id="fi-createdBy" placeholder="예: 홍길동">
@@ -5754,12 +5754,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 From</label>
-            <input type="text" class="inp" id="rf-dateFrom" placeholder="20260101" maxlength="10" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+            <input type="text" class="inp" id="rf-dateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
             <label style="font-size:12px;color:var(--filter-label-txt);letter-spacing:.04em;font-weight:500;">생성일 To</label>
-            <input type="text" class="inp" id="rf-dateTo" placeholder="20261231" maxlength="10" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+            <input type="text" class="inp" id="rf-dateTo" placeholder="20261231" maxlength="10" autocomplete="off" onchange="applyImportFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
               style="width:130px;height:28px;padding:3px 8px;font-size:12px;">
           </div>
           <div style="display:flex;flex-direction:column;gap:3px;">
@@ -5871,10 +5871,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">생성일 (From)</label>
-          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">생성일 (To)</label>
-          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
       </div>
     </div>
@@ -6161,10 +6161,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </select>
         </div>
         <div><label class="field-label">계획시작일 From</label>
-          <input class="inp" id="pl-planFrom" type="text" placeholder="20260101" maxlength="10" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <input class="inp" id="pl-planFrom" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div><label class="field-label">계획시작일 To</label>
-          <input class="inp" id="pl-planTo" type="text" placeholder="20261231" maxlength="10" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <input class="inp" id="pl-planTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="filterProdList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-primary btn-sm" onclick="filterProdList()"><i class="fas fa-search"></i> 조회</button>
@@ -7265,11 +7265,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (From) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" style="border-color:#f8717144;">
+              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
             </div>
             <div class="form-group">
               <label class="form-label">생성일 (To) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" style="border-color:#f8717144;">
+              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;">
             </div>
             <div style="padding-top:10px;border-top:1px solid var(--border);">
               <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
@@ -7833,7 +7833,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
         <div>
           <label class="field-label">기간</label>
-          <input id="sh-filter-date" class="inp" type="text" placeholder="20260101" maxlength="10" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
+          <input id="sh-filter-date" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)">
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
           <button class="btn btn-ghost btn-sm" onclick="resetSimHistoryFilter()"><i class="fas fa-undo"></i> 초기화</button>
@@ -9885,6 +9885,7 @@ function _isValidDatePure(y, m, d) {
   return d >= 1 && d <= maxD
 }
 function _dateApply(txtEl) {
+  // 하이픈 제거 후 숫자만 추출 (브라우저 자동완성으로 깨진 값 방어)
   const raw = txtEl.value.replace(/-/g,'').replace(/\D/g,'')
   // 숨김 date 필드 id = text 필드 id + '_date' 또는 text 필드 data-target
   const targetId = txtEl.dataset.target || (txtEl.id + '_date')
@@ -9895,7 +9896,7 @@ function _dateApply(txtEl) {
     if (dateEl) { dateEl.value = ''; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
     return
   }
-  // 8자리 숫자(20260801) 또는 이미 YYYY-MM-DD 형식(2026-08-01) 모두 처리
+  // 8자리 숫자(20260801)만 유효: 6자리(202606) 등 불완전한 값은 무효
   const norm = raw.length >= 8 ? raw.slice(0,8) : null
   if (norm && norm.length === 8) {
     const y=+norm.slice(0,4), m=+norm.slice(4,6), d=+norm.slice(6,8)
@@ -9905,8 +9906,14 @@ function _dateApply(txtEl) {
       txtEl.style.borderColor = ''
       if (dateEl) { dateEl.value = iso; dateEl.dispatchEvent(new Event('change',{bubbles:true})) }
     } else {
-      txtEl.style.borderColor = '#f87171'  // 잘못된 날짜 빨간 테두리
+      // 잘못된 날짜: 필드 초기화 + 빨간 테두리
+      txtEl.value = ''
+      txtEl.style.borderColor = '#f87171'
     }
+  } else {
+    // 8자리 미만(자동완성 6자리 등): 필드 초기화 + 빨간 테두리
+    txtEl.value = ''
+    txtEl.style.borderColor = '#f87171'
   }
 }
 // 하위 호환 — 단독 text 필드(data-target 없고 _date 형제도 없는 경우)
@@ -16911,11 +16918,24 @@ async function simGenerate() {
     return
   }
 
-  // ── 날짜 처리: YYYYMMDD 또는 YYYY-MM-DD → YYYY-MM-DD 정규화
-  // (검증은 위에서 완료)
-  const _toISO  = (v) => { const s=String(v||'').replace(/\D/g,''); return s.length>=8?s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8):v }
-  if (_fromEl && _fromEl.value.trim()) _fromEl.value = _toISO(_fromEl.value.trim())
-  if (_toEl   && _toEl.value.trim())   _toEl.value   = _toISO(_toEl.value.trim())
+  // ── 날짜 정규화 및 유효성 재검증 (자동완성으로 깨진 값 방어)
+  const _toISO = (v) => {
+    const s = String(v||'').replace(/\D/g,'')
+    if (s.length < 8) return null  // 8자리 미만은 유효하지 않음
+    const y=+s.slice(0,4), m=+s.slice(4,6), d=+s.slice(6,8)
+    if (!_isValidDatePure(y, m, d)) return null
+    return s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6,8)
+  }
+  const fromISO = _toISO(_fromVal)
+  const toISO   = _toISO(_toVal)
+  if (!fromISO || !toISO) {
+    alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-calendar-times" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">날짜 형식이 올바르지 않습니다.</span><br><span style="font-size:13px;color:var(--text-muted);margin-top:6px;display:block;">YYYYMMDD 또는 YYYY-MM-DD 형식으로 입력해 주세요.<br>(예: 20260801 또는 2026-08-01)</span></div>')
+    if (_fromEl && !fromISO) { _fromEl.value = ''; _fromEl.style.borderColor = '#f87171' }
+    if (_toEl   && !toISO)   { _toEl.value   = ''; _toEl.style.borderColor   = '#f87171' }
+    return
+  }
+  if (_fromEl) { _fromEl.value = fromISO; _fromEl.style.borderColor = '' }
+  if (_toEl)   { _toEl.value   = toISO;   _toEl.style.borderColor   = '' }
 
   const genBtn = document.getElementById('btn-sim-generate')
   if (genBtn) genBtn.disabled = true
