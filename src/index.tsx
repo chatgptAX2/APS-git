@@ -17773,10 +17773,46 @@ function isRollOrder(o) {
   return false  // 기본 Sheet
 }
 
-// 오더의 실효 TON 반환 (orderQtyTon 우선, 없으면 _orderQtyTonCalc, 없으면 0)
+// 오더의 실효 TON 반환
+// 우선순위: ① orderQtyTon(SAP) ② _orderQtyTonCalc ③ orderQtyKg/1000 ④ 물성 역산
+// ④ 역산 공식:
+//   KG 단위: orderQtyKg / 1000
+//   R 단위:  convKg(자재마스터) × orderQtyR / 1000
+//            convKg 없으면: basisWeight × paperWidth(m) × paperLength(m) / 1000 × orderQtyR
+//            paperLength는 오더 직접 필드 또는 matCode 파싱 (예: F3I11350-06400470A → 470mm)
+//            paperLength=0(무한롤)이면 역산 불가 → 0
 function getOrderTon(o) {
   if (o.orderQtyTon != null && o.orderQtyTon > 0) return Number(o.orderQtyTon)
   if (o._orderQtyTonCalc != null && o._orderQtyTonCalc > 0) return Number(o._orderQtyTonCalc)
+  // ③ KG 수량 직접 변환
+  if (o.orderQtyKg != null && o.orderQtyKg > 0) return Number(o.orderQtyKg) / 1000
+  // ④ R(릴/연) 단위 역산
+  var qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
+  if (qR > 0) {
+    var bw = Number(o.basisWeight) || 0
+    var pw = Number(o.paperWidth)  || 0
+    // paperLength: 오더 직접 필드 우선, 없으면 matCode에서 파싱
+    var pl = o.paperLength != null ? Number(o.paperLength) : 0
+    if (!pl && o.matCode) {
+      // matCode 형식: [HF][기계][지종코드]-[폭4자리][길이4자리][팩코드]
+      // 예: F3I11350-06400470A → 길이=0470=470mm
+      var mc = String(o.matCode)
+      var dashIdx = mc.indexOf('-')
+      if (dashIdx >= 0 && mc.length >= dashIdx + 9) {
+        pl = parseInt(mc.substring(dashIdx + 5, dashIdx + 9), 10) || 0
+      }
+    }
+    // 자재마스터 convKg 우선 사용 (릴 1개 kg)
+    if (o._matConvKg != null && o._matConvKg > 0) {
+      return Number(o._matConvKg) * qR / 1000
+    }
+    // paperLength > 0 (Ream/Bulk 한 장 길이 mm)이면 면적 역산
+    if (bw > 0 && pw > 0 && pl > 0) {
+      // 1장(릴) 중량(kg) = bw(g/m²) × (pw/1000)m × (pl/1000)m / 1000
+      var kgPerR = bw * (pw / 1000) * (pl / 1000) / 1000
+      return kgPerR * qR / 1000
+    }
+  }
   return 0
 }
 
