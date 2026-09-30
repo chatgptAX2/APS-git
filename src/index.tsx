@@ -2798,7 +2798,36 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
   // Spring Boot: { success, data: { total, count, data[] } }
   // 클라이언트 기대: { success, data[], total, count }
   if (json.success && json.data) {
-    return c.json({ success: true, data: json.data.data, total: json.data.total, count: json.data.count })
+    let orders: any[] = json.data.data || []
+    // ── D1 자재마스터 conv_kg 조인: matCode → conv_kg 맵 생성 후 오더에 부착
+    try {
+      const db = (c.env as any)?.DB as D1Database
+      if (db && orders.length > 0) {
+        const matRows = await db.prepare(
+          'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
+        ).all()
+        const convMap: Record<string, any> = {}
+        for (const m of (matRows.results as any[])) {
+          convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
+        }
+        orders = orders.map((o: any) => {
+          const mc = o.matCode || o.mat_code || ''
+          const cv = mc ? convMap[mc] : null
+          if (cv) {
+            // convKg이 있으면 orderQtyTon 역산 (orderQtyTon이 null인 경우)
+            let calcTon = o.orderQtyTon
+            if ((calcTon == null || calcTon === 0) && cv.convKg > 0) {
+              const qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
+              if (qR > 0) calcTon = cv.convKg * qR / 1000
+            }
+            return { ...o, _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon,
+                     orderQtyTon: calcTon ?? o.orderQtyTon }
+          }
+          return o
+        })
+      }
+    } catch { /* D1 조인 실패 시 원본 오더 그대로 반환 */ }
+    return c.json({ success: true, data: orders, total: json.data.total, count: json.data.count })
   }
   return c.json(json)
 })
