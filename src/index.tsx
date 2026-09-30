@@ -18570,20 +18570,30 @@ function _buildComboCardHtml(combo) {
           pw.toLocaleString()+'mm</span>'
       }).join('<span style="color:var(--text-faint);font-size:13px;font-weight:500;margin:0 4px;"> + </span>')
 
-      // 단독 배폭 콤보: N폭처럼 오른쪽에 요약 배지 추가 (점보폭 / 생산길이 / 폭×2·길이÷2)
-      if (combo._isDWidth) {
-        var _dwSumInfo = enrichDoubleWidthInfo(combo.orders[0], _mach)
-        var _dwSumJW  = _dwSumInfo._jumboWidth
-        var _dwSumLen = _dwSumInfo._prodLength
+      // 단독 배폭 콤보: N폭처럼 오른쪽에 요약 배지 추가 (점보폭 / 생산길이)
+      if (combo._isDWidth && !combo._isDWidthMixed) {
+        // N폭 배폭(_nwInfo.ok=true) 또는 콤보 자체 메타(_nWidth/_prodLen) 사용
+        var _dwSumJW  = _nwInfo.ok ? _nwInfo.jumboWidth  : null
+        var _dwSumLen = _nwInfo.ok ? _nwInfo.prodLength   : (combo._prodLen || null)
+        var _dwSumN   = _nwInfo.ok ? _nwInfo.nWidth       : (combo._nWidth || 2)
+        // _nwInfo.ok=false(thresh889 초과 등)이고 단일 오더 ×2 배폭 콤보이면 enrichDoubleWidthInfo 사용
+        if (!_nwInfo.ok && combo.orders.length === 1) {
+          var _dwSumInfo2 = enrichDoubleWidthInfo(combo.orders[0], _mach)
+          if (_dwSumInfo2._isDoubleWidth) {
+            _dwSumJW  = _dwSumInfo2._jumboWidth
+            _dwSumLen = _dwSumInfo2._prodLength
+            _dwSumN   = 2
+          }
+        }
         widthBars +=
           '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-            '⚡ 배폭'+
+            '⚡ '+_dwSumN+'배폭'+
             (_dwSumJW  ? ' 점보 '+_dwSumJW.toLocaleString()+'mm' : '')+
             (_dwSumLen ? ' / 생산 '+_dwSumLen.toLocaleString()+'m' : '')+
           '</span>'+
           '<span style="margin-left:4px;display:inline-flex;align-items:center;gap:3px;">'+
-            '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×2</span>'+
-            (_dwSumLen ? '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷2</span>' : '')+
+            '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×'+_dwSumN+'</span>'+
+            (_dwSumLen ? '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷'+_dwSumN+'</span>' : '')+
           '</span>'
       } else if (combo._isDWidthMixed && combo._dwidthBkts && combo._dwidthBkts.length > 0) {
         // DWIDTH-BFD 혼폭: 배폭 포함 콤보임을 요약 chip으로 표시
@@ -18683,13 +18693,18 @@ function _buildComboCardHtml(combo) {
       var _dwRl = getRollLengthLimit(12, _dwBw, _rollLengthCache)
       if (_dwRl) _dwidthProdLen = Math.floor(_dwRl.maxLen / _dwNw)
     }
-    const dwidthBadge = (combo._isDWidth || combo._isDWidthMixed)
-      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+
-        (combo._isDWidthMixed ? '배폭+혼폭' : (combo._nWidth||2)+'배폭')+
+    // dwidthBadge: 배폭 관련 헤더 배지
+    // - 순수 DWIDTH 콤보(_isDWidth=true, _isDWidthMixed=false): "Nx배폭" 표시
+    // - DWIDTH-BFD 혼폭(_isDWidthMixed=true): 배폭 오더 포함 정보만 표시
+    //   ("배폭+혼폭" 문구는 오해를 줄 수 있으므로 폭 수를 명시)
+    const dwidthBadge = (combo._isDWidth && !combo._isDWidthMixed)
+      ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+(combo._nWidth||2)+'배폭'+
         (combo._setCount && combo._setCount > 1 ? ' · '+combo._setCount+'커팅' : '')+
         (_dwidthProdLen ? ' · 생산'+_dwidthProdLen.toLocaleString()+'m' : '')+
         '</span>'
       : ''
+    // DWIDTH-BFD 혼폭: 별도 배지 없음 (widthBars 영역에 배폭 chip이 이미 표시됨)
+    // → 헤더에 "2배폭" 등 잘못된 배지가 뜨는 문제 방지
 
     // ── BFD 세트 뱃지 ────────────────────────────────────────
     const bfdSetBadge = combo._isBFDSet
@@ -18997,11 +19012,20 @@ function _buildComboCardHtml(combo) {
               })()
 
               if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
-                // N폭 배폭 조합
+                // N폭 배폭 조합 (validateNWidthGroup 통과)
                 _wcJumbo = _nwInfo.jumboWidth
                 _wcLen   = _nwInfo.prodLength
                 _wcNw    = _nwInfo.nWidth
                 _wcBg    = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+
+              } else if (combo._isDWidth && !combo._isDWidthMixed && combo._nWidth >= 2) {
+                // 순수 DWIDTH 콤보 — _nwInfo.ok=false(thresh889 초과 등)이더라도
+                // combo 자체가 DWIDTH로 생성됐으면 원폭만 표시 (배폭 chip 없이)
+                // (widthBars에 배폭 정보가 이미 표시되므로 widthCell은 원폭만)
+                _wcJumbo = origPw
+                _wcLen   = combo._prodLen || _wcCalcLen
+                _wcNw    = 0  // widthCell 행에는 N배폭 chip 표시 안 함
+                _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
               } else if (combo._isDWidthMixed) {
                 // DWIDTH-BFD 혼폭: 배폭 버킷 소속 여부 판단
