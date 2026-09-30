@@ -6347,114 +6347,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 공통 규정 + 자재코드 2열 (고정) -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px;">
-
-      <!-- 공통 규정 -->
-      <div class="section-card">
-        <div class="section-title">
-          <i class="fas fa-book-open" style="color:#f59e0b;"></i>공통 규정
-          <!-- 보기 모드 버튼 -->
-          <div id="common-rule-view-btns" style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-            <button onclick="commonRuleStartEdit()" style="padding:4px 14px;border-radius:6px;border:1px solid #f59e0b;background:transparent;color:#f59e0b;font-size:12px;font-weight:600;cursor:pointer;">
-              <i class="fas fa-pencil-alt" style="margin-right:4px;font-size:10px;"></i>수정
-            </button>
-          </div>
-          <!-- 편집 모드 버튼 -->
-          <div id="common-rule-edit-btns" style="margin-left:auto;display:none;gap:8px;align-items:center;">
-            <span style="font-size:11px;color:#f59e0b;font-weight:600;"><i class="fas fa-exclamation-triangle" style="margin-right:4px;"></i>편집 중</span>
-            <button onclick="commonRuleCancelEdit()" style="padding:4px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-size:12px;font-weight:600;cursor:pointer;">취소</button>
-            <button onclick="commonRuleSave()" id="common-rule-save-btn" style="padding:4px 14px;border-radius:6px;border:none;background:#f59e0b;color:#0c1a2e;font-size:12px;font-weight:700;cursor:pointer;">
-              <i class="fas fa-save" style="margin-right:4px;font-size:10px;"></i>저장
-            </button>
-          </div>
-        </div>
-        <div class="section-body" style="padding-bottom:0;">
-          <!-- 3개 수치 카드 -->
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;">
-            <div style="text-align:center;padding:14px 10px;background:var(--bg-base);border-radius:8px;border:1px solid var(--border);">
-              <div style="font-size:20px;font-weight:800;color:#34d399;line-height:1;" id="cr-moq-display">
-                <span id="cr-moq-view">3 TON</span>
-                <span id="cr-moq-edit" style="display:none;">
-                  <input id="cr-moq-input" type="number" step="0.5" min="0.5" style="width:64px;font-size:16px;font-weight:800;color:#34d399;background:var(--bg-card);border:1px solid #34d399;border-radius:6px;padding:2px 6px;text-align:center;" />
-                  <span style="font-size:14px;"> TON</span>
-                </span>
-              </div>
-              <div style="font-size:11px;color:var(--text-faint);margin-top:5px;">규격당 MOQ</div>
-            </div>
-            <div style="text-align:center;padding:14px 10px;background:var(--bg-base);border-radius:8px;border:1px solid var(--border);">
-              <div style="font-size:20px;font-weight:800;color:#a78bfa;line-height:1;">
-                <span id="cr-moqsame-view">1.5 TON</span>
-                <span id="cr-moqsame-edit" style="display:none;">
-                  <input id="cr-moqsame-input" type="number" step="0.5" min="0.5" style="width:64px;font-size:16px;font-weight:800;color:#a78bfa;background:var(--bg-card);border:1px solid #a78bfa;border-radius:6px;padding:2px 6px;text-align:center;" />
-                  <span style="font-size:14px;"> TON</span>
-                </span>
-              </div>
-              <div style="font-size:11px;color:var(--text-faint);margin-top:5px;">동일규격 포장 다를 시</div>
-            </div>
-            <div style="text-align:center;padding:14px 10px;background:var(--bg-base);border-radius:8px;border:1px solid var(--border);">
-              <div style="font-size:20px;font-weight:800;color:#60a5fa;line-height:1;">
-                <span id="cr-mimi-view">30 mm</span>
-                <span id="cr-mimi-edit" style="display:none;">
-                  <input id="cr-mimi-input" type="number" step="1" min="0" style="width:64px;font-size:16px;font-weight:800;color:#60a5fa;background:var(--bg-card);border:1px solid #60a5fa;border-radius:6px;padding:2px 6px;text-align:center;" />
-                  <span style="font-size:14px;"> mm</span>
-                </span>
-              </div>
-              <div style="font-size:11px;color:var(--text-faint);margin-top:5px;">배폭 생산 시 미미</div>
-            </div>
-          </div>
-          <table class="data-table" style="font-size:12px;margin-bottom:2px;">
-            <thead><tr><th>항목</th><th>기준</th><th>비고</th></tr></thead>
-            <tbody>
-              <tr>
-                <td>545mm 미만</td>
-                <td><span class="badge b-cancel" style="font-size:10px;">1폭 불가</span></td>
-                <td style="color:var(--text-faint);">반드시 배폭으로 검토</td>
-              </tr>
-              <tr>
-                <td>889mm 이하</td>
-                <td><span class="badge b-cancel" style="font-size:10px;">단독 2폭 생산 불가</span></td>
-                <td style="color:#fbbf24;font-weight:700;">
-                  <span id="cr-889limit-view"></span>
-                  <span id="cr-889limit-edit" style="display:none;font-size:11px;color:var(--text-faint);">← 제약조건 설정에서 변경</span>
-                </td>
-              </tr>
-              <tr>
-                <td>889mm 미만 2폭</td>
-                <td style="color:var(--text-muted);">
-                  <span id="cr-889limit-view2"></span>
-                  <span id="cr-889limit-edit2" style="display:none;font-size:11px;color:var(--text-faint);">← 제약조건 설정에서 변경</span>
-                </td>
-                <td style="color:var(--text-faint);">
-                  <span id="cr-889limit-view3"></span>
-                </td>
-              </tr>
-              <tr>
-                <td>원지 비중</td>
-                <td>
-                  <span id="cr-wjratio-view"></span>
-                  <span id="cr-wjratio-edit" style="display:none;">
-                    <input id="cr-wjratio-input" type="number" step="5" min="10" max="100" style="width:52px;font-size:11px;font-weight:700;color:#34d399;background:var(--bg-card);border:1px solid #34d399;border-radius:4px;padding:2px 4px;text-align:center;" />
-                    <span style="font-size:10px;color:#34d399;">% 이상</span>
-                  </span>
-                </td>
-                <td style="color:var(--text-faint);">미만 시 외주 컷팅</td>
-              </tr>
-              <tr>
-                <td>두폭 비중</td>
-                <td>
-                  <span id="cr-dpokratio-view"></span>
-                  <span id="cr-dpokratio-edit" style="display:none;">
-                    <input id="cr-dpokratio-input" type="number" step="5" min="10" max="100" style="width:52px;font-size:11px;font-weight:700;color:#60a5fa;background:var(--bg-card);border:1px solid #60a5fa;border-radius:4px;padding:2px 4px;text-align:center;" />
-                    <span style="font-size:10px;color:#60a5fa;">% 이상</span>
-                  </span>
-                </td>
-                <td style="color:var(--text-faint);">조합 진행 가능</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <!-- 자재코드 해독 (공통 규정 패널 제거 — 제약조건 설정으로 통합) -->
+    <div style="margin-top:14px;">
 
       <!-- 자재코드 해독 -->
       <div class="section-card">
@@ -12633,8 +12527,6 @@ async function loadMachine() {
   } finally {
     _hideDataLoading(timer)
   }
-  // 공통규정 초기화
-  loadCommonRuleDisplay()
 }
 
 function renderMachineTable(data) {
@@ -12827,19 +12719,11 @@ function renderMachineTable(data) {
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;">' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">4폭 최소조건</div>' +
           '<div style="font-size:12px;font-weight:600;color:var(--text-muted);">'+fourPok+'</div>' +
           (m.fourPokMinWidth ? '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">최소 1폭 ≥ '+m.fourPokMinWidth+'mm</div>' : '') +
-        '</div>' +
-        '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
-          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">배폭 미미</div>' +
-          '<div style="font-size:12px;font-weight:600;color:#a78bfa;">'+m.mimi+' mm</div>' +
-        '</div>' +
-        '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
-          '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">단독 생산 불가 기준</div>' +
-          '<div style="font-size:12px;font-weight:600;color:#f87171;">'+m.noProdLimit+' mm 이하</div>' +
         '</div>' +
         '<div style="background:var(--bg-base);border-radius:8px;border:1px solid var(--border);padding:9px 12px;">' +
           '<div style="font-size:10px;font-weight:600;color:var(--text-faint);margin-bottom:3px;">평량 예외</div>' +
@@ -13316,175 +13200,6 @@ async function confirmDeleteMachine() {
   } finally {
     btn.disabled = false
   }
-}
-
-/* ══════════════════════════════════════
-   공통 규정 — 기계마스터 페이지 수정 기능
-══════════════════════════════════════ */
-var _commonRuleSnapshot = null  // 편집 전 스냅샷
-var _commonRuleEditing  = false
-
-// 기계 페이지 진입 시 공통규정 수치를 localStorage(제약조건)에서 읽어 표시
-function loadCommonRuleDisplay() {
-  var c = getConstraints()
-  _updateCommonRuleView(c)
-}
-
-function _updateCommonRuleView(c) {
-  // 수치 카드
-  var moqView    = document.getElementById('cr-moq-view')
-  var moqsameView= document.getElementById('cr-moqsame-view')
-  var mimiView   = document.getElementById('cr-mimi-view')
-  if (moqView)     moqView.textContent     = c.moq     + ' TON'
-  if (moqsameView) moqsameView.textContent = c.moqSame + ' TON'
-  if (mimiView)    mimiView.textContent    = c.mimi    + ' mm'
-
-  // 테이블 행
-  var v889   = document.getElementById('cr-889limit-view')
-  var v889_2 = document.getElementById('cr-889limit-view2')
-  var v889_3 = document.getElementById('cr-889limit-view3')
-  var vWj    = document.getElementById('cr-wjratio-view')
-  var vDp    = document.getElementById('cr-dpokratio-view')
-
-  if (v889)   v889.textContent   = c.thresh889Double + 'mm 미만 2배폭 가능'
-  if (v889_2) v889_2.textContent = c.thresh889Double + 'mm 미만, 5t 이하 2배폭 허용'
-  if (v889_3) v889_3.textContent = c.thresh889Double + 'mm 이상 → 배폭 불가'
-  if (vWj)    vWj.innerHTML      = '<span class="badge b-open" style="font-size:10px;">' + c.wjRatio + '% 이상</span>'
-  if (vDp)    vDp.innerHTML      = '<span class="badge b-assigned" style="font-size:10px;">' + c.dpokRatio + '% 이상</span>'
-}
-
-function commonRuleStartEdit() {
-  _commonRuleEditing  = true
-  var c = getConstraints()
-  _commonRuleSnapshot = { moq: c.moq, moqSame: c.moqSame, mimi: c.mimi, wjRatio: c.wjRatio, dpokRatio: c.dpokRatio }
-
-  // 입력 초기값 설정
-  var moqInput     = document.getElementById('cr-moq-input')
-  var moqsameInput = document.getElementById('cr-moqsame-input')
-  var mimiInput    = document.getElementById('cr-mimi-input')
-  var wjInput      = document.getElementById('cr-wjratio-input')
-  var dpInput      = document.getElementById('cr-dpokratio-input')
-  if (moqInput)     moqInput.value     = c.moq
-  if (moqsameInput) moqsameInput.value = c.moqSame
-  if (mimiInput)    mimiInput.value    = c.mimi
-  if (wjInput)      wjInput.value      = c.wjRatio
-  if (dpInput)      dpInput.value      = c.dpokRatio
-
-  // view ↔ edit 전환
-  var viewEditPairs = [
-    ['cr-moq-view','cr-moq-edit'],
-    ['cr-moqsame-view','cr-moqsame-edit'],
-    ['cr-mimi-view','cr-mimi-edit'],
-    ['cr-889limit-view','cr-889limit-edit'],
-    ['cr-889limit-view2','cr-889limit-edit2'],
-    ['cr-wjratio-view','cr-wjratio-edit'],
-    ['cr-dpokratio-view','cr-dpokratio-edit']
-  ]
-  viewEditPairs.forEach(function(pair) {
-    var vEl = document.getElementById(pair[0])
-    var eEl = document.getElementById(pair[1])
-    if (vEl) vEl.style.display = 'none'
-    if (eEl) eEl.style.display = 'inline'
-  })
-
-  // 버튼 전환
-  var viewBtns = document.getElementById('common-rule-view-btns')
-  var editBtns = document.getElementById('common-rule-edit-btns')
-  if (viewBtns) viewBtns.style.display = 'none'
-  if (editBtns) editBtns.style.display = 'flex'
-
-  toast('공통 규정 수정 모드 — 값 변경 후 저장 버튼을 누르세요.', 'info')
-}
-
-function commonRuleCancelEdit() {
-  _commonRuleEditing  = false
-  _commonRuleSnapshot = null
-
-  // view 복원
-  var viewEditPairs = [
-    ['cr-moq-view','cr-moq-edit'],
-    ['cr-moqsame-view','cr-moqsame-edit'],
-    ['cr-mimi-view','cr-mimi-edit'],
-    ['cr-889limit-view','cr-889limit-edit'],
-    ['cr-889limit-view2','cr-889limit-edit2'],
-    ['cr-wjratio-view','cr-wjratio-edit'],
-    ['cr-dpokratio-view','cr-dpokratio-edit']
-  ]
-  viewEditPairs.forEach(function(pair) {
-    var vEl = document.getElementById(pair[0])
-    var eEl = document.getElementById(pair[1])
-    if (vEl) vEl.style.display = ''
-    if (eEl) eEl.style.display = 'none'
-  })
-  var viewBtns = document.getElementById('common-rule-view-btns')
-  var editBtns = document.getElementById('common-rule-edit-btns')
-  if (viewBtns) viewBtns.style.display = 'flex'
-  if (editBtns) editBtns.style.display = 'none'
-  toast('변경이 취소되었습니다.', 'warn')
-}
-
-function commonRuleSave() {
-  var moqVal     = Number(document.getElementById('cr-moq-input').value)
-  var moqsameVal = Number(document.getElementById('cr-moqsame-input').value)
-  var mimiVal    = Number(document.getElementById('cr-mimi-input').value)
-  var wjVal      = Number(document.getElementById('cr-wjratio-input').value)
-  var dpVal      = Number(document.getElementById('cr-dpokratio-input').value)
-
-  // 유효성 검사
-  if (isNaN(moqVal)  || moqVal  <= 0) return alertModal('오류', '규격당 MOQ 값이 올바르지 않습니다.')
-  if (isNaN(moqsameVal) || moqsameVal <= 0) return alertModal('오류', '동일규격 MOQ 값이 올바르지 않습니다.')
-  if (isNaN(mimiVal) || mimiVal < 0)  return alertModal('오류', '미미 값이 올바르지 않습니다.')
-  if (isNaN(wjVal)   || wjVal   < 10) return alertModal('오류', '원지 비중 값이 올바르지 않습니다.')
-  if (isNaN(dpVal)   || dpVal   < 10) return alertModal('오류', '두폭 비중 값이 올바르지 않습니다.')
-
-  // 기존 캐시에서 일부 키만 갱신
-  var saved = Object.assign({}, _constraintsCache || {})
-  saved['moq']              = moqVal
-  saved['moq-same']         = moqsameVal
-  saved['mimi']             = mimiVal
-  saved['wj-ratio']         = wjVal
-  saved['dpok-ratio']       = dpVal
-  // 캐시 + localStorage + DB 동기화
-  _constraintsCache = saved
-  try { localStorage.setItem('klean-aps-constraints', JSON.stringify(saved)) } catch(e) {}
-  fetch('/klean-aps-api/constraints', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ constraints: {
-      'moq': moqVal, 'moq-same': moqsameVal, 'mimi': mimiVal,
-      'wj-ratio': wjVal, 'dpok-ratio': dpVal
-    }})
-  }).catch(function(e){ console.warn('commonRuleSave DB 저장 실패:', e) })
-
-  _commonRuleEditing  = false
-  _commonRuleSnapshot = null
-
-  // view 갱신 후 복원
-  _updateCommonRuleView(getConstraints())
-
-  var viewEditPairs = [
-    ['cr-moq-view','cr-moq-edit'],
-    ['cr-moqsame-view','cr-moqsame-edit'],
-    ['cr-mimi-view','cr-mimi-edit'],
-    ['cr-889limit-view','cr-889limit-edit'],
-    ['cr-889limit-view2','cr-889limit-edit2'],
-    ['cr-wjratio-view','cr-wjratio-edit'],
-    ['cr-dpokratio-view','cr-dpokratio-edit']
-  ]
-  viewEditPairs.forEach(function(pair) {
-    var vEl = document.getElementById(pair[0])
-    var eEl = document.getElementById(pair[1])
-    if (vEl) vEl.style.display = ''
-    if (eEl) eEl.style.display = 'none'
-  })
-  var viewBtns = document.getElementById('common-rule-view-btns')
-  var editBtns = document.getElementById('common-rule-edit-btns')
-  if (viewBtns) viewBtns.style.display = 'flex'
-  if (editBtns) editBtns.style.display = 'none'
-
-  // 제약조건 설정 페이지 필드도 동기화 (열려있다면)
-  updateSimConstraintSummary()
-  toast('공통 규정이 저장되었습니다.', 'ok')
 }
 
 /* ══════════════════════════════════════
@@ -17832,7 +17547,7 @@ function getSheetLimit(machineObj, basisWeightNum) {
 function canDoubleWidth(order, machineObj) {
   if (!machineObj) return false
   var pw = order._pw || order.paperWidth || 0
-  var noprod = machineObj.noProdLimit || 625
+  var noprod = getConstraints().noprodLimit || 625
   return pw > 0 && pw <= noprod
 }
 
@@ -17841,7 +17556,7 @@ function canDoubleWidth(order, machineObj) {
 // 공식: Σ(각 폭 지폭) + 미미 × (N-1)
 // 미미는 각 폭 사이마다 1번씩, N폭이면 (N-1)번
 function calcNWidthJumboWidth(orders, machineObj) {
-  var mimi = (machineObj && machineObj.mimi != null) ? machineObj.mimi : 30
+  var mimi = getConstraints().mimi != null ? getConstraints().mimi : 30
   var n = orders.length
   if (n === 0) return 0
   var widthSum = 0
@@ -17884,7 +17599,7 @@ function calcNWidthProdLength(orders, machineObj) {
 // 반환: { ok: bool, reason: string }
 function validateNWidthGroup(orders, machineObj, constraints) {
   var c = constraints || getConstraints()
-  var mimi = (machineObj && machineObj.mimi != null) ? machineObj.mimi : 30
+  var mimi = c.mimi != null ? c.mimi : 30
   var maxPok = machineObj ? (machineObj.maxPok || 4) : 4
   var fourPokMin = machineObj ? (machineObj.fourPokMinWidth || 0) : 0
   var n = orders.length
@@ -17973,7 +17688,7 @@ function enrichDoubleWidthInfo(order, allMachines) {
   if (!isDW) return order
 
   // 2폭 기준: 지폭×2 + 미미×1
-  var mimi = machineObj.mimi != null ? machineObj.mimi : 30
+  var mimi = getConstraints().mimi != null ? getConstraints().mimi : 30
   var pw = order._pw || order.paperWidth || 0
   var jumboW = pw * 2 + mimi
 
@@ -18025,7 +17740,7 @@ function enrichNWidthGroupInfo(orders, allMachines, constraints, hints) {
   if (!valid.ok) return { ok: false, reason: valid.reason }
 
   var n    = hintNWidth >= 2 ? hintNWidth : orders.length
-  var mimi = machineObj.mimi != null ? machineObj.mimi : 30
+  var mimi = getConstraints().mimi != null ? getConstraints().mimi : 30
   // widths: 1커팅(n개) 지폭 — 모두 동일지폭이므로 첫 n개 사용
   var widths   = orders.slice(0, n).map(function(o){ return o._pw || o.paperWidth || 0 })
   var widthSum = widths.reduce(function(a,b){return a+b},0)
