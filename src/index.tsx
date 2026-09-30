@@ -18492,6 +18492,16 @@ function renderSimComboList(combos) {
 function _buildComboCardHtml(combo) {
     const lossColor = Number(combo.lossRate) === 0 ? '#34d399'
                     : Number(combo.lossRate) < 2   ? '#f59e0b' : '#f87171'
+    // ── TON 집계 (widthBars chip에서 무게 표시용) ──────────────
+    var _wbRollTon  = 0
+    var _wbSheetTon = 0
+    combo.orders.forEach(function(o) {
+      var _wbT = getOrderTon(o)
+      if (isRollOrder(o)) _wbRollTon  += _wbT
+      else                _wbSheetTon += _wbT
+    })
+    var _wbTotal = _wbRollTon + _wbSheetTon
+
     // ── widthBars: N폭 배폭 조합 감지 + 시각화 ─────────────────
     // 동일 오더가 N개 묶인 경우: 배폭 그룹으로 처리
     // 다른 지폭이 조합된 경우: 각 폭 개별 표시 (단독 협폭은 ×2 뱃지)
@@ -18509,10 +18519,8 @@ function _buildComboCardHtml(combo) {
       var _sep = '<span style="color:var(--badge-dwidth-txt);font-size:12px;font-weight:600;opacity:.7;margin:0 2px;"> +미미'+_mimi+'+ </span>'
       widthBars = _bars.join(_sep)+
         '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-          '⚡ '+(_nwInfo.nWidth >= 2 ? _nwInfo.nWidth+'배폭' : '배폭')+
-          (combo._setCount && combo._setCount > 1 ? ' '+combo._setCount+'커팅(×'+combo._setCount+')' : '')+
-          ' 점보 '+_nwInfo.jumboWidth.toLocaleString()+'mm'+
-          (_nwInfo.prodLength ? ' / 생산 '+_nwInfo.prodLength.toLocaleString()+'m' : '')+
+          (_nwInfo.prodLength ? '생산 '+_nwInfo.prodLength.toLocaleString()+'m' : '')+
+          (_wbTotal > 0 ? (_nwInfo.prodLength ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
         '</span>'
     } else if (combo._isBFDSet && combo._nWidth >= 1 && combo._setCount >= 2) {
       // BFD 세트 조합: 1세트 폭 목록 + 세트 수 표시
@@ -18589,13 +18597,8 @@ function _buildComboCardHtml(combo) {
         if (_dwSumN >= 2) {
           widthBars +=
             '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-              '⚡ '+_dwSumN+'배폭'+
-              (_dwSumJW  ? ' 점보 '+_dwSumJW.toLocaleString()+'mm' : '')+
-              (_dwSumLen ? ' / 생산 '+_dwSumLen.toLocaleString()+'m' : '')+
-            '</span>'+
-            '<span style="margin-left:4px;display:inline-flex;align-items:center;gap:3px;">'+
-              '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×'+_dwSumN+'</span>'+
-              (_dwSumLen ? '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷'+_dwSumN+'</span>' : '')+
+              (_dwSumLen ? '생산 '+_dwSumLen.toLocaleString()+'m' : '')+
+              (_wbTotal > 0 ? (_dwSumLen ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
             '</span>'
         }
       } else if (combo._isDWidthMixed && combo._dwidthBkts && combo._dwidthBkts.length > 0) {
@@ -18606,9 +18609,8 @@ function _buildComboCardHtml(combo) {
         var _dmNh    = _dmbkt0._nWidth || 2
         widthBars +=
           '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-            '⚡ '+_dmNh+'배폭 포함'+
-            (_dmJWh ? ' 점보 '+_dmJWh.toLocaleString()+'mm' : '')+
-            (_dmPLh ? ' / 생산 '+_dmPLh.toLocaleString()+'m' : '')+
+            (_dmPLh ? '생산 '+_dmPLh.toLocaleString()+'m' : '')+
+            (_wbTotal > 0 ? (_dmPLh ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
           '</span>'
       }
     }
