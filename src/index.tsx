@@ -15841,13 +15841,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
           if (isRollGroup) {
             var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
-            if (rl) prodLen = rl.maxLen  // Roll: ÷N 없음, 인치별 최대길이 그대로
+            if (rl) prodLen = rl.maxLen  // Roll: 배폭 여부 무관, 인치별 최대길이 그대로
           } else {
-            // Sheet: 기계 최대길이 ÷ N (지장은 생산길이 계산 무관)
+            // Sheet: N배폭이면 길이 ÷ N (점보롤 면적 동일, 지폭N배→길이1/N)
             if (mObj) {
               var sl = getSheetLimit(mObj, bw)
               if (sl) {
-                prodLen = Math.floor(((isMilrolSheet && sl.milrolLen != null) ? sl.milrolLen : sl.maxLen) / N)
+                var baseSheetLen = (isMilrolSheet && sl.milrolLen != null) ? sl.milrolLen : sl.maxLen
+                prodLen = N >= 2 ? Math.floor(baseSheetLen / N) : baseSheetLen
               }
             }
           }
@@ -15951,24 +15952,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // ★ 핵심: pw >= thresh889 이면 tryDouble 금지 (N배폭 생산 불가 기준 위반)
         var tryDouble  = !mustDouble && (pw < thresh889) && ((pw * 2 + mimi) <= maxW)
 
-        // 배폭 N 결정: 2배폭 우선, 오더 수가 충분할 때만 3/4배폭으로 상향
-        // 로스율 최소화를 위해 최소 N을 기본으로 하되, 동일지폭 오더가 N개 이상일 때만 상향
-        // (4→3→2 내림차순 최대N 우선은 evalPw가 커져 BFD 혼폭 기회를 줄이고 로스 급증)
-        var dwidthN = 2  // 기본값: 항상 2배폭 우선
-        if (mustDouble || tryDouble) {
-          var availCnt = available.length  // 현재 처리 가능한 동일지폭 오더 수
-          // 2배폭이 maxW 초과 시 → 배폭 자체 불가 (아래 evalPw > maxW 체크에서 걸림)
-          // 오더가 3개 이상이고 3배폭이 maxW/maxPok 이하면 3배폭 허용
-          // 오더가 4개 이상이고 4배폭이 maxW/maxPok 이하면 4배폭 허용
-          for (var dn = 2; dn <= 4; dn++) {
-            var dnPw = pw * dn + mimi * (dn - 1)
-            if (dnPw <= maxW && dn <= maxPok && availCnt >= dn) {
-              dwidthN = dn  // 조건 만족하는 최대 N까지 상향
-            } else {
-              break  // 조건 불만족 시 중단 (이미 설정된 dwidthN 유지)
-            }
-          }
-        }
+        // 배폭 N 결정: 기계 특성상 항상 2배폭만 허용
+        var dwidthN = 2  // 2배폭 고정 (3배폭·4배폭 불가)
 
         // evalPw: 배폭 시도 대상은 점보롤 기준(pw×N+mimi×(N-1)), 일반은 pw 그대로
         var evalPw = (mustDouble || tryDouble) ? (pw * dwidthN + mimi * (dwidthN - 1)) : pw
@@ -15993,8 +15978,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
         // 배폭 가능 최대 N 계산 (evalPw 기준) — 일반폭 전용
         // mustDouble/tryDouble은 오더 1개씩 단독 처리이므로 maxN 체크 불필요
+        // 기계 특성상 2배폭만 가능하므로 최대 2로 캡핑
         var maxN = Math.floor((maxW + mimi) / (evalPw + mimi))
-        maxN = Math.min(maxN, maxPok, 4)
+        maxN = Math.min(maxN, 2)  // 2배폭 상한 고정
 
         // maxN < 2 — 일반폭만 BFD fallback (mustDouble/tryDouble은 단독 처리이므로 통과)
         if (maxN < 2 && !mustDouble && !tryDouble) {
@@ -18615,9 +18601,28 @@ function _buildComboCardHtml(combo) {
     // 다른 지폭이 조합된 경우: 각 폭 개별 표시 (단독 협폭은 ×2 뱃지)
     var _mach = _machinesCache || []
     var _nwInfo = enrichNWidthGroupInfo(combo.orders, _mach, null, { nWidth: combo._nWidth, setCount: combo._setCount })
-    // 헤더 widthBars chip용 전체 생산길이 (N으로 나누지 않은 콤보 최대 생산길이)
+    // 헤더 widthBars chip용 생산길이 — combo._prodLen 우선 (buildDoubleWidthBuckets에서 Roll/Sheet 분기 적용된 값)
     var _wbCalcLen = (function() {
-      try { var _l = calcLengthLimits(combo, _mach); return _l && _l.maxLen > 0 ? _l.maxLen : null } catch(e) { return null }
+      if (combo._prodLen && combo._prodLen > 0) return combo._prodLen
+      // 폴백: 단일 오더 기준 기계 maxLen
+      try {
+        var _bwWb = combo.orders && combo.orders.length ? Number(combo.orders[0].basisWeight) : 0
+        var _mObjWb = null
+        var _mNoWb = combo.orders && combo.orders.length ? (combo.orders[0]._machineNoResolved || combo.orders[0].machineNo || '') : ''
+        for (var _wmi = 0; _wmi < (_mach||[]).length; _wmi++) { if (_mach[_wmi].machineNo === String(_mNoWb)) { _mObjWb = _mach[_wmi]; break } }
+        if (!_mObjWb || !_bwWb) return null
+        if (combo.orders[0]._isRoll) {
+          var _ci0 = combo.orders[0].coreInch || 12
+          var _rl0 = getRollLengthLimit(_ci0, _bwWb, _mObjWb)
+          return _rl0 ? _rl0.maxLen : null
+        } else {
+          var _ll0 = getLengthLimit(_mObjWb, _bwWb)
+          if (!_ll0) return null
+          var _nw0 = combo._nWidth || 1
+          var _base0 = _ll0.milrolLen != null ? _ll0.milrolLen : _ll0.maxLen
+          return _nw0 >= 2 ? Math.floor(_base0 / _nw0) : _base0
+        }
+      } catch(e) { return null }
     })()
     var widthBars
     if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
@@ -19121,9 +19126,27 @@ function _buildComboCardHtml(combo) {
               var _wcNw    = 0      // N배폭 배지 숫자 (0=표시안함)
               var _wcBg    = ''     // orderRowBg
 
-              // 생산길이 공통 조회
+              // 생산길이 공통 조회 — combo._prodLen 우선 (buildDoubleWidthBuckets에서 Roll/Sheet 분기 적용된 값)
               var _wcCalcLen = (function() {
-                try { var _l = calcLengthLimits(combo, _mach); return _l && _l.maxLen > 0 ? _l.maxLen : null } catch(e) { return null }
+                if (combo._prodLen && combo._prodLen > 0) return combo._prodLen
+                try {
+                  var _bwWc = o.basisWeight ? Number(o.basisWeight) : 0
+                  var _mObjWc = null
+                  var _mNoWc = o._machineNoResolved || o.machineNo || ''
+                  for (var _wcmi = 0; _wcmi < (_mach||[]).length; _wcmi++) { if (_mach[_wcmi].machineNo === String(_mNoWc)) { _mObjWc = _mach[_wcmi]; break } }
+                  if (!_mObjWc || !_bwWc) return null
+                  if (o._isRoll) {
+                    var _ciWc = o.coreInch || 12
+                    var _rlWc = getRollLengthLimit(_ciWc, _bwWc, _mObjWc)
+                    return _rlWc ? _rlWc.maxLen : null
+                  } else {
+                    var _llWc = getLengthLimit(_mObjWc, _bwWc)
+                    if (!_llWc) return null
+                    var _nwWc = combo._nWidth || 1
+                    var _baseWc = _llWc.milrolLen != null ? _llWc.milrolLen : _llWc.maxLen
+                    return _nwWc >= 2 ? Math.floor(_baseWc / _nwWc) : _baseWc
+                  }
+                } catch(e) { return null }
               })()
 
               if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
