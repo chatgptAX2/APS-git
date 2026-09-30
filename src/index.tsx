@@ -18999,10 +18999,7 @@ function _buildComboCardHtml(combo) {
               '<div style="height:100%;width:'+_pokUtil+'%;background:'+_pokColor+';border-radius:2px;transition:width .3s;"></div>'+
             '</div>'+
           '</div>'+
-          '<div style="text-align:center;min-width:100px;padding-left:10px;border-left:1px solid var(--border);flex-shrink:0;">'+
-            '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;letter-spacing:.04em;">합계 톤</div>'+
-            '<div style="font-size:16px;font-weight:900;color:#34d399;white-space:nowrap;">'+combo.totalTon+'<span style="font-size:11px;font-weight:500;">T</span></div>'+
-          '</div>'+
+
           // ── 수기 수정 버튼 ──────────────────────────────────────
           '<div style="padding-left:10px;border-left:1px solid var(--border);flex-shrink:0;display:flex;flex-direction:column;gap:4px;">'+
             '<button onclick="openEditComboModal('+combo.comboId+')" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:5px;border:1.5px solid #a78bfa55;background:#13092e;color:#a78bfa;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:4px;" title="이 조합의 오더를 직접 추가/제거합니다">'+
