@@ -18585,16 +18585,19 @@ function _buildComboCardHtml(combo) {
             _dwSumN   = 2
           }
         }
-        widthBars +=
-          '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-            '⚡ '+_dwSumN+'배폭'+
-            (_dwSumJW  ? ' 점보 '+_dwSumJW.toLocaleString()+'mm' : '')+
-            (_dwSumLen ? ' / 생산 '+_dwSumLen.toLocaleString()+'m' : '')+
-          '</span>'+
-          '<span style="margin-left:4px;display:inline-flex;align-items:center;gap:3px;">'+
-            '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×'+_dwSumN+'</span>'+
-            (_dwSumLen ? '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷'+_dwSumN+'</span>' : '')+
-          '</span>'
+        // 1배폭(N=1)은 배폭 아님 — chip 표시 생략
+        if (_dwSumN >= 2) {
+          widthBars +=
+            '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
+              '⚡ '+_dwSumN+'배폭'+
+              (_dwSumJW  ? ' 점보 '+_dwSumJW.toLocaleString()+'mm' : '')+
+              (_dwSumLen ? ' / 생산 '+_dwSumLen.toLocaleString()+'m' : '')+
+            '</span>'+
+            '<span style="margin-left:4px;display:inline-flex;align-items:center;gap:3px;">'+
+              '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;">폭×'+_dwSumN+'</span>'+
+              (_dwSumLen ? '<span style="padding:2px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;">길이÷'+_dwSumN+'</span>' : '')+
+            '</span>'
+        }
       } else if (combo._isDWidthMixed && combo._dwidthBkts && combo._dwidthBkts.length > 0) {
         // DWIDTH-BFD 혼폭: 배폭 포함 콤보임을 요약 chip으로 표시
         var _dmbkt0 = combo._dwidthBkts[0]
@@ -18697,7 +18700,7 @@ function _buildComboCardHtml(combo) {
     // - 순수 DWIDTH 콤보(_isDWidth=true, _isDWidthMixed=false): "Nx배폭" 표시
     // - DWIDTH-BFD 혼폭(_isDWidthMixed=true): 배폭 오더 포함 정보만 표시
     //   ("배폭+혼폭" 문구는 오해를 줄 수 있으므로 폭 수를 명시)
-    const dwidthBadge = (combo._isDWidth && !combo._isDWidthMixed)
+    const dwidthBadge = (combo._isDWidth && !combo._isDWidthMixed && (combo._nWidth||2) >= 2)
       ? '<span style="padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);letter-spacing:.3px;border:1px solid var(--badge-dwidth-brd);">⚡ '+(combo._nWidth||2)+'배폭'+
         (combo._setCount && combo._setCount > 1 ? ' · '+combo._setCount+'커팅' : '')+
         (_dwidthProdLen ? ' · 생산'+_dwidthProdLen.toLocaleString()+'m' : '')+
