@@ -17753,9 +17753,7 @@ function renderSimOrderTable(list) {
     tbody.innerHTML = '<tr><td colspan="11" class="empty-state">조건에 맞는 오더가 없습니다.</td></tr>'; return
   }
   tbody.innerHTML = list.map(o => {
-    const qtyStr = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T'
-                 : o.orderQtyR   ? o.orderQtyR.toLocaleString()+'R'
-                 : o.orderQtySok ? o.orderQtySok.toLocaleString()+'SOK' : '-'
+    const qtyStr = getOrderQtyLabel(o)
     return '<tr>' +
       '<td class="center"><input type="checkbox" class="sim-chk" value="'+o.orderId+'" checked></td>' +
       '<td style="font-family:monospace;color:#60a5fa;font-size:11px;">'+o.sapOrderNo+'</td>' +
@@ -17808,6 +17806,35 @@ function isRollOrder(o) {
 //   KG 단위: orderQtyKg / 1000
 //   R 단위:  convKg(자재마스터) × orderQtyR / 1000
 //            convKg 없으면: basisWeight × paperWidth(m) × paperLength(m) / 1000 × orderQtyR
+// ── getOrderQtyLabel: unit 기준으로 오더수량 표시 문자열 반환 ──────────────────
+// unit: 'R' → orderQtyR R, 'KG' → orderQtyKg kg, 'TON' → orderQtyTon T,
+//        'SOK' → orderQtySok SOK, 없으면 있는 값 순서대로 폴백
+function getOrderQtyLabel(o) {
+  var u = (o.unit || '').toUpperCase()
+  if (u === 'R') {
+    if (o.orderQtyR != null) return Number(o.orderQtyR).toLocaleString() + 'R'
+    return '-'
+  }
+  if (u === 'KG') {
+    if (o.orderQtyKg != null) return Number(o.orderQtyKg).toLocaleString() + 'kg'
+    return '-'
+  }
+  if (u === 'TON') {
+    if (o.orderQtyTon != null) return Number(o.orderQtyTon).toFixed(3) + 'T'
+    return '-'
+  }
+  if (u === 'SOK') {
+    if (o.orderQtySok != null) return Number(o.orderQtySok).toLocaleString() + 'SOK'
+    return '-'
+  }
+  // unit 없는 경우 폴백: R > KG > TON > SOK
+  if (o.orderQtyR   != null) return Number(o.orderQtyR).toLocaleString()   + 'R'
+  if (o.orderQtyKg  != null) return Number(o.orderQtyKg).toLocaleString()  + 'kg'
+  if (o.orderQtyTon != null) return Number(o.orderQtyTon).toFixed(3)       + 'T'
+  if (o.orderQtySok != null) return Number(o.orderQtySok).toLocaleString() + 'SOK'
+  return '-'
+}
+
 //            paperLength는 오더 직접 필드 또는 matCode 파싱 (예: F3I11350-06400470A → 470mm)
 //            paperLength=0(무한롤)이면 역산 불가 → 0
 function getOrderTon(o) {
@@ -19047,7 +19074,7 @@ function _buildComboCardHtml(combo) {
                 }
               }
               return displayOrders.map((o, _displayIdx) => {
-              const q = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+              const q = getOrderQtyLabel(o)
               // ── 지폭 + 배폭 정보 표시 ─────────────────────────────
               // 오더의 원래 지폭(paperWidth)은 항상 표시
               // 배폭생산이면 "원래지폭 → 점보롤 지폭" 형태로 표시
@@ -19278,7 +19305,7 @@ function renderSimExcluded(list) {
   const tbody = document.getElementById('sim-excl-tbody')
   if (!tbody) return
   tbody.innerHTML = list.map(o => {
-    const q = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+    const q = getOrderQtyLabel(o)
     return '<tr>'+
       '<td style="font-family:monospace;font-size:11px;font-weight:600;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</td>'+
       '<td style="font-size:12px;">'+o.customerName+'</td>'+
@@ -19362,7 +19389,7 @@ function renderSimUnassigned(list) {
 
   tbody.innerHTML = list.map(function(o) {
     var pw   = o._pw || o.paperWidth || 0
-    var q    = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+    var q    = getOrderQtyLabel(o)
     var reason = getUnassignedReason(o)
     var ptCode = o.paperTypeCode || '-'
     var ptName = PAPER_TYPE_NAMES[ptCode] || ptCode || '-'
@@ -19688,7 +19715,7 @@ function renderMcAvailable() {
     ? '<div style="padding:16px;text-align:center;color:var(--text-faint);font-size:12px;">오더가 없습니다.</div>'
     : filtered.map(function(o) {
         var pw = o._pw || o.paperWidth || 0
-        var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+        var q  = getOrderQtyLabel(o)
         // 배치된 오더의 경우 소속 조합 번호 표시
         var comboBadge = ''
         if (isAssigned) {
@@ -19730,7 +19757,7 @@ function renderMcSelected() {
     var defaultMimi = cc.mimi || 30
     list.innerHTML = _editComboOrders.map(function(o, idx) {
       var pw = o._pw || o.paperWidth || 0
-      var q  = o.orderQtyTon ? o.orderQtyTon.toFixed(3)+'T' : o.orderQtyR ? o.orderQtyR+'R' : '-'
+      var q  = getOrderQtyLabel(o)
       // 항목별 배폭: _mcOrderDwidthMap[idx] (1=1배/없음, 2/3/4=배폭)
       var dn = _mcOrderDwidthMap[idx] || 1
       // 항목별 미미: _mcOrderMimiMap[idx]
