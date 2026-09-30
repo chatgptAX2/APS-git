@@ -3044,13 +3044,27 @@ app.delete('/klean-aps-api/reset-all-data', (c) => {
 // 국가마스터 API — mst_country (D1)
 // ============================================================
 
-// GET /klean-aps-api/master/countries — 전체 국가 목록
+// GET /klean-aps-api/master/countries — 전체 국가 목록 (use_yn='Y', 드롭다운용)
 app.get('/klean-aps-api/master/countries', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
       'SELECT code AS country_code, name_ko AS country_name_ko, name_en AS country_name_en FROM mst_country WHERE use_yn=\'Y\' ORDER BY name_ko'
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /klean-aps-api/master/countries-all — 전체 목록 (마스터 조회 페이지용, use_yn 무관)
+app.get('/klean-aps-api/master/countries-all', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT code AS country_code, name_ko AS country_name_ko, name_en AS country_name_en, use_yn FROM mst_country ORDER BY name_ko'
     ).all()
     return c.json({ success: true, data: rows.results })
   } catch (e: any) {
@@ -3080,13 +3094,27 @@ app.get('/klean-aps-api/master/countries/search', async (c) => {
 // 지종 마스터 API — mst_paper_type (D1)
 // ============================================================
 
-// GET /klean-aps-api/master/paper-types — 전체 목록
+// GET /klean-aps-api/master/paper-types — 전체 목록 (use_yn='Y', 드롭다운용)
 app.get('/klean-aps-api/master/paper-types', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
       `SELECT paper_type_code, name_ko, name_en FROM mst_paper_type WHERE use_yn='Y' ORDER BY sort_order, paper_type_code`
+    ).all()
+    return c.json({ success: true, data: rows.results })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /klean-aps-api/master/paper-types-all — 전체 목록 (마스터 조회 페이지용, use_yn 무관)
+app.get('/klean-aps-api/master/paper-types-all', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      `SELECT paper_type_code, name_ko, name_en, use_yn, sort_order FROM mst_paper_type ORDER BY sort_order, paper_type_code`
     ).all()
     return c.json({ success: true, data: rows.results })
   } catch (e: any) {
@@ -5438,6 +5466,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-mat-master"   onclick="goPage('mat-master')">  <i class="fas fa-boxes"></i>자재 마스터</div>
     <div class="nav-item" id="nav-order-type"   onclick="goPage('order-type')">  <i class="fas fa-tags"></i>오더유형 관리</div>
     <div class="nav-item" id="nav-customer-master" onclick="goPage('customer-master')"><i class="fas fa-building"></i>거래처 마스터</div>
+    <div class="nav-item" id="nav-paper-type"      onclick="goPage('paper-type')">     <i class="fas fa-layer-group"></i>지종 마스터</div>
+    <div class="nav-item" id="nav-country"         onclick="goPage('country')">        <i class="fas fa-globe"></i>국가 마스터</div>
 
     <div class="nav-group-title operator-group">운영자메뉴</div>
     <div class="nav-item" id="nav-rfc-log"      onclick="goPage('rfc-log')">     <i class="fas fa-exchange-alt"></i>RFC 통신결과</div>
@@ -8104,6 +8134,85 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 </div><!-- /page-customer-master -->
 
+<!-- ══════════════════════════════════════════════════════════
+     지종 마스터 페이지 — page-paper-type
+══════════════════════════════════════════════════════════ -->
+<div id="page-paper-type" style="display:none;height:100%;flex-direction:column;">
+  <div style="padding:16px 20px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
+      <i class="fas fa-layer-group" style="color:#f59e0b;margin-right:6px;"></i>지종 마스터
+    </h2>
+    <span id="papertype-total-badge" style="background:#fef3c7;color:#92400e;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">0건</span>
+    <div style="flex:1;"></div>
+    <input id="papertype-q" type="text" placeholder="지종코드 / 지종명 검색"
+           style="border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:13px;width:220px;background:var(--bg-input);color:var(--text);"
+           oninput="loadPaperTypeMaster()">
+    <button onclick="loadPaperTypeMaster(true)"
+            style="background:#f59e0b;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer;">
+      <i class="fas fa-sync-alt"></i> 새로고침
+    </button>
+  </div>
+  <div style="flex:1;overflow:auto;padding:12px 16px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:50px;">No</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:100px;">지종코드</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(한)</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(영)</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:80px;">정렬순서</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:70px;">사용여부</th>
+        </tr>
+      </thead>
+      <tbody id="papertype-tbody">
+        <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div style="padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:#6b7280;background:var(--bg-sidebar);">
+    조회 결과: <strong id="papertype-count-txt">0</strong>건 / 전체 <strong id="papertype-total-txt">0</strong>건
+  </div>
+</div><!-- /page-paper-type -->
+
+<!-- ══════════════════════════════════════════════════════════
+     국가 마스터 페이지 — page-country
+══════════════════════════════════════════════════════════ -->
+<div id="page-country" style="display:none;height:100%;flex-direction:column;">
+  <div style="padding:16px 20px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
+      <i class="fas fa-globe" style="color:#3b82f6;margin-right:6px;"></i>국가 마스터
+    </h2>
+    <span id="country-total-badge" style="background:#dbeafe;color:#1e40af;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">0건</span>
+    <div style="flex:1;"></div>
+    <input id="country-q" type="text" placeholder="국가코드 / 국가명 검색"
+           style="border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:13px;width:220px;background:var(--bg-input);color:var(--text);"
+           oninput="loadCountryMaster()">
+    <button onclick="loadCountryMaster(true)"
+            style="background:#3b82f6;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer;">
+      <i class="fas fa-sync-alt"></i> 새로고침
+    </button>
+  </div>
+  <div style="flex:1;overflow:auto;padding:12px 16px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:50px;">No</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:80px;">국가코드</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">국가명(한)</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">국가명(영)</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:70px;">사용여부</th>
+        </tr>
+      </thead>
+      <tbody id="country-tbody">
+        <tr><td colspan="5" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div style="padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:#6b7280;background:var(--bg-sidebar);">
+    조회 결과: <strong id="country-count-txt">0</strong>건 / 전체 <strong id="country-total-txt">0</strong>건
+  </div>
+</div><!-- /page-country -->
+
 <!-- 오더유형 추가/수정 모달 -->
 <div id="order-type-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9000;align-items:center;justify-content:center;">
   <div style="background:var(--bg-card);border-radius:12px;padding:24px;width:420px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);">
@@ -8830,6 +8939,8 @@ const PAGE_NAMES = {
   'mat-master'    : '자재 마스터',
   'order-type'    : '오더유형 관리',
   'customer-master': '거래처 마스터',
+  'paper-type'    : '지종 마스터',
+  'country'       : '국가 마스터',
   'sync-config'   : '동기화 설정',
 }
 
@@ -9578,7 +9689,7 @@ function initSidebar() {
 /* ══════════════════════════════════════
    페이지 전환
 ══════════════════════════════════════ */
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','sync-config']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -9606,6 +9717,8 @@ function goPage(p) {
   if (p === 'mat-master')  loadMatMaster()
   if (p === 'order-type')  loadOrderType()
   if (p === 'customer-master') loadCustomerMaster()
+  if (p === 'paper-type')      loadPaperTypeMaster()
+  if (p === 'country')         loadCountryMaster()
   if (p === 'sync-config') { switchSyncTab('config'); loadSyncConfig() }
   // AI 패널: 시뮬레이션 페이지에서만 표시
   syncAiPanel(p)
@@ -11652,6 +11765,119 @@ async function loadCustomerMaster(forceRefresh) {
 
   } catch(e) {
     if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+/* ══════════════════════════════════════
+   지종 마스터 조회
+══════════════════════════════════════ */
+var _paperTypeAllRows = []
+
+async function loadPaperTypeMaster(forceRefresh) {
+  var tbody = document.getElementById('papertype-tbody')
+  var badge = document.getElementById('papertype-total-badge')
+  var cntEl = document.getElementById('papertype-count-txt')
+  var totEl = document.getElementById('papertype-total-txt')
+  if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  var timer = _showDataLoading('지종 데이터를 불러오는 중...')
+  try {
+    if (!_paperTypeAllRows.length || forceRefresh) {
+      var res  = await fetch('/klean-aps-api/master/paper-types-all')
+      var json = await res.json()
+      if (!json.success) throw new Error(json.message || '조회 실패')
+      _paperTypeAllRows = json.data || []
+    }
+    var q = (document.getElementById('papertype-q')?.value || '').trim().toLowerCase()
+    var rows = _paperTypeAllRows
+    if (q) {
+      rows = rows.filter(function(r) {
+        return (r.paper_type_code || '').toLowerCase().includes(q) ||
+               (r.name_ko || '').toLowerCase().includes(q) ||
+               (r.name_en || '').toLowerCase().includes(q)
+      })
+    }
+    if (badge) badge.textContent = _paperTypeAllRows.length + '건'
+    if (totEl) totEl.textContent = _paperTypeAllRows.length
+    if (cntEl) cntEl.textContent = rows.length
+    if (!rows.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 지종이 없습니다.') + '</td></tr>'
+      return
+    }
+    var html = ''
+    for (var i = 0; i < rows.length; i++) {
+      var r  = rows[i]
+      var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
+      var useStyle = r.use_yn === 'Y' ? 'background:#dcfce7;color:#166534;' : 'background:#fee2e2;color:#991b1b;'
+      html += '<tr style="' + bg + '">' +
+        '<td style="padding:8px 10px;text-align:center;color:#9ca3af;font-size:12px;">' + (i+1) + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;font-family:monospace;font-weight:700;color:#b45309;font-size:13px;">' + (r.paper_type_code || '') + '</td>' +
+        '<td style="padding:8px 10px;color:var(--text);">' + (r.name_ko || '<span style="color:#9ca3af;">-</span>') + '</td>' +
+        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;">' + (r.name_en || '<span style="color:#9ca3af;">-</span>') + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;color:#6b7280;">' + (r.sort_order ?? '-') + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
+      '</tr>'
+    }
+    if (tbody) tbody.innerHTML = html
+  } catch(e) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+/* ══════════════════════════════════════
+   국가 마스터 조회
+══════════════════════════════════════ */
+var _countryAllRows = []
+
+async function loadCountryMaster(forceRefresh) {
+  var tbody = document.getElementById('country-tbody')
+  var badge = document.getElementById('country-total-badge')
+  var cntEl = document.getElementById('country-count-txt')
+  var totEl = document.getElementById('country-total-txt')
+  if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  var timer = _showDataLoading('국가 데이터를 불러오는 중...')
+  try {
+    if (!_countryAllRows.length || forceRefresh) {
+      var res  = await fetch('/klean-aps-api/master/countries-all')
+      var json = await res.json()
+      if (!json.success) throw new Error(json.message || '조회 실패')
+      _countryAllRows = json.data || []
+    }
+    var q = (document.getElementById('country-q')?.value || '').trim().toLowerCase()
+    var rows = _countryAllRows
+    if (q) {
+      rows = rows.filter(function(r) {
+        return (r.country_code || '').toLowerCase().includes(q) ||
+               (r.country_name_ko || '').toLowerCase().includes(q) ||
+               (r.country_name_en || '').toLowerCase().includes(q)
+      })
+    }
+    if (badge) badge.textContent = _countryAllRows.length + '건'
+    if (totEl) totEl.textContent = _countryAllRows.length
+    if (cntEl) cntEl.textContent = rows.length
+    if (!rows.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 국가가 없습니다.') + '</td></tr>'
+      return
+    }
+    var html = ''
+    for (var i = 0; i < rows.length; i++) {
+      var r  = rows[i]
+      var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
+      var useStyle = r.use_yn === 'Y' ? 'background:#dcfce7;color:#166534;' : 'background:#fee2e2;color:#991b1b;'
+      html += '<tr style="' + bg + '">' +
+        '<td style="padding:8px 10px;text-align:center;color:#9ca3af;font-size:12px;">' + (i+1) + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;font-family:monospace;font-weight:700;color:#1d4ed8;font-size:13px;">' + (r.country_code || '') + '</td>' +
+        '<td style="padding:8px 10px;color:var(--text);">' + (r.country_name_ko || '<span style="color:#9ca3af;">-</span>') + '</td>' +
+        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;">' + (r.country_name_en || '<span style="color:#9ca3af;">-</span>') + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
+      '</tr>'
+    }
+    if (tbody) tbody.innerHTML = html
+  } catch(e) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
   } finally {
     _hideDataLoading(timer)
   }
