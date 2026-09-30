@@ -18907,82 +18907,8 @@ function _buildComboCardHtml(combo) {
       var bw2    = Number(combo.basisWeight) || 0
       var isRollCombo = (combo.paperLength === 0)  // Roll(원지) 조합 여부
 
-      // ── Roll(원지) 조합: 인치별 길이 기준 테이블 표시 ──────
+      // ── Roll(원지) 조합: 별도 UI 없이 스킵 ──────
       if (isRollCombo) {
-        // 오더에서 coreInch 수집 (추후 SAP 연동 시 채워짐)
-        var inchSet = {}
-        combo.orders.forEach(function(o) {
-          if (o.coreInch) inchSet[Number(o.coreInch)] = true
-        })
-        var inchKeys = Object.keys(inchSet).map(Number)
-
-        // _machinesCache에서 해당 기계 객체 조회 (combo.machineNo 기준)
-        var _rlMachNo = String(combo.machineNo || '')
-        var _rlMachObj = null
-        for (var _rlMi = 0; _rlMi < (_machinesCache||[]).length; _rlMi++) {
-          if (_machinesCache[_rlMi].machineNo === _rlMachNo) { _rlMachObj = _machinesCache[_rlMi]; break }
-        }
-        // 기계 객체에서 rollLimits3/12 유무 확인 (true=데이터 있음)
-        var _hasMachRollData = _rlMachObj &&
-          ((_rlMachObj.rollLimits3 && _rlMachObj.rollLimits3.length > 0) ||
-           (_rlMachObj.rollLimits12 && _rlMachObj.rollLimits12.length > 0))
-
-        var inchList = [3, 12]
-
-        var rollRows = inchList.map(function(inch) {
-          // 기계 객체의 rollLimits3/12에서 평량 기준 조회
-          var row = _rlMachObj ? getRollLengthLimit(inch, bw2, _rlMachObj) : null
-          var isActive = inchKeys.indexOf(inch) >= 0
-          var rowStyle = isActive ? 'background:#0c1d2e;' : ''
-          var activeBadge = isActive
-            ? '<span style=\"margin-left:4px;padding:0 5px;border-radius:3px;font-size:9px;background:#1e40af;color:#93c5fd;\">이 오더</span>'
-            : ''
-          var lenCell = row
-            ? '<b style=\"color:#34d399;font-size:15px;font-weight:800;\">'+Number(row.maxLen).toLocaleString()+'m</b>'
-            : '<span style=\"color:var(--text-faint);\">—</span>'
-          return '<tr style=\"'+rowStyle+'\">'+
-            '<td style=\"padding:9px 12px;text-align:center;font-size:14px;\">'+
-              '<span style=\"font-weight:700;color:var(--text-main);\">'+inch+'인치</span>'+activeBadge+
-            '</td>'+
-            '<td style=\"padding:9px 12px;text-align:center;\">'+lenCell+'</td>'+
-          '</tr>'
-        }).join('')
-
-        var inchNotice = inchKeys.length === 0
-          ? '<div style=\"margin-top:8px;font-size:13px;color:#f59e0b;\"><i class=\"fas fa-exclamation-triangle\" style=\"margin-right:5px;\"></i>오더에 인치 정보 없음 — <b>12인치(대관) 기준</b>으로 생산 길이 적용</div>'
-          : ''
-        var cacheNotice = !_hasMachRollData
-          ? '<div style=\"margin-top:8px;font-size:13px;color:#f87171;\"><i class=\"fas fa-exclamation-circle\" style=\"margin-right:5px;\"></i>'+
-            (_rlMachObj ? '이 기계('+_rlMachNo+'호기)에 Roll 길이 기준 데이터 없음' : 'Roll 기계 정보 없음')+
-            '</div>'
-          : ''
-
-        lengthInfoHtml =
-          '<div style=\"margin-top:10px;padding:12px 14px;background:var(--bg-base);border-radius:8px;border:1px solid #1e3a5f;font-size:13px;\">'+
-            '<div style=\"display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;\">'+
-              '<i class=\"fas fa-scroll\" style=\"color:#38bdf8;font-size:13px;\"></i>'+
-              '<span style=\"font-size:13px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.05em;\">원지 생산 길이 기준 ('+bw2+'g/m²)</span>'+
-              '<span style=\"padding:3px 10px;border-radius:5px;font-size:13px;font-weight:700;background:#0c1a2e;color:#38bdf8;\">Roll (무한)</span>'+
-              '<span style=\"font-size:13px;color:var(--text-faint);\">인치별 최대 권취 길이</span>'+
-            '</div>'+
-            (_hasMachRollData
-              ? '<table style=\"width:100%;border-collapse:collapse;font-size:11px;\">'+
-                  '<thead>'+
-                    '<tr style=\"border-bottom:1px solid var(--border);\">'+
-                      '<th style=\"padding:7px 12px;text-align:center;font-weight:600;font-size:13px;color:var(--text-faint);\">관경(인치)</th>'+
-                      '<th style=\"padding:7px 12px;text-align:center;font-weight:600;font-size:13px;color:var(--text-faint);\">최대 길이</th>'+
-                    '</tr>'+
-                  '</thead>'+
-                  '<tbody>'+rollRows+'</tbody>'+
-                '</table>'
-              : '<div style=\"color:var(--text-faint);font-size:13px;padding:6px 0;\">Roll 길이 기준 데이터 없음</div>')+
-            inchNotice+
-            cacheNotice+
-            '<div style=\"margin-top:8px;font-size:12px;color:var(--text-faint);\">'+
-              '<i class=\"fas fa-info-circle\" style=\"color:#38bdf8;margin-right:5px;\"></i>'+
-              '인치 정보는 SAP 오더 연동 시 자동 매핑 · 현재 기준 테이블 표시'+
-            '</div>'+
-          '</div>'
         return
       }
 
