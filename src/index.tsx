@@ -3104,7 +3104,7 @@ app.get('/klean-aps-api/master/customers', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT customer_code, customer_name, customer_name_en FROM mst_customer WHERE use_yn='Y' ORDER BY sort_order, customer_name`
+      `SELECT customer_code, customer_name, customer_name_en, customer_group, use_yn FROM mst_customer ORDER BY sort_order, customer_name`
     ).all()
     return c.json({ success: true, data: rows.results })
   } catch (e: any) {
@@ -5437,6 +5437,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-machine"      onclick="goPage('machine')">     <i class="fas fa-cog"></i>기계 마스터</div>
     <div class="nav-item" id="nav-mat-master"   onclick="goPage('mat-master')">  <i class="fas fa-boxes"></i>자재 마스터</div>
     <div class="nav-item" id="nav-order-type"   onclick="goPage('order-type')">  <i class="fas fa-tags"></i>오더유형 관리</div>
+    <div class="nav-item" id="nav-customer-master" onclick="goPage('customer-master')"><i class="fas fa-building"></i>거래처 마스터</div>
 
     <div class="nav-group-title operator-group">운영자메뉴</div>
     <div class="nav-item" id="nav-rfc-log"      onclick="goPage('rfc-log')">     <i class="fas fa-exchange-alt"></i>RFC 통신결과</div>
@@ -8062,6 +8063,47 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 </div><!-- /page-order-type -->
 
+<!-- ══════════════════════════════════════════════════════════
+     거래처 마스터 페이지 — page-customer-master
+══════════════════════════════════════════════════════════ -->
+<div id="page-customer-master" style="display:none;height:100%;flex-direction:column;">
+  <div style="padding:16px 20px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
+      <i class="fas fa-building" style="color:#10b981;margin-right:6px;"></i>거래처 마스터
+    </h2>
+    <span id="customer-total-badge" style="background:#d1fae5;color:#065f46;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">0건</span>
+    <div style="flex:1;"></div>
+    <!-- 검색 필터 -->
+    <input id="customer-q" type="text" placeholder="거래처코드 / 거래처명 검색"
+           style="border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:13px;width:240px;background:var(--bg-input);color:var(--text);"
+           oninput="loadCustomerMaster()">
+    <button onclick="loadCustomerMaster(true)"
+            style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer;">
+      <i class="fas fa-sync-alt"></i> 새로고침
+    </button>
+  </div>
+  <div style="flex:1;overflow:auto;padding:12px 16px;">
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <thead>
+        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:50px;">No</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);width:120px;">거래처코드</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">거래처명</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">영문명</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">그룹</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:70px;">사용여부</th>
+        </tr>
+      </thead>
+      <tbody id="customer-tbody">
+        <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div id="customer-footer" style="padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:#6b7280;background:var(--bg-sidebar);">
+    조회 결과: <strong id="customer-count-txt">0</strong>건 / 전체 <strong id="customer-total-txt">0</strong>건
+  </div>
+</div><!-- /page-customer-master -->
+
 <!-- 오더유형 추가/수정 모달 -->
 <div id="order-type-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9000;align-items:center;justify-content:center;">
   <div style="background:var(--bg-card);border-radius:12px;padding:24px;width:420px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);">
@@ -8787,6 +8829,7 @@ const PAGE_NAMES = {
   'jumbo-list'    : '점보롤 생산오더',
   'mat-master'    : '자재 마스터',
   'order-type'    : '오더유형 관리',
+  'customer-master': '거래처 마스터',
   'sync-config'   : '동기화 설정',
 }
 
@@ -9535,7 +9578,7 @@ function initSidebar() {
 /* ══════════════════════════════════════
    페이지 전환
 ══════════════════════════════════════ */
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','sync-config']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -9562,6 +9605,7 @@ function goPage(p) {
   if (p === 'rfc-log')     loadRfcLog()
   if (p === 'mat-master')  loadMatMaster()
   if (p === 'order-type')  loadOrderType()
+  if (p === 'customer-master') loadCustomerMaster()
   if (p === 'sync-config') { switchSyncTab('config'); loadSyncConfig() }
   // AI 패널: 시뮬레이션 페이지에서만 표시
   syncAiPanel(p)
@@ -11544,8 +11588,76 @@ async function loadMatMaster(reset) {
 ══════════════════════════════════════════════════════════ */
 var _otEditCode = null  // null이면 신규, 값 있으면 수정 모드
 
+/* ══════════════════════════════════════
+   거래처 마스터 조회
+══════════════════════════════════════ */
+var _customerAllRows = []
+
+async function loadCustomerMaster(forceRefresh) {
+  var tbody = document.getElementById('customer-tbody')
+  var badge = document.getElementById('customer-total-badge')
+  var cntEl = document.getElementById('customer-count-txt')
+  var totEl = document.getElementById('customer-total-txt')
+  if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+
+  var timer = _showDataLoading('거래처 데이터를 불러오는 중...')
+  try {
+    // 캐시 없거나 강제 새로고침
+    if (!_customerAllRows.length || forceRefresh) {
+      var res  = await fetch('/klean-aps-api/master/customers')
+      var json = await res.json()
+      if (!json.success) throw new Error(json.message || '조회 실패')
+      _customerAllRows = json.data || []
+    }
+
+    // 검색 필터 적용
+    var q = (document.getElementById('customer-q')?.value || '').trim().toLowerCase()
+    var rows = _customerAllRows
+    if (q) {
+      rows = rows.filter(function(r) {
+        return (r.customer_code || '').toLowerCase().includes(q) ||
+               (r.customer_name || '').toLowerCase().includes(q) ||
+               (r.customer_name_en || '').toLowerCase().includes(q)
+      })
+    }
+
+    // 뱃지 / 푸터 업데이트
+    if (badge) badge.textContent = _customerAllRows.length + '건'
+    if (totEl) totEl.textContent = _customerAllRows.length
+    if (cntEl) cntEl.textContent = rows.length
+
+    if (!rows.length) {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">' +
+        (q ? '검색 결과가 없습니다.' : '등록된 거래처가 없습니다.') + '</td></tr>'
+      return
+    }
+
+    var html = ''
+    for (var i = 0; i < rows.length; i++) {
+      var r  = rows[i]
+      var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
+      var useStyle = r.use_yn === 'Y'
+        ? 'background:#dcfce7;color:#166534;'
+        : 'background:#fee2e2;color:#991b1b;'
+      html += '<tr style="' + bg + '">' +
+        '<td style="padding:8px 10px;text-align:center;color:#9ca3af;font-size:12px;">' + (i+1) + '</td>' +
+        '<td style="padding:8px 10px;font-family:monospace;font-weight:700;color:#0f766e;font-size:13px;">' + (r.customer_code || '') + '</td>' +
+        '<td style="padding:8px 10px;color:var(--text);font-weight:600;">' + (r.customer_name || '') + '</td>' +
+        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;">' + (r.customer_name_en || '-') + '</td>' +
+        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;text-align:center;">' + (r.customer_group || '-') + '</td>' +
+        '<td style="padding:8px 10px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
+      '</tr>'
+    }
+    if (tbody) tbody.innerHTML = html
+
+  } catch(e) {
+    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
 async function loadOrderType() {
-  var tbody = document.getElementById('ot-tbody')
   var badge = document.getElementById('ot-total-badge')
   if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
   var timer = _showDataLoading('오더유형 데이터를 불러오는 중...')
