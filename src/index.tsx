@@ -19104,18 +19104,21 @@ function _buildComboCardHtml(combo) {
               }
 
               // ── 공통 렌더: 주문Xmm / → [Ymm Zm] / [N배폭]
+              // _wcNw >= 2 (실제 배폭)일 때만 → chip 블록 표시, 그 외엔 origPwLabel만
               orderRowBg = _wcBg
               widthCellHtml =
                 '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
                 origPwLabel +
-                '<div style="display:flex;align-items:center;gap:4px;">' +
-                  '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
-                  '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
-                    _wcJumbo.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
-                    (_wcLen && _wcLen > 0 ? '<span style="font-size:10px;font-weight:400;opacity:.85;margin-left:5px;">'+_wcLen.toLocaleString()+'m</span>' : '') +
-                  '</span>' +
-                  (_wcNw >= 2 ? '<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+_wcNw+'배폭</span>' : '') +
-                '</div>' +
+                (_wcNw >= 2
+                  ? '<div style="display:flex;align-items:center;gap:4px;">' +
+                      '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
+                      '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
+                        _wcJumbo.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
+                        (_wcLen && _wcLen > 0 ? '<span style="font-size:10px;font-weight:400;opacity:.85;margin-left:5px;">'+_wcLen.toLocaleString()+'m</span>' : '') +
+                      '</span>' +
+                      '<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+_wcNw+'배폭</span>' +
+                    '</div>'
+                  : '') +
                 '</div>'
 
               // ── 최종 안전망: widthCellHtml이 빈 문자열이면 origPwLabel 보장 ──
