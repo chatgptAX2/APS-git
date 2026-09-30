@@ -2589,30 +2589,70 @@ app.put('/klean-aps-api/roll-length-limits', async (c) => {
   }
 })
 
-// 자재마스터 목록 조회 → Spring Boot /api/mat-master
+// 자재마스터 목록 조회 → D1 직접 조회 (Spring Boot 불필요)
 app.get('/klean-aps-api/mat-master', async (c) => {
-  const params = new URLSearchParams()
-  const q         = c.req.query('q')
-  const typeCode  = c.req.query('typeCode')
-  const machineNo = c.req.query('machineNo')
-  const packCode  = c.req.query('packCode')
-  const prodType  = c.req.query('prodType')
-  const plant     = c.req.query('plant')
-  if (q)         params.set('q', q)
-  if (typeCode)  params.set('typeCode', typeCode)
-  if (machineNo) params.set('machineNo', machineNo)
-  if (packCode)  params.set('packCode', packCode)
-  if (prodType)  params.set('prodType', prodType)
-  if (plant)     params.set('plant', plant)
-  const url = `${SPRING_API}/mat-master?${params.toString()}`
-  const resp = await fetch(url)
-  const json = await resp.json()
-  // Spring Boot: { success, data: { total, count, data[] } }
-  // Hono 클라이언트 기대: { success, total, count, data[] }
-  if (json.success && json.data) {
-    return c.json({ success: true, total: json.data.total, count: json.data.count, data: json.data.data })
+  const db        = c.env.DB
+  const q         = (c.req.query('q')         || '').trim()
+  const machineNo = (c.req.query('machineNo')  || '').trim()
+  const packCode  = (c.req.query('packCode')   || '').trim()
+  const prodType  = (c.req.query('prodType')   || '').trim()
+  const plant     = (c.req.query('plant')      || '').trim()
+
+  const conds: string[] = ['is_active = 1']
+  const binds: any[]    = []
+
+  if (q) {
+    conds.push('(material_code LIKE ? OR material_name LIKE ?)')
+    binds.push('%' + q + '%', '%' + q + '%')
   }
-  return c.json(json)
+  if (machineNo) { conds.push('machine_no = ?');  binds.push(machineNo) }
+  if (packCode)  { conds.push('packing_type = ?'); binds.push(packCode) }
+  if (prodType)  { conds.push('prod_type = ?');    binds.push(prodType) }
+  if (plant)     { conds.push('plant = ?');        binds.push(plant) }
+
+  const where = conds.length ? 'WHERE ' + conds.join(' AND ') : ''
+  const sql = `
+    SELECT material_code, material_name, plant, machine_no,
+           paper_type_code, paper_type_name,
+           basis_weight, paper_width, paper_length,
+           packing_type, prod_type, base_unit,
+           conv_kg, conv_r, conv_ton, conv_sok, conv_ea,
+           is_active
+    FROM mst_material
+    ${where}
+    ORDER BY machine_no, basis_weight, paper_width
+    LIMIT 500
+  `
+  const countSql = `SELECT COUNT(*) as cnt FROM mst_material ${where}`
+
+  const [rows, countRow] = await Promise.all([
+    db.prepare(sql).bind(...binds).all(),
+    db.prepare(countSql).bind(...binds).first<{cnt:number}>(),
+  ])
+
+  // DB snake_case → 렌더러가 기대하는 camelCase 필드로 변환
+  const data = (rows.results as any[]).map((r: any) => ({
+    matCode:       r.material_code,
+    desc:          r.material_name,
+    plant:         r.plant       || '',
+    machineNo:     r.machine_no  || '',
+    paperTypeCode: r.paper_type_code  || '',
+    paperTypeName: r.paper_type_name  || '',
+    basisWeight:   r.basis_weight,
+    paperWidth:    r.paper_width,
+    paperLength:   r.paper_length,
+    packCode:      r.packing_type || '',
+    prodType:      r.prod_type    || '',
+    baseUnit:      r.base_unit    || '',
+    convKg:        r.conv_kg,
+    convR:         r.conv_r,
+    convTon:       r.conv_ton,
+    convSok:       r.conv_sok,
+    convEa:        r.conv_ea,
+    isActive:      r.is_active,
+  }))
+
+  return c.json({ success: true, total: countRow?.cnt ?? data.length, count: data.length, data })
 })
 
 // 점보롤 오더 목록
@@ -8210,7 +8250,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <h2 style="font-size:16px;font-weight:700;margin:0;color:var(--text);">
       <i class="fas fa-boxes" style="color:#6366f1;margin-right:6px;"></i>자재 마스터
     </h2>
-    <span id="mat-total-badge" style="background:#e0e7ff;color:#4338ca;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">114건</span>
+    <span id="mat-total-badge" style="background:#e0e7ff;color:#4338ca;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:600;">0건</span>
     <div style="flex:1;"></div>
     <!-- 검색 필터 -->
     <input id="mat-q"         type="text"   placeholder="자재코드 / 자재내역 검색"
@@ -8250,7 +8290,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">자재내역</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);">플랜트</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);">호기</th>
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);">지종</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);">지종코드</th>
+          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">평량</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">폭(mm)</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">장(mm)</th>
@@ -8259,15 +8300,18 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);">기본단위</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">환산(KG)</th>
           <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">환산(R)</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">환산(Ton)</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">환산(SOK)</th>
+          <th style="padding:8px 10px;text-align:right;border-bottom:2px solid var(--border);">환산(EA)</th>
         </tr>
       </thead>
       <tbody id="mat-tbody">
-        <tr><td colspan="14" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+        <tr><td colspan="17" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
       </tbody>
     </table>
   </div>
   <div id="mat-footer" style="padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:#6b7280;background:var(--bg-sidebar);">
-    조회 결과: <strong id="mat-count-txt">0</strong>건 / 전체 <strong>114</strong>건
+    조회 결과: <strong id="mat-count-txt">0</strong>건 / 전체 <strong id="mat-total-txt">0</strong>건
   </div>
 </div><!-- /page-mat-master -->
 
@@ -11722,8 +11766,9 @@ async function loadMatMaster(reset) {
 
   var tbody    = document.getElementById('mat-tbody')
   var countTxt = document.getElementById('mat-count-txt')
+  var totalTxt = document.getElementById('mat-total-txt')
   var badge    = document.getElementById('mat-total-badge')
-  if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  if (tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
 
   var timer = _showDataLoading('자재마스터를 불러오는 중...')
   try {
@@ -11731,8 +11776,9 @@ async function loadMatMaster(reset) {
     var json = await res.json()
     if (!json.success) throw new Error('API 오류')
     var rows = json.data || []
-    if (badge) badge.textContent = json.total + '건'
+    if (badge)    badge.textContent    = json.total + '건'
     if (countTxt) countTxt.textContent = rows.length
+    if (totalTxt) totalTxt.textContent = json.total
 
     var prodTypeBadge = function(pt) {
       var colors = { Roll:'#dbeafe:#1d4ed8', Ream:'#dcfce7:#166534', Bulk:'#fef9c3:#854d0e', Sheet:'#f3e8ff:#7e22ce' }
@@ -11746,7 +11792,7 @@ async function loadMatMaster(reset) {
     }
 
     if (!rows.length) {
-      if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:40px;color:#9ca3af;">검색 결과가 없습니다.</td></tr>'
+      if (tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;padding:40px;color:#9ca3af;">검색 결과가 없습니다.</td></tr>'
       return
     }
 
@@ -11754,26 +11800,35 @@ async function loadMatMaster(reset) {
     for (var i = 0; i < rows.length; i++) {
       var m  = rows[i]
       var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
+      var safeV = function(v) { return v != null ? v : '-' }
+      var ptcBadge = function(code) {
+        if (!code) return '<span style="color:#9ca3af;">-</span>'
+        return '<span style="background:#e0e7ff;color:#4338ca;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:700;font-family:monospace;">'+code+'</span>'
+      }
       html += '<tr style="'+bg+'">' +
         '<td style="padding:6px 10px;text-align:center;color:#9ca3af;">'+(i+1)+'</td>' +
         '<td style="padding:6px 10px;font-family:monospace;font-size:12px;color:#4338ca;">'+m.matCode+'</td>' +
-        '<td style="padding:6px 10px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+m.desc+'">'+m.desc+'</td>' +
-        '<td style="padding:6px 10px;text-align:center;">'+m.plant+'</td>' +
-        '<td style="padding:6px 10px;text-align:center;font-weight:600;">'+m.machineNo+'호기</td>' +
-        '<td style="padding:6px 10px;text-align:center;font-size:12px;">'+m.paperTypeName+'</td>' +
-        '<td style="padding:6px 10px;text-align:right;font-weight:600;">'+m.basisWeight+'</td>' +
-        '<td style="padding:6px 10px;text-align:right;">'+m.paperWidth+'</td>' +
-        '<td style="padding:6px 10px;text-align:right;">'+m.paperLength+'</td>' +
+        '<td style="padding:6px 10px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+(m.desc||'')+'">'+( m.desc || '<span style="color:#ef4444;font-size:11px;">미등록</span>')+'</td>' +
+        '<td style="padding:6px 10px;text-align:center;">'+(m.plant||'-')+'</td>' +
+        '<td style="padding:6px 10px;text-align:center;font-weight:600;">'+(m.machineNo ? m.machineNo+'호기' : '-')+'</td>' +
+        '<td style="padding:6px 10px;text-align:center;">'+ptcBadge(m.paperTypeCode)+'</td>' +
+        '<td style="padding:6px 10px;text-align:left;font-size:12px;color:#374151;">'+(m.paperTypeName||'-')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;font-weight:600;">'+safeV(m.basisWeight)+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;">'+safeV(m.paperWidth)+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;">'+(m.paperLength||'-')+'</td>' +
         '<td style="padding:6px 10px;text-align:center;">'+packBadge(m.packCode)+'</td>' +
         '<td style="padding:6px 10px;text-align:center;">'+prodTypeBadge(m.prodType)+'</td>' +
-        '<td style="padding:6px 10px;text-align:center;">'+m.baseUnit+'</td>' +
-        '<td style="padding:6px 10px;text-align:right;color:#6b7280;">'+(m.convKg != null ? m.convKg : '-')+'</td>' +
-        '<td style="padding:6px 10px;text-align:right;color:#6b7280;">'+(m.convR  != null ? m.convR  : '-')+'</td>' +
+        '<td style="padding:6px 10px;text-align:center;font-weight:600;">'+(m.baseUnit||'-')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;color:#374151;">'+(m.convKg  != null ? m.convKg  : '<span style="color:#9ca3af;">-</span>')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;color:#374151;">'+(m.convR   != null ? m.convR   : '<span style="color:#9ca3af;">-</span>')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;color:#374151;">'+(m.convTon  != null ? m.convTon  : '<span style="color:#9ca3af;">-</span>')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;color:#374151;">'+(m.convSok  != null ? m.convSok  : '<span style="color:#9ca3af;">-</span>')+'</td>' +
+        '<td style="padding:6px 10px;text-align:right;color:#374151;">'+(m.convEa   != null ? m.convEa   : '<span style="color:#9ca3af;">-</span>')+'</td>' +
       '</tr>'
     }
     if (tbody) tbody.innerHTML = html
   } catch(e) {
-    if (tbody) tbody.innerHTML = '<tr><td colspan="14" style="text-align:center;padding:30px;color:#ef4444;">오류: '+e.message+'</td></tr>'
+    if (tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align:center;padding:30px;color:#ef4444;">오류: '+e.message+'</td></tr>'
   } finally {
     _hideDataLoading(timer)
   }
