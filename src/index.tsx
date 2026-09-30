@@ -18004,14 +18004,16 @@ function calcNWidthProdLength(orders, machineObj) {
   var isRollGroup = orders[0]._isRoll || false
 
   // Roll: 인치별 최대 길이를 그대로 사용 (배폭 여부와 무관하게 같은 길이로 생산)
-  // Sheet: N배폭이면 길이가 1/N로 줄어듦 (점보롤 최대길이 ÷ N)
+  // Sheet: N배폭이면 길이가 1/N로 줄어듦 (sheetLimits 기준, 없으면 lengthLimits 폴백)
   if (isRollGroup) {
     var ci  = orders[0].coreInch || 12
     var rl  = getRollLengthLimit(ci, bw, machineObj)
     if (!rl) return null
     return rl.maxLen  // Roll은 배폭 여부 무관, 인치별 최대길이 그대로
   } else {
-    var ll = getLengthLimit(machineObj, bw)
+    // sheetLimits 우선, 없으면 lengthLimits(점보롤) 폴백
+    var sl = getSheetLimit(machineObj, bw)
+    var ll = sl || getLengthLimit(machineObj, bw)
     if (!ll) return null
     var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
     return Math.floor(baseLen / N)  // Sheet: N배폭이면 1/N 길이
@@ -18126,7 +18128,9 @@ function enrichDoubleWidthInfo(order, allMachines) {
     var rl2 = getRollLengthLimit(ci2, bw, machineObj)
     prodLen = rl2 ? rl2.maxLen : null  // Roll: 배폭 여부 무관, 인치별 최대길이
   } else {
-    var ll = getLengthLimit(machineObj, bw)
+    // Sheet: sheetLimits 우선, 없으면 lengthLimits 폴백, ÷2
+    var sl2 = getSheetLimit(machineObj, bw)
+    var ll = sl2 || getLengthLimit(machineObj, bw)
     prodLen = ll ? Math.floor((ll.milrolLen != null ? ll.milrolLen : ll.maxLen) / 2) : null  // Sheet: ÷2
   }
 
@@ -18215,14 +18219,34 @@ function calcOrderActualProduction(combo, o) {
   if (combo._prodLen) {
     prodLen = combo._prodLen
   } else if ((combo._isDWidth || combo._isDWidthMixed) && combo._nWidth) {
-    // DWIDTH/DWIDTH-BFD인데 _prodLen 없으면 rollLengthCache에서 조회
+    // DWIDTH/DWIDTH-BFD인데 _prodLen 없으면 _machinesCache에서 기계 객체 조회
     var _ci2 = o.coreInch || 12
-    var _rl  = getRollLengthLimit(_ci2, bw2, _rollLengthCache)
-    if (_rl && _rl.maxLen) prodLen = _rl.maxLen
+    var _mObjAP = null
+    var _mNoAP = String(combo.machineNo || o._machineNoResolved || o.machineNo || '')
+    for (var _apMi = 0; _apMi < (_machinesCache||[]).length; _apMi++) {
+      if (_machinesCache[_apMi].machineNo === _mNoAP) { _mObjAP = _machinesCache[_apMi]; break }
+    }
+    if (o._isRoll) {
+      var _rl  = getRollLengthLimit(_ci2, bw2, _mObjAP || _rollLengthCache)
+      if (_rl && _rl.maxLen) prodLen = _rl.maxLen
+    } else {
+      var _slAP = _mObjAP ? getSheetLimit(_mObjAP, bw2) : null
+      var _llAP = _slAP || (_mObjAP ? getLengthLimit(_mObjAP, bw2) : null)
+      if (_llAP) {
+        var _baseAP = _llAP.milrolLen != null ? _llAP.milrolLen : _llAP.maxLen
+        var _nwAP = combo._nWidth || 1
+        prodLen = _nwAP >= 2 ? Math.floor(_baseAP / _nwAP) : _baseAP
+      }
+    }
   } else if (o._isRoll) {
-    // BFD Roll: rollLengthCache에서 조회
+    // BFD Roll: _machinesCache에서 기계 객체 조회
     var _ci3 = o.coreInch || 12
-    var _rl3 = getRollLengthLimit(_ci3, bw2, _rollLengthCache)
+    var _mObjAP3 = null
+    var _mNoAP3 = String(combo.machineNo || o._machineNoResolved || o.machineNo || '')
+    for (var _apMi3 = 0; _apMi3 < (_machinesCache||[]).length; _apMi3++) {
+      if (_machinesCache[_apMi3].machineNo === _mNoAP3) { _mObjAP3 = _machinesCache[_apMi3]; break }
+    }
+    var _rl3 = getRollLengthLimit(_ci3, bw2, _mObjAP3 || _rollLengthCache)
     if (_rl3 && _rl3.maxLen) prodLen = _rl3.maxLen
   }
 
@@ -18616,7 +18640,9 @@ function _buildComboCardHtml(combo) {
           var _rl0 = getRollLengthLimit(_ci0, _bwWb, _mObjWb)
           return _rl0 ? _rl0.maxLen : null
         } else {
-          var _ll0 = getLengthLimit(_mObjWb, _bwWb)
+          // Sheet: sheetLimits 테이블 우선, 없으면 lengthLimits 폴백
+          var _sl0 = getSheetLimit(_mObjWb, _bwWb)
+          var _ll0 = _sl0 || getLengthLimit(_mObjWb, _bwWb)
           if (!_ll0) return null
           var _nw0 = combo._nWidth || 1
           var _base0 = _ll0.milrolLen != null ? _ll0.milrolLen : _ll0.maxLen
@@ -18810,11 +18836,25 @@ function _buildComboCardHtml(combo) {
     // ── 배폭생산 뱃지 ─────────────────────────────────────────
     var _dwidthProdLen = combo._prodLen
     if (!_dwidthProdLen && (combo._isDWidth || combo._isDWidthMixed) && combo._nWidth) {
-      // _prodLen 미계산 시 Roll 12인치 기준으로 실시간 계산
+      // _prodLen 미계산 시 _machinesCache에서 기계 객체 조회하여 실시간 계산
       var _dwBw = Number(combo.basisWeight) || 0
       var _dwNw = combo._nWidth || 1
-      var _dwRl = getRollLengthLimit(12, _dwBw, _rollLengthCache)
-      if (_dwRl) _dwidthProdLen = Math.floor(_dwRl.maxLen / _dwNw)
+      var _dwMachNo = String(combo.machineNo || '')
+      var _dwMachObj = null
+      for (var _dwMi = 0; _dwMi < (_machinesCache||[]).length; _dwMi++) {
+        if (_machinesCache[_dwMi].machineNo === _dwMachNo) { _dwMachObj = _machinesCache[_dwMi]; break }
+      }
+      if (combo.orders && combo.orders.length && combo.orders[0]._isRoll) {
+        var _dwRl = getRollLengthLimit(12, _dwBw, _dwMachObj || _rollLengthCache)
+        if (_dwRl) _dwidthProdLen = _dwRl.maxLen  // Roll: ÷N 없음
+      } else if (_dwMachObj) {
+        var _dwSl = getSheetLimit(_dwMachObj, _dwBw)
+        var _dwLl = _dwSl || getLengthLimit(_dwMachObj, _dwBw)
+        if (_dwLl) {
+          var _dwBase = _dwLl.milrolLen != null ? _dwLl.milrolLen : _dwLl.maxLen
+          _dwidthProdLen = _dwNw >= 2 ? Math.floor(_dwBase / _dwNw) : _dwBase
+        }
+      }
     }
     // dwidthBadge: 배폭 관련 헤더 배지
     // - 순수 DWIDTH 콤보(_isDWidth=true, _isDWidthMixed=false): "Nx배폭" 표시
@@ -18864,25 +18904,22 @@ function _buildComboCardHtml(combo) {
         })
         var inchKeys = Object.keys(inchSet).map(Number)
 
-        var cache = _rollLengthCache || []
+        // _machinesCache에서 해당 기계 객체 조회 (combo.machineNo 기준)
+        var _rlMachNo = String(combo.machineNo || '')
+        var _rlMachObj = null
+        for (var _rlMi = 0; _rlMi < (_machinesCache||[]).length; _rlMi++) {
+          if (_machinesCache[_rlMi].machineNo === _rlMachNo) { _rlMachObj = _machinesCache[_rlMi]; break }
+        }
+        // 기계 객체에서 rollLimits3/12 유무 확인 (true=데이터 있음)
+        var _hasMachRollData = _rlMachObj &&
+          ((_rlMachObj.rollLimits3 && _rlMachObj.rollLimits3.length > 0) ||
+           (_rlMachObj.rollLimits12 && _rlMachObj.rollLimits12.length > 0))
+
         var inchList = [3, 12]
 
         var rollRows = inchList.map(function(inch) {
-          var row = null
-          for (var ri = 0; ri < cache.length; ri++) {
-            if (cache[ri].coreInch === inch && Number(cache[ri].basisWeight) === bw2) {
-              row = cache[ri]; break
-            }
-          }
-          if (!row) {
-            var best2 = null, bestDiff2 = Infinity
-            for (var rj = 0; rj < cache.length; rj++) {
-              if (cache[rj].coreInch !== inch) continue
-              var diff2 = Math.abs(Number(cache[rj].basisWeight) - bw2)
-              if (diff2 < bestDiff2) { best2 = cache[rj]; bestDiff2 = diff2 }
-            }
-            row = best2
-          }
+          // 기계 객체의 rollLimits3/12에서 평량 기준 조회
+          var row = _rlMachObj ? getRollLengthLimit(inch, bw2, _rlMachObj) : null
           var isActive = inchKeys.indexOf(inch) >= 0
           var rowStyle = isActive ? 'background:#0c1d2e;' : ''
           var activeBadge = isActive
@@ -18902,8 +18939,10 @@ function _buildComboCardHtml(combo) {
         var inchNotice = inchKeys.length === 0
           ? '<div style=\"margin-top:8px;font-size:13px;color:#f59e0b;\"><i class=\"fas fa-exclamation-triangle\" style=\"margin-right:5px;\"></i>오더에 인치 정보 없음 — <b>12인치(대관) 기준</b>으로 생산 길이 적용</div>'
           : ''
-        var cacheNotice = cache.length === 0
-          ? '<div style=\"margin-top:8px;font-size:13px;color:#f87171;\"><i class=\"fas fa-exclamation-circle\" style=\"margin-right:5px;\"></i>Roll 길이 기준 캐시 없음 — 시뮬레이션 탭 재진입 시 갱신됨</div>'
+        var cacheNotice = !_hasMachRollData
+          ? '<div style=\"margin-top:8px;font-size:13px;color:#f87171;\"><i class=\"fas fa-exclamation-circle\" style=\"margin-right:5px;\"></i>'+
+            (_rlMachObj ? '이 기계('+_rlMachNo+'호기)에 Roll 길이 기준 데이터 없음' : 'Roll 기계 정보 없음')+
+            '</div>'
           : ''
 
         lengthInfoHtml =
@@ -18914,7 +18953,7 @@ function _buildComboCardHtml(combo) {
               '<span style=\"padding:3px 10px;border-radius:5px;font-size:13px;font-weight:700;background:#0c1a2e;color:#38bdf8;\">Roll (무한)</span>'+
               '<span style=\"font-size:13px;color:var(--text-faint);\">인치별 최대 권취 길이</span>'+
             '</div>'+
-            (cache.length > 0
+            (_hasMachRollData
               ? '<table style=\"width:100%;border-collapse:collapse;font-size:11px;\">'+
                   '<thead>'+
                     '<tr style=\"border-bottom:1px solid var(--border);\">'+
@@ -18924,7 +18963,7 @@ function _buildComboCardHtml(combo) {
                   '</thead>'+
                   '<tbody>'+rollRows+'</tbody>'+
                 '</table>'
-              : '<div style=\"color:var(--text-faint);font-size:13px;padding:6px 0;\">캐시 로딩 중...</div>')+
+              : '<div style=\"color:var(--text-faint);font-size:13px;padding:6px 0;\">Roll 길이 기준 데이터 없음</div>')+
             inchNotice+
             cacheNotice+
             '<div style=\"margin-top:8px;font-size:12px;color:var(--text-faint);\">'+
@@ -18935,14 +18974,16 @@ function _buildComboCardHtml(combo) {
         return
       }
 
-      // ── Sheet 조합: 기계 lengthLimit 기반 생산 길이 바 ────────
+      // ── Sheet 조합: 기계 sheetLimits 기반 생산 길이 바 ────────
       var mNo2 = String(combo.machineNo || '')
       var mObj2 = null
       for (var mi = 0; mi < (_machinesCache||[]).length; mi++) {
         if (_machinesCache[mi].machineNo === mNo2) { mObj2 = _machinesCache[mi]; break }
       }
       if (!mObj2) return
-      var ll2 = getLengthLimit(mObj2, bw2)
+      // Sheet: sheetLimits 우선, 없으면 lengthLimits(점보롤) 폴백
+      var sl2 = getSheetLimit(mObj2, bw2)
+      var ll2 = sl2 || getLengthLimit(mObj2, bw2)
       if (!ll2) return
 
       var isDW2 = false
@@ -19140,7 +19181,9 @@ function _buildComboCardHtml(combo) {
                     var _rlWc = getRollLengthLimit(_ciWc, _bwWc, _mObjWc)
                     return _rlWc ? _rlWc.maxLen : null
                   } else {
-                    var _llWc = getLengthLimit(_mObjWc, _bwWc)
+                    // Sheet: sheetLimits 테이블 우선, 없으면 lengthLimits 폴백
+                    var _slWc = getSheetLimit(_mObjWc, _bwWc)
+                    var _llWc = _slWc || getLengthLimit(_mObjWc, _bwWc)
                     if (!_llWc) return null
                     var _nwWc = combo._nWidth || 1
                     var _baseWc = _llWc.milrolLen != null ? _llWc.milrolLen : _llWc.maxLen
