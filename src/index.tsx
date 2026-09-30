@@ -18599,6 +18599,10 @@ function _buildComboCardHtml(combo) {
     // 다른 지폭이 조합된 경우: 각 폭 개별 표시 (단독 협폭은 ×2 뱃지)
     var _mach = _machinesCache || []
     var _nwInfo = enrichNWidthGroupInfo(combo.orders, _mach, null, { nWidth: combo._nWidth, setCount: combo._setCount })
+    // 헤더 widthBars chip용 전체 생산길이 (N으로 나누지 않은 콤보 최대 생산길이)
+    var _wbCalcLen = (function() {
+      try { var _l = calcLengthLimits(combo, _mach); return _l && _l.maxLen > 0 ? _l.maxLen : null } catch(e) { return null }
+    })()
     var widthBars
     if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
       // N폭 배폭 조합: 각 지폭 + 미미 표시 + 그룹 뱃지
@@ -18609,10 +18613,11 @@ function _buildComboCardHtml(combo) {
           w.toLocaleString()+'mm</span>'
       })
       var _sep = '<span style="color:var(--badge-dwidth-txt);font-size:12px;font-weight:600;opacity:.7;margin:0 2px;"> +미미'+_mimi+'+ </span>'
+      var _wbLen = _wbCalcLen  // 콤보 전체 생산길이 (nWidth로 나누지 않은 값)
       widthBars = _bars.join(_sep)+
         '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+
-          (_nwInfo.prodLength ? '생산 '+_nwInfo.prodLength.toLocaleString()+'m' : '')+
-          (_wbTotal > 0 ? (_nwInfo.prodLength ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
+          (_wbLen ? '생산 '+_wbLen.toLocaleString()+'m' : '')+
+          (_wbTotal > 0 ? (_wbLen ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
         '</span>'
     } else if (combo._isBFDSet && combo._nWidth >= 1 && combo._setCount >= 2) {
       // BFD 세트 조합: 1세트 폭 목록 + 세트 수 표시
@@ -18674,7 +18679,7 @@ function _buildComboCardHtml(combo) {
       if (combo._isDWidth && !combo._isDWidthMixed) {
         // N폭 배폭(_nwInfo.ok=true) 또는 콤보 자체 메타(_nWidth/_prodLen) 사용
         var _dwSumJW  = _nwInfo.ok ? _nwInfo.jumboWidth  : null
-        var _dwSumLen = _nwInfo.ok ? _nwInfo.prodLength   : (combo._prodLen || null)
+        var _dwSumLen = _nwInfo.ok ? (_wbCalcLen || combo._prodLen || null) : (combo._prodLen || null)
         var _dwSumN   = _nwInfo.ok ? _nwInfo.nWidth       : (combo._nWidth || 2)
         // _nwInfo.ok=false(thresh889 초과 등)이고 단일 오더 ×2 배폭 콤보이면 enrichDoubleWidthInfo 사용
         if (!_nwInfo.ok && combo.orders.length === 1) {
@@ -19108,7 +19113,7 @@ function _buildComboCardHtml(combo) {
               if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
                 // N폭 배폭 조합 (validateNWidthGroup 통과)
                 _wcJumbo = _nwInfo.jumboWidth
-                _wcLen   = _nwInfo.prodLength
+                _wcLen   = _wcCalcLen  // 콤보 전체 생산길이 (nWidth로 나누지 않은 값)
                 _wcNw    = _nwInfo.nWidth
                 _wcBg    = 'background:var(--nwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
 
