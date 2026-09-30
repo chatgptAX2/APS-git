@@ -15832,9 +15832,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var prodLen = null
         var N = nWidth && nWidth >= 1 ? nWidth : 1
 
-        // ── Roll / Sheet 모두 기계 maxLen ÷ N ──────────────────────
-        // 지장(paperLength)은 최종 재단 시 적용되는 값으로, 생산길이 계산에는 사용하지 않음
-        // (Roll: 원래부터 지장 없음 / Sheet: 지장은 나중에 재단할 때 적용)
+        // ── Roll: 인치별 최대길이 그대로 (배폭 여부 무관) ────────────────
+        // ── Sheet: N배폭이면 길이 ÷ N (점보롤 면적은 동일, 지폭이 N배 → 길이 1/N)
         {
           var sampleCoreInch = null
           for (var si = 0; si < sorted.length; si++) {
@@ -15842,9 +15841,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
           if (isRollGroup) {
             var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
-            if (rl) prodLen = Math.floor(rl.maxLen / N)
+            if (rl) prodLen = rl.maxLen  // Roll: ÷N 없음, 인치별 최대길이 그대로
           } else {
-            // Sheet도 기계 최대길이 ÷ N (지장은 생산길이 계산 무관)
+            // Sheet: 기계 최대길이 ÷ N (지장은 생산길이 계산 무관)
             if (mObj) {
               var sl = getSheetLimit(mObj, bw)
               if (sl) {
@@ -18016,13 +18015,21 @@ function calcNWidthProdLength(orders, machineObj) {
   if (!orders || orders.length === 0) return null
   var N   = orders.length
   var bw  = Number(orders[0].basisWeight) || 0
+  var isRollGroup = orders[0]._isRoll || false
 
-  // Roll / Sheet 모두 기계 maxLen ÷ N으로 통일
-  // 지장(paperLength)은 최종 재단 시 적용되는 값으로, 생산길이 계산에는 사용하지 않음
-  var ll = getLengthLimit(machineObj, bw)
-  if (!ll) return null
-  var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
-  return Math.floor(baseLen / N)
+  // Roll: 인치별 최대 길이를 그대로 사용 (배폭 여부와 무관하게 같은 길이로 생산)
+  // Sheet: N배폭이면 길이가 1/N로 줄어듦 (점보롤 최대길이 ÷ N)
+  if (isRollGroup) {
+    var ci  = orders[0].coreInch || 12
+    var rl  = getRollLengthLimit(ci, bw, machineObj)
+    if (!rl) return null
+    return rl.maxLen  // Roll은 배폭 여부 무관, 인치별 최대길이 그대로
+  } else {
+    var ll = getLengthLimit(machineObj, bw)
+    if (!ll) return null
+    var baseLen = ll.milrolLen != null ? ll.milrolLen : ll.maxLen
+    return Math.floor(baseLen / N)  // Sheet: N배폭이면 1/N 길이
+  }
 }
 
 // ── N폭 배폭 가능 여부 검증 ───────────────────────────────────
@@ -18037,6 +18044,8 @@ function validateNWidthGroup(orders, machineObj, constraints) {
   var fourPokMin = machineObj ? (machineObj.fourPokMinWidth || 0) : 0
   var n = orders.length
   if (n === 0) return { ok: false, reason: '오더 없음' }
+  // 기계 특성상 2배폭만 가능 — 3배폭 이상 차단
+  if (n > 2) return { ok: false, reason: '기계 특성상 2배폭만 가능 ('+n+'배폭 불가)' }
   if (n > maxPok) return { ok: false, reason: '최대 '+maxPok+'폭 초과 ('+n+'폭 요청)' }
 
   var maxW = machineObj ? (machineObj.maxWidth || 9999) : 9999
@@ -18123,10 +18132,17 @@ function enrichDoubleWidthInfo(order, allMachines) {
   var pw = order._pw || order.paperWidth || 0
   var jumboW = pw * 2 + mimi
 
-  // 생산 길이: maxLen(또는 milrolLen) ÷ 2
+  // 생산 길이: Roll은 인치별 최대길이 그대로, Sheet는 ÷2
   var bw = Number(order.basisWeight) || 0
-  var ll = getLengthLimit(machineObj, bw)
-  var prodLen = ll ? Math.floor((ll.milrolLen != null ? ll.milrolLen : ll.maxLen) / 2) : null
+  var prodLen = null
+  if (order._isRoll) {
+    var ci2 = order.coreInch || 12
+    var rl2 = getRollLengthLimit(ci2, bw, machineObj)
+    prodLen = rl2 ? rl2.maxLen : null  // Roll: 배폭 여부 무관, 인치별 최대길이
+  } else {
+    var ll = getLengthLimit(machineObj, bw)
+    prodLen = ll ? Math.floor((ll.milrolLen != null ? ll.milrolLen : ll.maxLen) / 2) : null  // Sheet: ÷2
+  }
 
   return Object.assign({}, order, {
     _isDoubleWidth: true,
