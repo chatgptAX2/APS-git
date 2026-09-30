@@ -6348,7 +6348,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
 
     <!-- 자재코드 해독 (공통 규정 패널 제거 — 제약조건 설정으로 통합) -->
-    <div style="margin-top:14px;">
+    <div style="margin-top:14px;max-width:50%;">
 
       <!-- 자재코드 해독 -->
       <div class="section-card">
