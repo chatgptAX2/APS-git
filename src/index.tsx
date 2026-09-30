@@ -19169,17 +19169,17 @@ function _buildComboCardHtml(combo) {
 
               // ── 공통 렌더: 주문Xmm / → [Ymm Zm] / [N배폭]
               // _wcNw >= 2 (실제 배폭)일 때만 → chip 블록 표시, 그 외엔 origPwLabel만
-              // 행 배경색은 배폭 여부와 무관하게 적용하되, 배폭 chip으로만 정보 표시
-              orderRowBg = _wcBg
+              // 행 배경색은 배폭 여부와 무관하게 항상 기본색 (배폭 chip으로만 구분)
+              orderRowBg = ''
               widthCellHtml =
                 '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;">' +
                 origPwLabel +
                 (_wcNw >= 2
                   ? '<div style="display:flex;align-items:center;gap:4px;">' +
                       '<span style="font-size:12px;color:#f59e0b;font-weight:700;">→</span>' +
-                      '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:transparent;color:var(--text-main);border:1px solid var(--border-strong);">' +
-                        _wcJumbo.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.7;">mm</span>' +
-                        (_wcLen && _wcLen > 0 ? '<span style="font-size:10px;font-weight:400;opacity:.7;margin-left:5px;">'+_wcLen.toLocaleString()+'m</span>' : '') +
+                      '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:700;background:#1e3a5f;color:#ffffff;border:1px solid #60a5fa;">' +
+                        _wcJumbo.toLocaleString()+'<span style="font-size:9px;font-weight:500;margin-left:1px;opacity:.85;">mm</span>' +
+                        (_wcLen && _wcLen > 0 ? '<span style="font-size:10px;font-weight:400;opacity:.85;margin-left:5px;">'+_wcLen.toLocaleString()+'m</span>' : '') +
                       '</span>' +
                       '<span style="display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">'+_wcNw+'배폭</span>' +
                     '</div>'
