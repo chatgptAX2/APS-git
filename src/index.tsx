@@ -3132,7 +3132,14 @@ app.get('/klean-aps-api/master/customers', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT customer_code, customer_name, customer_name_en, customer_group, use_yn FROM mst_customer ORDER BY sort_order, customer_name`
+      `SELECT customer_code, partner_type, customer_name, ceo_name,
+              addr1, addr2, city, postal_code, country_code,
+              tel1, tel2, fax1, biz_reg_no,
+              email1, email2, contact_name, contact_tel, contact_email,
+              sales_name, sales_tel, sales_email,
+              owner_key, biz_type, biz_category, erp_sales_code,
+              dept_id, dept_name, customer_name_en, customer_group, use_yn
+       FROM mst_customer ORDER BY sort_order, customer_name`
     ).all()
     return c.json({ success: true, data: rows.results })
   } catch (e: any) {
@@ -8107,25 +8114,38 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <input id="customer-q" type="text" placeholder="거래처코드 / 거래처명 검색"
            style="border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:13px;width:240px;background:var(--bg-input);color:var(--text);"
            oninput="loadCustomerMaster()">
+    <select id="customer-type" onchange="loadCustomerMaster()"
+            style="border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px;background:var(--bg-input);color:var(--text);">
+      <option value="">구분 전체</option>
+      <option value="CT">CT (거래처)</option>
+      <option value="VD">VD (공급사)</option>
+    </select>
     <button onclick="loadCustomerMaster(true)"
             style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:13px;cursor:pointer;">
       <i class="fas fa-sync-alt"></i> 새로고침
     </button>
   </div>
   <div style="flex:1;overflow:auto;padding:12px 16px;">
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+    <table style="width:100%;border-collapse:collapse;font-size:12px;min-width:1100px;">
       <thead>
         <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:50px;">No</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);width:120px;">거래처코드</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">거래처명</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">영문명</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">그룹</th>
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:70px;">사용여부</th>
+          <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">거래처코드</th>
+          <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:60px;">구분</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);min-width:140px;">거래처명</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">대표자</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:130px;">전화번호</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:130px;">사업자번호</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);min-width:180px;">주소</th>
+          <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:50px;">국가</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">업태</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:110px;">업종</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:160px;">이메일</th>
+          <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:60px;">사용여부</th>
         </tr>
       </thead>
       <tbody id="customer-tbody">
-        <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+        <tr><td colspan="13" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
       </tbody>
     </table>
   </div>
@@ -11725,6 +11745,7 @@ async function loadCustomerMaster(forceRefresh) {
 
     // 검색 필터 적용
     var q = (document.getElementById('customer-q')?.value || '').trim().toLowerCase()
+    var typeFilter = (document.getElementById('customer-type')?.value || '')
     var rows = _customerAllRows
     if (q) {
       rows = rows.filter(function(r) {
@@ -11733,6 +11754,9 @@ async function loadCustomerMaster(forceRefresh) {
                (r.customer_name_en || '').toLowerCase().includes(q)
       })
     }
+    if (typeFilter) {
+      rows = rows.filter(function(r) { return (r.partner_type || '') === typeFilter })
+    }
 
     // 뱃지 / 푸터 업데이트
     if (badge) badge.textContent = _customerAllRows.length + '건'
@@ -11740,25 +11764,37 @@ async function loadCustomerMaster(forceRefresh) {
     if (cntEl) cntEl.textContent = rows.length
 
     if (!rows.length) {
-      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">' +
-        (q ? '검색 결과가 없습니다.' : '등록된 거래처가 없습니다.') + '</td></tr>'
+      if (tbody) tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:40px;color:#9ca3af;">' +
+        (q || typeFilter ? '검색 결과가 없습니다.' : '등록된 거래처가 없습니다.') + '</td></tr>'
       return
+    }
+
+    var ptypeBadge = function(t) {
+      if (t === 'CT') return '<span style="background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;">CT</span>'
+      if (t === 'VD') return '<span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:8px;font-size:11px;font-weight:600;">VD</span>'
+      return t ? '<span style="background:#f3f4f6;color:#6b7280;padding:1px 6px;border-radius:8px;font-size:11px;">' + t + '</span>' : '-'
     }
 
     var html = ''
     for (var i = 0; i < rows.length; i++) {
       var r  = rows[i]
       var bg = i % 2 === 0 ? '' : 'background:var(--bg-sidebar);'
-      var useStyle = r.use_yn === 'Y'
-        ? 'background:#dcfce7;color:#166534;'
-        : 'background:#fee2e2;color:#991b1b;'
+      var useStyle = r.use_yn === 'Y' ? 'background:#dcfce7;color:#166534;' : 'background:#fee2e2;color:#991b1b;'
+      var addr = [r.addr1, r.addr2].filter(Boolean).join(' ')
       html += '<tr style="' + bg + '">' +
-        '<td style="padding:8px 10px;text-align:center;color:#9ca3af;font-size:12px;">' + (i+1) + '</td>' +
-        '<td style="padding:8px 10px;font-family:monospace;font-weight:700;color:#0f766e;font-size:13px;">' + (r.customer_code || '') + '</td>' +
-        '<td style="padding:8px 10px;color:var(--text);font-weight:600;">' + (r.customer_name || '') + '</td>' +
-        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;">' + (r.customer_name_en || '-') + '</td>' +
-        '<td style="padding:8px 10px;color:#6b7280;font-size:12px;text-align:center;">' + (r.customer_group || '-') + '</td>' +
-        '<td style="padding:8px 10px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
+        '<td style="padding:6px 8px;text-align:center;color:#9ca3af;font-size:11px;">' + (i+1) + '</td>' +
+        '<td style="padding:6px 8px;font-family:monospace;font-weight:700;color:#0f766e;font-size:12px;">' + (r.customer_code || '') + '</td>' +
+        '<td style="padding:6px 8px;text-align:center;">' + ptypeBadge(r.partner_type) + '</td>' +
+        '<td style="padding:6px 8px;color:var(--text);font-weight:600;">' + (r.customer_name || '') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:12px;">' + (r.ceo_name || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:12px;">' + (r.tel1 || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:12px;font-family:monospace;">' + (r.biz_reg_no || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + addr + '">' + (addr || '-') + '</td>' +
+        '<td style="padding:6px 8px;text-align:center;font-family:monospace;font-size:12px;color:#1d4ed8;font-weight:600;">' + (r.country_code || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:12px;">' + (r.biz_type || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:12px;">' + (r.biz_category || '-') + '</td>' +
+        '<td style="padding:6px 8px;color:#6b7280;font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + (r.email1||'') + '">' + (r.email1 || '-') + '</td>' +
+        '<td style="padding:6px 8px;text-align:center;"><span style="' + useStyle + 'padding:2px 6px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
       '</tr>'
     }
     if (tbody) tbody.innerHTML = html
