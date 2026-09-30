@@ -18756,6 +18756,18 @@ function _buildComboCardHtml(combo) {
             (_dmPLh ? '생산 '+_dmPLh.toLocaleString()+'m' : '')+
             (_wbTotal > 0 ? (_dmPLh ? ' / ' : '')+'총 '+_wbTotal.toFixed(3)+'T' : '')+
           '</span>'
+      } else {
+        // ── 일반 조합 (배폭 없음): 생산길이 + 총중량 chip 표시 ──
+        // _wbCalcLen: 기계마스터 기반 생산길이, _wbTotal: 오더 총중량
+        var _normLen = _wbCalcLen  // combo._prodLen 우선 → 기계마스터 폴백 (IIFE)
+        var _normTon = _wbTotal
+        if (_normLen || _normTon > 0) {
+          widthBars +=
+            '<span style="margin-left:8px;display:inline-block;padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;background:var(--bg-base);color:var(--text-faint);border:1px solid var(--border);">'+
+              (_normLen ? '생산 <b style="color:var(--text-main);font-size:13px;">'+_normLen.toLocaleString()+'m</b>' : '')+
+              (_normTon > 0 ? (_normLen ? ' / ' : '')+'총 <b style="color:var(--text-main);font-size:13px;">'+_normTon.toFixed(3)+'T</b>' : '')+
+            '</span>'
+        }
       }
     }
     const cid = 'combo-check-' + combo.comboId
