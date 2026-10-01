@@ -2638,7 +2638,7 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
 app.get('/klean-aps-api/sales-orders', async (c) => {
   const params = new URLSearchParams()
   const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
-                  'createdBy','customerName','sapOrderNo','excluded','plant',
+                  'createdBy','customerName','sapOrderNo','sapItemNo','excluded','plant',
                   'dueDateFrom','dueDateTo','createdDateFrom','createdDateTo']
   for (const f of fields) {
     const v = c.req.query(f)
@@ -2767,6 +2767,7 @@ app.post('/klean-aps-api/sales-orders/rfc-sync', async (c) => {
   if (body.orderType)    condParts.push('오더유형: ' + body.orderType)
   if (body.machineNo)    condParts.push('호기: ' + body.machineNo + '호기')
   if (body.sapOrderNo)   condParts.push('SAP오더: ' + body.sapOrderNo)
+  if (body.sapItemNo)    condParts.push('항목번호: ' + body.sapItemNo)
   if (body.dateFrom || body.dateTo) condParts.push('기간: ' + (body.dateFrom||'') + '~' + (body.dateTo||''))
   const condition = condParts.length ? condParts.join(', ') : '전체 조회'
   const now = new Date()
@@ -5617,6 +5618,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div><label class="field-label">판매문서번호 (SAP)</label>
           <input class="inp" id="fi-sapOrderNo" placeholder="예: 4500001001">
         </div>
+        <div><label class="field-label">항목번호 (SAP)</label>
+          <input class="inp" id="fi-sapItemNo" placeholder="예: 000010" title="입력 시 해당 항목만 조회, 미입력 시 전체 항목">
+        </div>
         <div><label class="field-label">호기</label>
           <select class="inp" id="fi-machineNo">
             <option value="">전체</option>
@@ -7178,6 +7182,15 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <i class="fas fa-times"></i>
             </button>
           </div>
+        </div>
+
+        <!-- 항목번호 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;max-width:120px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">항목번호</label>
+          <input type="text" class="form-input" id="sim-itemNo"
+            placeholder="전체"
+            style="height:28px;font-size:12px;padding:3px 8px;width:100%;"
+            title="입력 시 해당 항목번호만 조회 (예: 000010), 미입력 시 전체">
         </div>
 
         <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
@@ -10905,6 +10918,7 @@ async function runRfcSync() {
     plant       : document.getElementById('fi-plant').value,
     orderType   : document.getElementById('fi-orderType').value,
     sapOrderNo  : document.getElementById('fi-sapOrderNo').value,
+    sapItemNo   : document.getElementById('fi-sapItemNo').value,
     machineNo   : document.getElementById('fi-machineNo').value,
     dateFrom    : document.getElementById('fi-dateFrom').value,
     dateTo      : document.getElementById('fi-dateTo').value,
@@ -15837,7 +15851,14 @@ async function loadSimulation() {
   if (genBtn)   genBtn.disabled = true
 
   try {
-    const r = await fetch(API+'/klean-aps-api/sales-orders')
+    // 판매오더번호 / 항목번호 필터 적용
+    const _simOrderNo = (document.getElementById('sim-orderNo')?.value || '').trim()
+    const _simItemNo  = (document.getElementById('sim-itemNo')?.value  || '').trim()
+    const _simQp = new URLSearchParams()
+    if (_simOrderNo) _simQp.set('sapOrderNo', _simOrderNo)
+    if (_simItemNo)  _simQp.set('sapItemNo',  _simItemNo)
+    const _simQs = _simQp.toString()
+    const r = await fetch(API+'/klean-aps-api/sales-orders' + (_simQs ? '?' + _simQs : ''))
     const d = await r.json()
     allOrders = d.data || []
     updateBwDatalist(allOrders)
@@ -17852,12 +17873,14 @@ async function simGenerate() {
   const simCreatedDateFromEl  = document.getElementById('sim-createdDateFrom')
   const simCreatedDateToEl    = document.getElementById('sim-createdDateTo')
   const simOrderNoEl          = document.getElementById('sim-orderNo')
+  const simItemNoEl           = document.getElementById('sim-itemNo')
   const simPlant            = simPlantEl            ? simPlantEl.value            : ''
   const simMachineNo        = simMachineNoEl        ? simMachineNoEl.value        : ''
   const simBasisWeight      = simBasisWeightEl      ? simBasisWeightEl.value      : ''
   const simOrderStatus      = simOrderStatusEl      ? simOrderStatusEl.value      : ''
   const simCreatedDateFrom  = simCreatedDateFromEl  ? simCreatedDateFromEl.value  : ''
   const simCreatedDateTo    = simCreatedDateToEl    ? simCreatedDateToEl.value    : ''
+  const simItemNo           = simItemNoEl           ? simItemNoEl.value.trim()    : ''
 
   // 판매오더번호 수집 — 복수선택(_selectedOrderNos) 우선, 없으면 단건 입력
   let simOrderNos = _selectedOrderNos.slice()
@@ -17873,6 +17896,7 @@ async function simGenerate() {
   if (simOrderStatus)     qp.set('status', simOrderStatus)
   if (simCreatedDateFrom) qp.set('createdDateFrom', simCreatedDateFrom)
   if (simCreatedDateTo)   qp.set('createdDateTo', simCreatedDateTo)
+  if (simItemNo)          qp.set('sapItemNo', simItemNo)
   // 판매오더번호 필터: 복수이면 콤마 구분 전달 (백엔드 지원 시), 단건이면 sapOrderNo
   if (simOrderNos.length === 1)  qp.set('sapOrderNo', simOrderNos[0])
   if (simOrderNos.length > 1)    qp.set('sapOrderNos', simOrderNos.join(','))
@@ -17887,6 +17911,10 @@ async function simGenerate() {
     if (simOrderNos.length > 1) {
       const nosSet = new Set(simOrderNos.map(function(n){ return n.trim() }))
       allOrders = allOrders.filter(function(o){ return nosSet.has((o.sapOrderNo || '').trim()) })
+    }
+    // 항목번호 필터 — 백엔드가 sapItemNo 미지원 시 프론트에서 추가 필터링
+    if (simItemNo) {
+      allOrders = allOrders.filter(function(o){ return (o.sapItemNo || '').trim() === simItemNo })
     }
     updateBwDatalist(allOrders)
   } catch(e) {
