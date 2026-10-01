@@ -2852,6 +2852,52 @@ app.get('/klean-aps-api/rfc-logs', async (c) => {
       errorMessage: r.error_message,
     }))
 
+    // ── 동기화 RFC 이력 (rfc_call_log) — target별 분리
+    // target 매핑: func_name 또는 request_body의 target 필드 기준
+    const syncTargetMap: Record<string, string> = {
+      'SYNC_MAT': 'mat', 'SYNC_CUSTOMER': 'customer', 'SYNC_PAPERTYPE': 'papertype',
+      'SYNC_SALESORDER': 'salesorder', 'SYNC_PRODUCTIONORDER': 'productionorder',
+    }
+    let syncRows: any[] = []
+    try {
+      const sr = await db.prepare(
+        `SELECT id, direction, func_name, status, request_body, response_body, called_at
+         FROM rfc_call_log ORDER BY id DESC LIMIT 500`
+      ).all()
+      syncRows = (sr.results || []) as any[]
+    } catch { syncRows = [] }
+
+    // target별 분류
+    const syncByTarget: Record<string, any[]> = {
+      mat: [], customer: [], papertype: [], salesorder: [], productionorder: [],
+    }
+    for (const r of syncRows) {
+      // func_name이 SYNC_ 접두사인 경우
+      const fn = (r.func_name || '').toUpperCase()
+      let tgt: string | null = null
+      for (const [key, val] of Object.entries(syncTargetMap)) {
+        if (fn.startsWith(key)) { tgt = val; break }
+      }
+      // request_body에 target 필드가 있는 경우 fallback
+      if (!tgt) {
+        try {
+          const rb = JSON.parse(r.request_body || '{}')
+          if (rb.target && syncByTarget[rb.target] !== undefined) tgt = rb.target
+        } catch {}
+      }
+      if (tgt && syncByTarget[tgt]) {
+        syncByTarget[tgt].push({
+          logId       : r.id,
+          calledAt    : r.called_at,
+          funcName    : r.func_name,
+          direction   : r.direction,
+          status      : r.status,
+          requestBody : r.request_body,
+          responseBody: r.response_body,
+        })
+      }
+    }
+
     // 통계
     const importStats = {
       total     : importList.length,
@@ -2865,11 +2911,19 @@ app.get('/klean-aps-api/rfc-logs', async (c) => {
       fail      : sendList.filter((l: any) => l.result !== '성공').length,
       totalCount: sendList.reduce((s: number, l: any) => s + (l.sentCount || 0), 0),
     }
+    const syncStats: Record<string, any> = {}
+    for (const [t, list] of Object.entries(syncByTarget)) {
+      syncStats[t] = {
+        total  : list.length,
+        success: list.filter(l => l.status === 'SUCCESS').length,
+        fail   : list.filter(l => l.status !== 'SUCCESS').length,
+      }
+    }
 
-    return c.json({ success: true, import: importList, send: sendList, importStats, sendStats })
+    return c.json({ success: true, import: importList, send: sendList, syncByTarget, importStats, sendStats, syncStats })
   } catch(e) {
     console.error('rfc-logs query error:', e)
-    return c.json({ success: false, import: [], send: [], importStats: {}, sendStats: {} }, 500)
+    return c.json({ success: false, import: [], send: [], syncByTarget: {}, importStats: {}, sendStats: {}, syncStats: {} }, 500)
   }
 })
 
@@ -6085,12 +6139,28 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 
   <!-- 탭 바 -->
-  <div style="display:flex;border-bottom:1px solid var(--border);background:var(--bg-surface);padding:0 28px;flex-shrink:0;">
-    <div class="rfc-tab-btn active" id="rfc-tab-import" onclick="switchRfcTab('import')">
-      <i class="fas fa-cloud-download-alt"></i> 판매오더 불러오기 결과
+  <div style="display:flex;border-bottom:1px solid var(--border);background:var(--bg-surface);padding:0 20px;flex-shrink:0;overflow-x:auto;gap:0;">
+    <div class="rfc-tab-btn active" id="rfc-tab-import" onclick="switchRfcTab('import')" style="white-space:nowrap;">
+      <i class="fas fa-cloud-download-alt"></i> 판매오더 불러오기
     </div>
-    <div class="rfc-tab-btn" id="rfc-tab-send" onclick="switchRfcTab('send')">
-      <i class="fas fa-paper-plane"></i> 생산오더 전송 결과
+    <div class="rfc-tab-btn" id="rfc-tab-send" onclick="switchRfcTab('send')" style="white-space:nowrap;">
+      <i class="fas fa-paper-plane"></i> 생산오더 전송
+    </div>
+    <div style="width:1px;background:var(--border);margin:8px 0;flex-shrink:0;"></div>
+    <div class="rfc-tab-btn" id="rfc-tab-sync-mat" onclick="switchRfcTab('sync-mat')" style="white-space:nowrap;">
+      <i class="fas fa-boxes" style="color:#6366f1;"></i> 자재마스터 동기화
+    </div>
+    <div class="rfc-tab-btn" id="rfc-tab-sync-customer" onclick="switchRfcTab('sync-customer')" style="white-space:nowrap;">
+      <i class="fas fa-building" style="color:#3b82f6;"></i> 거래처 동기화
+    </div>
+    <div class="rfc-tab-btn" id="rfc-tab-sync-papertype" onclick="switchRfcTab('sync-papertype')" style="white-space:nowrap;">
+      <i class="fas fa-layer-group" style="color:#f59e0b;"></i> 지종 동기화
+    </div>
+    <div class="rfc-tab-btn" id="rfc-tab-sync-salesorder" onclick="switchRfcTab('sync-salesorder')" style="white-space:nowrap;">
+      <i class="fas fa-file-invoice" style="color:#ef4444;"></i> 판매오더 동기화
+    </div>
+    <div class="rfc-tab-btn" id="rfc-tab-sync-productionorder" onclick="switchRfcTab('sync-productionorder')" style="white-space:nowrap;">
+      <i class="fas fa-industry" style="color:#8b5cf6;"></i> 생산오더 동기화
     </div>
   </div>
 
@@ -6099,14 +6169,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
     <!-- 판매오더 불러오기 결과 -->
     <div id="rfc-panel-import">
-      <!-- 요약 스탯 (동적 렌더링) -->
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <div class="stat-mini"><div class="sv" id="rfc-import-stat-total"  style="color:#38bdf8;">0</div><div class="sl">총 호출 횟수</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-import-stat-ok"     style="color:#4ade80;">0</div><div class="sl">성공</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-import-stat-fail"   style="color:#f87171;">0</div><div class="sl">실패</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-import-stat-count"  style="color:#60a5fa;">0</div><div class="sl">총 수신 건수</div></div>
       </div>
-      <!-- 이력 테이블 -->
       <div class="section-card" style="overflow:hidden;">
         <div class="card-header">
           <div class="card-label"><i class="fas fa-history" style="color:#38bdf8;"></i>호출 이력</div>
@@ -6140,14 +6208,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
     <!-- 생산오더 전송 결과 -->
     <div id="rfc-panel-send" style="display:none;">
-      <!-- 요약 스탯 (동적 렌더링) -->
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
         <div class="stat-mini"><div class="sv" id="rfc-send-stat-total"  style="color:#38bdf8;">0</div><div class="sl">총 전송 횟수</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-send-stat-ok"     style="color:#4ade80;">0</div><div class="sl">성공</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-send-stat-fail"   style="color:#f87171;">0</div><div class="sl">실패</div></div>
         <div class="stat-mini"><div class="sv" id="rfc-send-stat-count"  style="color:#60a5fa;">0</div><div class="sl">총 전송 건수</div></div>
       </div>
-      <!-- 이력 테이블 -->
       <div class="section-card" style="overflow:hidden;">
         <div class="card-header">
           <div class="card-label"><i class="fas fa-paper-plane" style="color:#a78bfa;"></i>전송 이력</div>
@@ -6177,6 +6243,13 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
       </div>
     </div>
+
+    <!-- 동기화 RFC 이력 패널 (자재마스터·거래처·지종·판매오더·생산오더 공통 구조) -->
+    <div id="rfc-panel-sync-mat"             style="display:none;"></div>
+    <div id="rfc-panel-sync-customer"        style="display:none;"></div>
+    <div id="rfc-panel-sync-papertype"       style="display:none;"></div>
+    <div id="rfc-panel-sync-salesorder"      style="display:none;"></div>
+    <div id="rfc-panel-sync-productionorder" style="display:none;"></div>
 
   </div><!-- /page-scroll -->
 </div><!-- /page-rfc-log -->
@@ -9315,11 +9388,21 @@ const PAGE_NAMES = {
 /* ══════════════════════════════════════
    RFC 통신결과 탭 전환
 ══════════════════════════════════════ */
+var _rfcAllTabs = ['import','send','sync-mat','sync-customer','sync-papertype','sync-salesorder','sync-productionorder']
+var _rfcSyncTargetInfo = {
+  'sync-mat':             { label: '자재마스터',   icon: 'fa-boxes',        color: '#6366f1', target: 'mat' },
+  'sync-customer':        { label: '거래처',        icon: 'fa-building',     color: '#3b82f6', target: 'customer' },
+  'sync-papertype':       { label: '지종',          icon: 'fa-layer-group',  color: '#f59e0b', target: 'papertype' },
+  'sync-salesorder':      { label: '판매오더',      icon: 'fa-file-invoice', color: '#ef4444', target: 'salesorder' },
+  'sync-productionorder': { label: '생산오더',      icon: 'fa-industry',     color: '#8b5cf6', target: 'productionorder' },
+}
+
 function switchRfcTab(tab) {
-  const panels = ['import','send']
-  panels.forEach(t => {
-    document.getElementById('rfc-panel-'+t).style.display = (t === tab) ? '' : 'none'
-    document.getElementById('rfc-tab-'+t).classList.toggle('active', t === tab)
+  _rfcAllTabs.forEach(function(t) {
+    var panel = document.getElementById('rfc-panel-' + t)
+    var btn   = document.getElementById('rfc-tab-' + t)
+    if (panel) panel.style.display = (t === tab) ? '' : 'none'
+    if (btn)   btn.classList.toggle('active', t === tab)
   })
 }
 
@@ -9337,6 +9420,8 @@ async function loadRfcLog() {
     const ss  = data.sendStats   || {}
     const importList = data.import || []
     const sendList   = data.send   || []
+    const syncByTarget = data.syncByTarget || {}
+    const syncStats    = data.syncStats    || {}
 
     // ── 판매오더 불러오기 통계
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
@@ -9416,6 +9501,72 @@ async function loadRfcLog() {
         }).join('')
       }
     }
+
+    // ── 동기화 RFC 이력 탭 렌더링 (자재마스터·거래처·지종·판매오더·생산오더)
+    const syncTabKeys = ['sync-mat','sync-customer','sync-papertype','sync-salesorder','sync-productionorder']
+    syncTabKeys.forEach(function(tabKey) {
+      const info   = _rfcSyncTargetInfo[tabKey]
+      const target = info.target
+      const list   = syncByTarget[target] || []
+      const st     = syncStats[target]    || { total: 0, success: 0, fail: 0 }
+      const panel  = document.getElementById('rfc-panel-' + tabKey)
+      if (!panel) return
+
+      var html = ''
+      // 통계 바
+      html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">' +
+        '<div class="stat-mini"><div class="sv" style="color:#38bdf8;">' + st.total   + '</div><div class="sl">총 호출 횟수</div></div>' +
+        '<div class="stat-mini"><div class="sv" style="color:#4ade80;">' + st.success + '</div><div class="sl">성공</div></div>' +
+        '<div class="stat-mini"><div class="sv" style="color:#f87171;">' + st.fail    + '</div><div class="sl">실패</div></div>' +
+        '</div>'
+      // 섹션 카드
+      html += '<div class="section-card" style="overflow:hidden;">' +
+        '<div class="card-header">' +
+          '<div class="card-label"><i class="fas ' + info.icon + '" style="color:' + info.color + ';"></i>' + info.label + ' 동기화 이력</div>' +
+          '<span class="count-badge">' + list.length + ' 건</span>' +
+        '</div>' +
+        '<div style="overflow-x:auto;max-height:calc(100vh - 340px);overflow-y:auto;">' +
+        '<table class="data-table"><thead><tr>' +
+          '<th class="center" style="width:40px;">#</th>' +
+          '<th>호출일시</th>' +
+          '<th>RFC 함수명</th>' +
+          '<th class="center">방향</th>' +
+          '<th class="center">결과</th>' +
+          '<th>요청 파라미터</th>' +
+          '<th>응답 내용</th>' +
+        '</tr></thead><tbody>'
+
+      if (!list.length) {
+        html += '<tr><td colspan="7" class="empty-state">' + info.label + ' 동기화 이력이 없습니다.</td></tr>'
+      } else {
+        list.forEach(function(l, idx) {
+          var statusBadge = l.status === 'SUCCESS'
+            ? '<span class="badge b-assigned" style="font-size:10px;">성공</span>'
+            : (l.status === 'MOCK'
+                ? '<span style="background:#fef9c3;color:#854d0e;font-size:10px;padding:1px 6px;border-radius:8px;">MOCK</span>'
+                : '<span class="badge b-cancel" style="font-size:10px;">' + (l.status || '실패') + '</span>')
+          var dirBadge = l.direction === 'OUT'
+            ? '<span style="background:#e0e7ff;color:#4338ca;font-size:10px;padding:1px 6px;border-radius:8px;">OUT▶</span>'
+            : '<span style="background:#dcfce7;color:#166534;font-size:10px;padding:1px 6px;border-radius:8px;">◀IN</span>'
+          var reqBody = (l.requestBody || '')
+          if (reqBody.length > 80) reqBody = reqBody.substring(0, 80) + '…'
+          var resBody = (l.responseBody || '')
+          if (resBody.length > 100) resBody = resBody.substring(0, 100) + '…'
+          html += '<tr>' +
+            '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+            '<td style="font-size:12px;">' + l.calledAt + '</td>' +
+            '<td style="font-family:monospace;font-size:11px;color:' + info.color + ';">' + (l.funcName || '-') + '</td>' +
+            '<td class="center">' + dirBadge + '</td>' +
+            '<td class="center">' + statusBadge + '</td>' +
+            '<td style="font-size:11px;color:var(--text-muted);max-width:200px;word-break:break-all;">' + _escHtml(reqBody) + '</td>' +
+            '<td style="font-size:11px;color:var(--text-muted);max-width:240px;word-break:break-all;">' + _escHtml(resBody) + '</td>' +
+          '</tr>'
+        })
+      }
+      html += '</tbody></table></div></div>'
+      panel.innerHTML = html
+    })
+
   } catch(e) {
     console.error('loadRfcLog error:', e)
   } finally {
