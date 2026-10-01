@@ -7855,6 +7855,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;">상태</th>
           <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">패턴명</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">호기</th>
+          <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">지종코드</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">평량</th>
           <th style="padding:8px 10px;text-align:center;border-bottom:1px solid var(--border);white-space:nowrap;">자재코드</th>
           <th style="padding:8px 10px;text-align:left;border-bottom:1px solid var(--border);">지폭 구성 (mm)</th>
@@ -7866,7 +7867,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </tr>
       </thead>
       <tbody id="cp-tbody">
-        <tr><td colspan="11" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+        <tr><td colspan="12" class="empty-state"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
       </tbody>
     </table>
   </div>
@@ -9255,7 +9256,7 @@ function renderCpTable() {
   const tbody = document.getElementById('cp-tbody')
   if (!tbody) return
   if (_cpPatterns.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-brain" style="color:#6b7280;"></i><br>등록된 패턴이 없습니다.<br><span style="font-size:11px;color:#6b7280;">시뮬레이션 확정 후 또는 직접 패턴을 등록하세요.</span></td></tr>'
+    tbody.innerHTML = '<tr><td colspan="12" class="empty-state"><i class="fas fa-brain" style="color:#6b7280;"></i><br>등록된 패턴이 없습니다.<br><span style="font-size:11px;color:#6b7280;">시뮬레이션 확정 후 또는 직접 패턴을 등록하세요.</span></td></tr>'
     return
   }
   tbody.innerHTML = _cpPatterns.map(function(p) {
@@ -9272,8 +9273,8 @@ function renderCpTable() {
       '<td style="padding:8px 10px;">' + activeBadge + '</td>' +
       '<td style="padding:8px 10px;font-weight:600;color:var(--text-main);">' + escHtml(p.pattern_name) + '</td>' +
       '<td style="padding:8px 10px;text-align:center;">' + p.machine_no + '\uD638\uAE30</td>' +
-      '<td style="padding:8px 10px;text-align:center;">' + bwStr + '</td>' +
       '<td style="padding:8px 10px;text-align:center;font-family:monospace;font-size:11px;color:#fbbf24;">' + escHtml(ptcStr) + '</td>' +
+      '<td style="padding:8px 10px;text-align:center;">' + bwStr + '</td>' +
       '<td style="padding:8px 10px;color:#a78bfa;font-family:monospace;">' + escHtml(widthsStr) + '</td>' +
       '<td style="padding:8px 10px;text-align:right;font-weight:700;">' + Number(p.widths_sum).toLocaleString() + '</td>' +
       '<td style="padding:8px 10px;text-align:center;">' + p.pok_count + '\uD3ED</td>' +
