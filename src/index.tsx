@@ -3264,7 +3264,7 @@ app.delete('/klean-aps-api/master/order-types/:order_type', async (c) => {
 //   각각 JSON 문자열로 { func_name, params, enabled } 저장
 // ============================================================
 
-const RFC_SYNC_KEYS = ['rfc-sync-mat', 'rfc-sync-customer', 'rfc-sync-papertype', 'rfc-sync-salesorder'] as const
+const RFC_SYNC_KEYS = ['rfc-sync-mat', 'rfc-sync-customer', 'rfc-sync-papertype', 'rfc-sync-salesorder', 'rfc-sync-productionorder'] as const
 
 // GET /klean-aps-api/master/rfc-sync-config — RFC 동기화 설정 전체 조회
 app.get('/klean-aps-api/master/rfc-sync-config', async (c) => {
@@ -3272,7 +3272,7 @@ app.get('/klean-aps-api/master/rfc-sync-config', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder')`
+      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder','rfc-sync-productionorder')`
     ).all()
     const result: Record<string, any> = {}
     for (const r of (rows.results as any[])) {
@@ -3315,7 +3315,7 @@ app.put('/klean-aps-api/master/rfc-sync-config', async (c) => {
 app.post('/klean-aps-api/master/sync/:target', async (c) => {
   const db     = (c.env as any)?.DB as D1Database
   const target = c.req.param('target')
-  if (!['mat', 'customer', 'papertype', 'salesorder'].includes(target))
+  if (!['mat', 'customer', 'papertype', 'salesorder', 'productionorder'].includes(target))
     return c.json({ success: false, message: '지원하지 않는 동기화 대상입니다.' }, 400)
 
   // RFC 설정 조회
@@ -3387,10 +3387,10 @@ app.get('/klean-aps-api/master/rfc-sync-config-v2', async (c) => {
   } catch (e: any) {
     // 테이블 미생성 시 aps_constraints fallback
     const rows = await db.prepare(
-      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder')`
+      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder','rfc-sync-productionorder')`
     ).all().catch(() => ({ results: [] }))
     const result: Record<string, any> = {}
-    const ifMap: Record<string, string> = { mat: 'mst_material', customer: 'mst_customer', papertype: 'mst_paper_type', salesorder: 'sales_order' }
+    const ifMap: Record<string, string> = { mat: 'mst_material', customer: 'mst_customer', papertype: 'mst_paper_type', salesorder: 'sales_order', productionorder: 'production_order' }
     for (const r of (rows.results as any[])) {
       const t = (r.key as string).replace('rfc-sync-', '')
       try {
@@ -3410,7 +3410,7 @@ app.put('/klean-aps-api/master/rfc-sync-config-v2', async (c) => {
   try {
     const b = await c.req.json() as any
     const { target, func_name, params, enabled, interface_table, dup_strategy } = b
-    if (!['mat','customer','papertype','salesorder'].includes(target))
+    if (!['mat','customer','papertype','salesorder','productionorder'].includes(target))
       return c.json({ success: false, message: '유효하지 않은 target' }, 400)
     await db.prepare(
       `INSERT INTO rfc_sync_config (target, func_name, params, enabled, interface_table, dup_strategy, updated_at)
@@ -3447,7 +3447,7 @@ app.post('/klean-aps-api/master/batch-schedules', async (c) => {
     const b = await c.req.json() as any
     const { schedule_name, target, func_name, interface_table, dup_strategy, cron_expr, is_active, note } = b
     if (!schedule_name?.trim())  return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
-    if (!['mat','customer','papertype','salesorder'].includes(target)) return c.json({ success: false, message: '유효하지 않은 target' }, 400)
+    if (!['mat','customer','papertype','salesorder','productionorder'].includes(target)) return c.json({ success: false, message: '유효하지 않은 target' }, 400)
     if (!func_name?.trim())      return c.json({ success: false, message: 'RFC 함수명을 입력하세요.' }, 400)
     if (!interface_table?.trim()) return c.json({ success: false, message: '인터페이스 테이블명을 입력하세요.' }, 400)
     if (!cron_expr?.trim())      return c.json({ success: false, message: 'cron 표현식을 입력하세요.' }, 400)
@@ -3503,6 +3503,77 @@ app.patch('/klean-aps-api/master/batch-schedules/:id/toggle', async (c) => {
     const row = await db.prepare('SELECT is_active FROM sync_batch_schedule WHERE id=?').bind(id).first() as any
     return c.json({ success: true, is_active: row?.is_active ?? 0 })
   } catch (e: any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ============================================================
+// RFC 통신 결과 직접 조회 API
+// GET /klean-aps-api/master/rfc-view/:target
+// — 저장된 RFC 설정 기반으로 Spring Boot를 통해 SAP RFC 직접 호출 후 결과 반환
+// — 현재 salesorder / productionorder 만 RFC 개발 완료
+// ============================================================
+
+app.get('/klean-aps-api/master/rfc-view/:target', async (c) => {
+  const db     = (c.env as any)?.DB as D1Database
+  const target = c.req.param('target')
+  const RFC_READY = ['salesorder', 'productionorder']
+
+  if (!['mat','customer','papertype','salesorder','productionorder'].includes(target))
+    return c.json({ success: false, message: '지원하지 않는 조회 대상입니다.' }, 400)
+
+  if (!RFC_READY.includes(target)) {
+    return c.json({
+      success: false,
+      notReady: true,
+      message: `[${target}] RFC가 아직 개발되지 않았습니다. RFC 개발 완료 후 사용 가능합니다.`,
+    }, 503)
+  }
+
+  // RFC 설정 조회
+  const cfgKey = `rfc-sync-${target}`
+  let cfg: any = { func_name: '', params: {}, enabled: false }
+  try {
+    if (db) {
+      const row = await db.prepare('SELECT value FROM aps_constraints WHERE key=?').bind(cfgKey).first() as any
+      if (row?.value) cfg = JSON.parse(row.value)
+    }
+  } catch { /* 설정 없으면 기본값 */ }
+
+  // Spring Boot RFC 조회 엔드포인트 호출
+  const viewUrl = `${SPRING_API}/rfc-view/${target}`
+  try {
+    const resp = await fetch(viewUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rfcFunc: cfg.func_name || '', params: cfg.params || {} })
+    })
+    if (resp.status === 404 || resp.status >= 500) {
+      return c.json({
+        success: false,
+        mock: true,
+        message: `[Mock] Spring Boot /rfc-view/${target} 미구현 (HTTP ${resp.status}) — Spring Boot 연동 후 실제 SAP 데이터 조회 가능`,
+        rfcFunc: cfg.func_name || '(미설정)',
+        target,
+        sampleData: target === 'salesorder'
+          ? [{ VBELN: '1000000001', POSNR: '000010', AUART: 'ZOR', KUNNR: '100142', MATNR: 'PL-A4-80', KWMENG: 100, MEINS: 'EA', VDATU: '20251031' }]
+          : [{ AUFNR: '000010001234', MATNR: 'PL-A4-80', GAMNG: 500, MEINS: 'KG', GSTRP: '20251001', GLTRP: '20251031', STAT: 'REL' }],
+      }, 503)
+    }
+    const json = await resp.json() as any
+    return c.json({ success: resp.ok, data: json, rfcFunc: cfg.func_name || '(미설정)' })
+  } catch (e: any) {
+    return c.json({
+      success: false,
+      mock: true,
+      message: `[Mock] Spring Boot 미연결 — ${target} RFC 조회 (Spring Boot 연동 필요)`,
+      rfcFunc: cfg.func_name || '(미설정)',
+      target,
+      sampleData: target === 'salesorder'
+        ? [{ VBELN: '1000000001', POSNR: '000010', AUART: 'ZOR', KUNNR: '100142', MATNR: 'PL-A4-80', KWMENG: 100, MEINS: 'EA', VDATU: '20251031' },
+           { VBELN: '1000000002', POSNR: '000010', AUART: 'ZOR', KUNNR: '100200', MATNR: 'F3I11300-06400940A', KWMENG: 50, MEINS: 'R', VDATU: '20251115' }]
+        : [{ AUFNR: '000010001234', MATNR: 'PL-A4-80', GAMNG: 500, MEINS: 'KG', GSTRP: '20251001', GLTRP: '20251031', STAT: 'REL' },
+           { AUFNR: '000010001235', MATNR: 'F3I11300-06400940A', GAMNG: 200, MEINS: 'KG', GSTRP: '20251005', GLTRP: '20251105', STAT: 'CRTD' }],
+    }, 503)
+  }
 })
 
 // ============================================================
@@ -8488,6 +8559,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </button>
         </div>
         <div id="sync-mat-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+        <!-- RFC 통신 결과 조회 -->
+        <div style="border-top:1px dashed var(--border);padding-top:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#6b7280;font-weight:600;"><i class="fas fa-satellite-dish" style="margin-right:4px;color:#6366f1;"></i>RFC 통신 결과 조회</span>
+            <span style="font-size:10px;background:#e0e7ff;color:#4338ca;padding:1px 7px;border-radius:8px;">RFC 개발 후 활성화 예정</span>
+            <div style="flex:1;"></div>
+            <button onclick="viewRfcResult('mat')" id="sync-mat-rfc-btn"
+                    style="background:#e0e7ff;color:#4338ca;border:1px solid #c7d2fe;border-radius:6px;padding:5px 12px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px;opacity:0.6;" disabled title="RFC 개발 후 사용 가능">
+              <i class="fas fa-search"></i> SAP에서 직접 조회
+            </button>
+          </div>
+          <div id="sync-mat-rfc-result" style="display:none;margin-top:8px;"></div>
+        </div>
       </div>
     </div>
 
@@ -8556,6 +8640,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </button>
         </div>
         <div id="sync-customer-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+        <!-- RFC 통신 결과 조회 -->
+        <div style="border-top:1px dashed var(--border);padding-top:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#6b7280;font-weight:600;"><i class="fas fa-satellite-dish" style="margin-right:4px;color:#3b82f6;"></i>RFC 통신 결과 조회</span>
+            <span style="font-size:10px;background:#dbeafe;color:#1d4ed8;padding:1px 7px;border-radius:8px;">RFC 개발 후 활성화 예정</span>
+            <div style="flex:1;"></div>
+            <button onclick="viewRfcResult('customer')" id="sync-customer-rfc-btn"
+                    style="background:#dbeafe;color:#1d4ed8;border:1px solid #93c5fd;border-radius:6px;padding:5px 12px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px;opacity:0.6;" disabled title="RFC 개발 후 사용 가능">
+              <i class="fas fa-search"></i> SAP에서 직접 조회
+            </button>
+          </div>
+          <div id="sync-customer-rfc-result" style="display:none;margin-top:8px;"></div>
+        </div>
       </div>
     </div>
 
@@ -8624,6 +8721,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </button>
         </div>
         <div id="sync-papertype-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+        <!-- RFC 통신 결과 조회 -->
+        <div style="border-top:1px dashed var(--border);padding-top:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#6b7280;font-weight:600;"><i class="fas fa-satellite-dish" style="margin-right:4px;color:#f59e0b;"></i>RFC 통신 결과 조회</span>
+            <span style="font-size:10px;background:#fef3c7;color:#b45309;padding:1px 7px;border-radius:8px;">RFC 개발 후 활성화 예정</span>
+            <div style="flex:1;"></div>
+            <button onclick="viewRfcResult('papertype')" id="sync-papertype-rfc-btn"
+                    style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;border-radius:6px;padding:5px 12px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px;opacity:0.6;" disabled title="RFC 개발 후 사용 가능">
+              <i class="fas fa-search"></i> SAP에서 직접 조회
+            </button>
+          </div>
+          <div id="sync-papertype-rfc-result" style="display:none;margin-top:8px;"></div>
+        </div>
       </div>
     </div>
 
@@ -8692,6 +8802,100 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </button>
         </div>
         <div id="sync-salesorder-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+        <!-- RFC 통신 결과 조회 -->
+        <div style="border-top:1px dashed var(--border);padding-top:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#6b7280;font-weight:600;"><i class="fas fa-satellite-dish" style="margin-right:4px;color:#ef4444;"></i>RFC 통신 결과 조회</span>
+            <span style="font-size:10px;background:#fee2e2;color:#b91c1c;padding:1px 7px;border-radius:8px;font-weight:600;">RFC 개발 완료 — 직접 조회 가능</span>
+            <div style="flex:1;"></div>
+            <button onclick="viewRfcResult('salesorder')" id="sync-salesorder-rfc-btn"
+                    style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px;">
+              <i class="fas fa-search"></i> SAP에서 직접 조회
+            </button>
+          </div>
+          <div id="sync-salesorder-rfc-result" style="display:none;margin-top:8px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 생산오더 카드 -->
+    <div class="sync-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+        <i class="fas fa-industry" style="color:#8b5cf6;font-size:15px;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:14px;">생산오더</span>
+        <span id="sync-productionorder-if-badge" style="font-size:11px;color:#6d28d9;background:#ede9fe;padding:1px 8px;border-radius:8px;font-family:monospace;">production_order</span>
+        <div style="flex:1;"></div>
+        <span id="sync-productionorder-status" style="font-size:11px;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;">미설정</span>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">RFC 함수명</label>
+            <input id="sync-productionorder-func" type="text" placeholder="예) Z_WMS_PROD_ORDER_READ"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="sync-productionorder-params" type="text" placeholder='예) {"AUFNR":""}'
+                     style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <button onclick="openExcelParamUpload('productionorder')" title="엑셀 파일로 파라미터 업로드"
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-upload" style="margin-right:4px;"></i>Excel Upload
+              </button>
+              <button onclick="downloadExcelParamTemplateFor('productionorder')" title="엑셀 양식 다운로드"
+                      style="flex-shrink:0;background:#fff;color:#2563eb;border:1px solid #93c5fd;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-download" style="margin-right:4px;"></i>Excel Download
+              </button>
+            </div>
+            <input id="sync-productionorder-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelParamFile(this,'productionorder')">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">인터페이스 테이블 (D1 저장 대상)</label>
+            <input id="sync-productionorder-iftable" type="text" value="production_order" placeholder="D1 테이블명"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;"
+                   oninput="document.getElementById('sync-productionorder-if-badge').textContent=this.value||'production_order'">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">중복 코드 처리 전략</label>
+            <select id="sync-productionorder-dup" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <option value="INSERT_ONLY">INSERT_ONLY — 중복 코드 무시</option>
+              <option value="UPSERT_NULL" selected>UPSERT_NULL — INSERT + NULL 필드만 UPDATE</option>
+              <option value="FULL_UPSERT">FULL_UPSERT — INSERT + 전체 필드 UPDATE</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+            <input id="sync-productionorder-enabled" type="checkbox" style="cursor:pointer;">
+            자동 동기화 활성화
+          </label>
+          <div style="flex:1;"></div>
+          <button onclick="saveSyncConfig('productionorder')"
+                  style="background:#8b5cf6;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">
+            <i class="fas fa-save"></i> 저장
+          </button>
+          <button onclick="runManualSync('productionorder')" id="sync-productionorder-btn"
+                  style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <i class="fas fa-sync-alt"></i> 수동 동기화
+          </button>
+        </div>
+        <div id="sync-productionorder-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+        <!-- RFC 통신 결과 조회 -->
+        <div style="border-top:1px dashed var(--border);padding-top:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#6b7280;font-weight:600;"><i class="fas fa-satellite-dish" style="margin-right:4px;color:#8b5cf6;"></i>RFC 통신 결과 조회</span>
+            <span style="font-size:10px;background:#ede9fe;color:#6d28d9;padding:1px 7px;border-radius:8px;font-weight:600;">RFC 개발 완료 — 직접 조회 가능</span>
+            <div style="flex:1;"></div>
+            <button onclick="viewRfcResult('productionorder')" id="sync-productionorder-rfc-btn"
+                    style="background:#8b5cf6;color:#fff;border:none;border-radius:6px;padding:5px 12px;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px;">
+              <i class="fas fa-search"></i> SAP에서 직접 조회
+            </button>
+          </div>
+          <div id="sync-productionorder-rfc-result" style="display:none;margin-top:8px;"></div>
+        </div>
       </div>
     </div>
 
@@ -8844,6 +9048,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="customer">거래처 (mst_customer)</option>
             <option value="papertype">지종 (mst_paper_type)</option>
             <option value="salesorder">판매오더 (sales_order)</option>
+            <option value="productionorder">생산오더 (production_order)</option>
           </select>
           <div style="margin-top:4px;font-size:11px;color:#6b7280;">
             ※ 선택 시 RFC 설정 탭의 저장된 값이 자동으로 채워집니다.
@@ -12330,10 +12535,11 @@ async function confirmDeleteOrderType() {
    동기화 설정 — RFC 설정 저장 + 수동 동기화
 ══════════════════════════════════════════════════════════ */
 var _syncTargetMap = {
-  mat:        { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
-  customer:   { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
-  papertype:  { label: '지종',       icon: 'fa-layer-group',  color: '#f59e0b' },
-  salesorder: { label: '판매오더',   icon: 'fa-file-invoice', color: '#ef4444' },
+  mat:             { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
+  customer:        { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
+  papertype:       { label: '지종',       icon: 'fa-layer-group',  color: '#f59e0b' },
+  salesorder:      { label: '판매오더',   icon: 'fa-file-invoice', color: '#ef4444' },
+  productionorder: { label: '생산오더',   icon: 'fa-industry',     color: '#8b5cf6' },
 }
 
 async function loadSyncConfig() {
@@ -12343,7 +12549,7 @@ async function loadSyncConfig() {
     var json = await res.json()
     if (!json.success) return
     var data = json.data || {}
-    var targets = ['mat', 'customer', 'papertype', 'salesorder']
+    var targets = ['mat', 'customer', 'papertype', 'salesorder', 'productionorder']
     // 전역 캐시 업데이트 — 배치 스케줄 모달에서 자동 채우기에 사용
     _syncConfigCache = {}
     for (var t of targets) {
@@ -12470,6 +12676,103 @@ async function runManualSync(target) {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   RFC 통신 결과 직접 조회 — SAP에서 직접 조회 버튼
+══════════════════════════════════════════════════════════════ */
+async function viewRfcResult(target) {
+  var btn    = document.getElementById('sync-' + target + '-rfc-btn')
+  var result = document.getElementById('sync-' + target + '-rfc-result')
+  var info   = _syncTargetMap[target] || { label: target, color: '#6b7280' }
+  var RFC_READY = ['salesorder', 'productionorder']
+
+  if (result) { result.style.display = 'none' }
+  if (btn) {
+    btn.disabled = true
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 조회 중...'
+  }
+
+  try {
+    var res  = await fetch('/klean-aps-api/master/rfc-view/' + target)
+    var json = await res.json()
+
+    if (result) {
+      result.style.display = 'block'
+
+      if (json.notReady) {
+        // RFC 미개발
+        result.innerHTML = '<div style="background:#fef9c3;border:1px solid #fbbf24;border-radius:6px;padding:10px 12px;font-size:12px;color:#854d0e;">' +
+          '<i class="fas fa-exclamation-triangle" style="margin-right:6px;"></i>' +
+          '<strong>[RFC 미개발]</strong> ' + json.message + '</div>'
+      } else if (json.mock) {
+        // Mock 응답 — Spring Boot 미연결 시 샘플 데이터 테이블 표시
+        var sample = json.sampleData || []
+        var mockHtml = '<div style="background:#fef9c3;border:1px solid #fbbf24;border-radius:6px;padding:8px 12px;font-size:11px;color:#854d0e;margin-bottom:8px;">' +
+          '<i class="fas fa-flask" style="margin-right:4px;"></i><strong>[Mock 미리보기]</strong> ' + json.message +
+          (json.rfcFunc ? ' — RFC: <span style="font-family:monospace;background:#fff;border-radius:3px;padding:1px 5px;">' + json.rfcFunc + '</span>' : '') + '</div>'
+        if (sample.length) {
+          var cols = Object.keys(sample[0])
+          mockHtml += '<div style="overflow-x:auto;border:1px solid var(--border);border-radius:6px;">' +
+            '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
+            '<thead><tr style="background:var(--bg-sidebar);">' +
+            cols.map(function(k){ return '<th style="padding:5px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;font-family:monospace;color:#374151;">' + k + '</th>' }).join('') +
+            '</tr></thead><tbody>' +
+            sample.map(function(row){
+              return '<tr style="border-bottom:1px solid var(--border);">' +
+                cols.map(function(k){ return '<td style="padding:5px 8px;white-space:nowrap;">' + (row[k] ?? '') + '</td>' }).join('') +
+              '</tr>'
+            }).join('') +
+            '</tbody></table></div>' +
+            '<div style="margin-top:4px;font-size:10px;color:#9ca3af;text-align:right;">' + sample.length + '건 (Mock 샘플 데이터)</div>'
+        }
+        result.innerHTML = mockHtml
+      } else if (json.success) {
+        // 실제 RFC 응답
+        var rows = Array.isArray(json.data) ? json.data : (json.data?.rows || json.data?.items || [])
+        if (!rows.length) {
+          result.innerHTML = '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:8px 12px;font-size:12px;color:#166534;">' +
+            '<i class="fas fa-check-circle" style="margin-right:4px;"></i>RFC 조회 완료 — 결과 없음 (0건)</div>'
+        } else {
+          var cols = Object.keys(rows[0])
+          var tableHtml = '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:6px;padding:6px 10px;font-size:11px;color:#166534;margin-bottom:6px;">' +
+            '<i class="fas fa-check-circle" style="margin-right:4px;"></i>RFC <span style="font-family:monospace;">' + (json.rfcFunc||'') + '</span> 조회 완료 — <strong>' + rows.length + '</strong>건</div>' +
+            '<div style="overflow-x:auto;border:1px solid var(--border);border-radius:6px;">' +
+            '<table style="width:100%;border-collapse:collapse;font-size:11px;">' +
+            '<thead><tr style="background:var(--bg-sidebar);">' +
+            cols.map(function(k){ return '<th style="padding:5px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap;font-family:monospace;color:#374151;">' + k + '</th>' }).join('') +
+            '</tr></thead><tbody>' +
+            rows.slice(0, 100).map(function(row){
+              return '<tr style="border-bottom:1px solid var(--border);">' +
+                cols.map(function(k){ return '<td style="padding:5px 8px;white-space:nowrap;">' + (row[k] ?? '') + '</td>' }).join('') +
+              '</tr>'
+            }).join('') +
+            '</tbody></table></div>' +
+            (rows.length > 100 ? '<div style="margin-top:4px;font-size:10px;color:#9ca3af;text-align:right;">최대 100건 표시 (전체 ' + rows.length + '건)</div>' : '')
+          result.innerHTML = tableHtml
+        }
+      } else {
+        result.innerHTML = '<div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;padding:8px 12px;font-size:12px;color:#991b1b;">' +
+          '<i class="fas fa-times-circle" style="margin-right:4px;"></i>' + (json.message || 'RFC 조회 실패') + '</div>'
+      }
+    }
+  } catch(e) {
+    if (result) {
+      result.style.display = 'block'
+      result.innerHTML = '<div style="background:#fee2e2;border:1px solid #fca5a5;border-radius:6px;padding:8px 12px;font-size:12px;color:#991b1b;">' +
+        '<i class="fas fa-times-circle" style="margin-right:4px;"></i>오류: ' + e.message + '</div>'
+    }
+  } finally {
+    if (btn) {
+      btn.disabled = false
+      var isReady = RFC_READY.indexOf(target) >= 0
+      if (isReady) {
+        btn.innerHTML = '<i class="fas fa-search"></i> SAP에서 직접 조회'
+      } else {
+        btn.innerHTML = '<i class="fas fa-search"></i> SAP에서 직접 조회'
+      }
+    }
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
    동기화 설정 — 탭 전환
 ══════════════════════════════════════════════════════════════ */
 var _syncCurrentTab  = 'config'
@@ -12495,8 +12798,8 @@ function switchSyncTab(tab) {
 ══════════════════════════════════════════════════════════════ */
 var _batchSchedules = []
 
-var _syncTargetLabels = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더' }
-var _syncTargetColors = { mat: '#6366f1', customer: '#3b82f6', papertype: '#f59e0b', salesorder: '#ef4444' }
+var _syncTargetLabels = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더', productionorder: '생산오더' }
+var _syncTargetColors = { mat: '#6366f1', customer: '#3b82f6', papertype: '#f59e0b', salesorder: '#ef4444', productionorder: '#8b5cf6' }
 
 // 목록 조회
 async function loadBatchSchedules() {
@@ -12952,7 +13255,7 @@ function downloadExcelParamTemplateFor(target) {
 // 📥 엑셀 양식 다운로드 — 가로형(컬럼이 헤더), 1행=컬럼코드, 2행=컬럼설명, 3행=샘플데이터
 function downloadExcelParamTemplate() {
   var target = _excelParamTarget || 'mat'
-  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더' }
+  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더', productionorder: '생산오더' }
 
   // 각 대상별 컬럼 정의: [컬럼코드, 컬럼설명, 샘플값]
   // ※ D1 테이블(mst_material / mst_customer / mst_paper_type) 실제 컬럼 기준
@@ -13019,6 +13322,20 @@ function downloadExcelParamTemplate() {
       ['NETPR', '단가',                        '5000'],
       ['WAERK', '통화',                        'KRW'],
       ['VDATU', '납기요청일 (YYYYMMDD)',       '20251031']
+    ],
+    productionorder: [
+      ['AUFNR', '생산오더번호 (고유값, 필수)',  '000010001234'],
+      ['MATNR', '자재코드',                    'PL-A4-80'],
+      ['WERKS', '플랜트',                      'P100'],
+      ['GAMNG', '총오더수량',                  '500'],
+      ['MEINS', '수량단위',                    'KG'],
+      ['GSTRP', '계획시작일 (YYYYMMDD)',       '20251001'],
+      ['GLTRP', '계획종료일 (YYYYMMDD)',       '20251031'],
+      ['AUART', '오더유형',                    'PP01'],
+      ['STAT',  '오더상태',                    'REL'],
+      ['ARBPL', '작업장',                      'MACHINE_1'],
+      ['PWERK', '생산플랜트',                  'P100'],
+      ['LGORT', '저장위치',                    '0001']
     ]
   }
 
