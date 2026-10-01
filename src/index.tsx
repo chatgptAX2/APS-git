@@ -7175,7 +7175,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <i class="fas fa-list-check"></i>
             </button>
           </div>
-          <div id="sim-orderNo-count" style="display:none;font-size:10px;color:#a5b4fc;display:flex;align-items:center;gap:4px;">
+          <div id="sim-orderNo-count" style="display:none;font-size:10px;color:#a5b4fc;align-items:center;gap:4px;">
             <i class="fas fa-check-circle" style="color:#6366f1;"></i>
             <span id="sim-orderNo-count-text"></span>
             <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:10px;padding:0;" title="초기화">
