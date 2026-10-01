@@ -18999,10 +18999,10 @@ function renderSimComboList(combos) {
   if (!list) return
 
   // ── 조합 유형 필터 적용 ─────────────────────────────────
-  var chkRoll  = (document.getElementById('sim-filter-roll')  as HTMLInputElement)?.checked ?? true
-  var chkSheet = (document.getElementById('sim-filter-sheet') as HTMLInputElement)?.checked ?? true
-  var chkMixed = (document.getElementById('sim-filter-mixed') as HTMLInputElement)?.checked ?? true
-  var chkExc   = (document.getElementById('sim-filter-exc')   as HTMLInputElement)?.checked ?? true
+  var elRoll  = document.getElementById('sim-filter-roll');   var chkRoll  = elRoll  ? elRoll.checked  : true
+  var elSheet = document.getElementById('sim-filter-sheet');  var chkSheet = elSheet ? elSheet.checked : true
+  var elMixed = document.getElementById('sim-filter-mixed');  var chkMixed = elMixed ? elMixed.checked : true
+  var elExc   = document.getElementById('sim-filter-exc');    var chkExc   = elExc   ? elExc.checked   : true
 
   var filtered = combos.filter(function(combo) {
     // 조합 내 오더의 prodType으로 Roll/Sheet 여부 판단
