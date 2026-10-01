@@ -5399,17 +5399,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
    반응형 레이아웃
 ═══════════════════════════════════════════════ */
 
-/* ── 시뮬레이션 2단 그리드 클래스 ── */
-.sim-body-grid {
-  display: grid;
-  grid-template-columns: 260px 1fr;
-  gap: 14px;
-  align-items: start;
-  min-width: 0;
-}
-/* 그리드 자식이 넘치지 않도록 — max-content 자식이 컬럼을 늘리는 현상 방지 */
-.sim-body-grid > * { min-width: 0; overflow: hidden; }
-
 /* ── 시뮬레이션 통계 그리드 ── */
 .sim-stat-grid {
   display: grid;
@@ -5447,7 +5436,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
 /* ── 1280px 이하: 필터 패널 약간 좁힘 ── */
 @media (max-width: 1280px) {
-  .sim-body-grid { grid-template-columns: 220px 1fr; }
   .page-scroll { padding: 12px 16px 72px; }
 }
 
@@ -5473,9 +5461,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   /* 메인 영역 full width */
   #main-area { margin-left: 0 !important; }
-
-  /* 시뮬레이션 그리드 1단 */
-  .sim-body-grid { grid-template-columns: 1fr; }
 
   /* 시뮬레이션 통계 4열 */
   .sim-stat-grid { grid-template-columns: repeat(4, 1fr); }
@@ -7165,119 +7150,149 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 
   <div class="page-scroll sim-page-scroll" style="overflow-x:hidden;">
-    <div class="sim-body-grid">
 
-      <!-- 좌: 조회 조건 패널 -->
-      <div style="display:flex;flex-direction:column;gap:12px;">
-        <div class="section-card">
-          <div class="section-title"><i class="fas fa-search" style="color:#60a5fa;"></i>조회 조건</div>
-          <div class="section-body" style="display:flex;flex-direction:column;gap:10px;">
-            <!-- 판매오더번호 (단건 + 복수선택) -->
-            <div class="form-group">
-              <label class="form-label">판매오더번호</label>
-              <div style="display:flex;gap:5px;align-items:center;">
-                <input type="text" class="form-input" id="sim-orderNo"
-                  placeholder="전체"
-                  style="flex:1;min-width:0;"
-                  title="단일 오더번호 입력 또는 복수선택 버튼 사용">
-                <button id="btn-sim-multi-order" onclick="openOrderNoModal()"
-                  title="복수 오더번호 선택"
-                  style="flex-shrink:0;padding:0 9px;height:32px;border-radius:6px;border:1px solid #6366f1;background:rgba(99,102,241,.15);color:#a5b4fc;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:4px;transition:all .15s;white-space:nowrap;">
-                  <i class="fas fa-list-check"></i> 복수선택
-                </button>
-              </div>
-              <!-- 복수선택된 오더 수 표시 -->
-              <div id="sim-orderNo-count" style="display:none;margin-top:4px;font-size:11px;color:#a5b4fc;display:flex;align-items:center;gap:6px;">
-                <i class="fas fa-check-circle" style="color:#6366f1;"></i>
-                <span id="sim-orderNo-count-text"></span>
-                <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:11px;padding:0 2px;" title="초기화">
-                  <i class="fas fa-times"></i>
-                </button>
-              </div>
-            </div>
+    <!-- ── 상단 가로형 조회 조건 바 ── -->
+    <div class="section-card" style="margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:12px 16px 10px;">
+        <i class="fas fa-search" style="color:#60a5fa;font-size:13px;flex-shrink:0;"></i>
+        <span style="font-size:12px;font-weight:700;color:var(--text-subtle);letter-spacing:.03em;white-space:nowrap;margin-right:4px;">조회 조건</span>
 
-            <div class="form-group">
-              <label class="form-label">플랜트</label>
-              <select class="form-select" id="sim-plant">
-                <option value="">전체</option>
-                <option value="P100">P100</option>
-                <option value="P200">P200</option>
-                <option value="P300">P300</option>
-                <option value="P400">P400</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">호기</label>
-              <select class="form-select" id="sim-machineNo">
-                <option value="">전체</option>
-                <option value="2">2호기</option>
-                <option value="3">3호기</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">평량 (g/m²)</label>
-              <input type="number" class="form-input" id="sim-basisWeight"
-                placeholder="전체" min="1" list="bw-list-sim"
-                style="width:100%;">
-              <datalist id="bw-list-sim"></datalist>
-            </div>
-            <div class="form-group">
-              <label class="form-label">오더 상태</label>
-              <select class="form-select" id="sim-orderStatus">
-                <option value="OPEN">OPEN</option>
-                <option value="">전체</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">생성일 (From) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <div style="display:flex;align-items:center;gap:4px;">
-                <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
-                <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">생성일 (To) <span style="color:#f87171;font-weight:900;">*</span></label>
-              <div style="display:flex;align-items:center;gap:4px;">
-                <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
-                <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
-              </div>
-            </div>
-            <div style="padding-top:10px;border-top:1px solid var(--border);">
-              <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">예외 분리</div>
-              <div style="display:flex;flex-direction:column;gap:5px;">
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-japan"> 일본수출 분리</label>
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-special"> 특수지 분리</label>
-                <label class="excl-row" style="padding:7px 10px;"><input type="checkbox" id="sim-exc-flagged"> 예외 플래그 분리</label>
-              </div>
-            </div>
-            <!-- 확정 오더 제외 옵션 -->
-            <div style="padding-top:10px;border-top:1px solid var(--border);">
-              <div style="font-size:11px;font-weight:700;color:var(--text-subtle);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</div>
-              <div id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);margin-bottom:6px;">확정된 오더: 0건</div>
-              <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed" style="width:100%;padding:6px 10px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;display:none;">
-                <i class="fas fa-undo"></i> 확정 제외 초기화 (전부 재포함)
-              </button>
-            </div>
+        <!-- 판매오더번호 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:160px;max-width:200px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">판매오더번호</label>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <input type="text" class="form-input" id="sim-orderNo"
+              placeholder="전체"
+              style="flex:1;min-width:0;height:28px;font-size:12px;padding:3px 8px;"
+              title="단일 오더번호 입력 또는 복수선택 버튼 사용">
+            <button id="btn-sim-multi-order" onclick="openOrderNoModal()"
+              title="복수 오더번호 선택"
+              style="flex-shrink:0;padding:0 7px;height:28px;border-radius:5px;border:1px solid #6366f1;background:rgba(99,102,241,.15);color:#a5b4fc;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:3px;white-space:nowrap;">
+              <i class="fas fa-list-check"></i>
+            </button>
+          </div>
+          <div id="sim-orderNo-count" style="display:none;font-size:10px;color:#a5b4fc;display:flex;align-items:center;gap:4px;">
+            <i class="fas fa-check-circle" style="color:#6366f1;"></i>
+            <span id="sim-orderNo-count-text"></span>
+            <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:10px;padding:0;" title="초기화">
+              <i class="fas fa-times"></i>
+            </button>
           </div>
         </div>
 
-        <!-- 적용 제약조건 요약 -->
-        <div class="section-card">
-          <div class="section-title" style="font-size:12px;"><i class="fas fa-lock" style="color:#f59e0b;"></i>적용 제약조건</div>
-          <div class="section-body" style="padding-top:10px;">
-            <div id="sim-constraint-summary" style="font-size:12px;color:var(--text-muted);line-height:2;display:flex;flex-direction:column;gap:1px;">
-              <div>2호기: 2,400 ~ 2,520mm / 최대4폭</div>
-              <div>3호기: 3,300 ~ 3,420mm / 최대4폭</div>
-              <div>배폭 미미: 30mm</div>
-              <div>MOQ: 3T / 동일규격: 1.5T</div>
-              <div>원지비중: 60% 이상</div>
-            </div>
+        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+        <!-- 플랜트 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">플랜트</label>
+          <select class="form-select" id="sim-plant" style="height:28px;font-size:12px;padding:3px 6px;">
+            <option value="">전체</option>
+            <option value="P100">P100</option>
+            <option value="P200">P200</option>
+            <option value="P300">P300</option>
+            <option value="P400">P400</option>
+          </select>
+        </div>
+
+        <!-- 호기 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">호기</label>
+          <select class="form-select" id="sim-machineNo" style="height:28px;font-size:12px;padding:3px 6px;">
+            <option value="">전체</option>
+            <option value="2">2호기</option>
+            <option value="3">3호기</option>
+          </select>
+        </div>
+
+        <!-- 평량 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">평량 (g/m²)</label>
+          <input type="number" class="form-input" id="sim-basisWeight"
+            placeholder="전체" min="1" list="bw-list-sim"
+            style="height:28px;font-size:12px;padding:3px 8px;width:100%;">
+          <datalist id="bw-list-sim"></datalist>
+        </div>
+
+        <!-- 오더 상태 -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">오더 상태</label>
+          <select class="form-select" id="sim-orderStatus" style="height:28px;font-size:12px;padding:3px 6px;">
+            <option value="OPEN">OPEN</option>
+            <option value="">전체</option>
+          </select>
+        </div>
+
+        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+        <!-- 생성일 From -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
+            생성일 From <span style="color:#f87171;">*</span>
+          </label>
+          <div style="display:flex;align-items:center;gap:3px;">
+            <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off"
+              onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+              style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateFrom')" type="button" title="날짜 선택"
+              style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
+              <i class="fas fa-calendar-alt"></i>
+            </button>
           </div>
         </div>
+
+        <!-- 생성일 To -->
+        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
+            생성일 To <span style="color:#f87171;">*</span>
+          </label>
+          <div style="display:flex;align-items:center;gap:3px;">
+            <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off"
+              onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+              style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateTo')" type="button" title="날짜 선택"
+              style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
+              <i class="fas fa-calendar-alt"></i>
+            </button>
+          </div>
+        </div>
+
+        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+        <!-- 예외 분리 체크박스 -->
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">예외 분리</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
+              <input type="checkbox" id="sim-exc-japan" style="accent-color:#a78bfa;"> 일본수출
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
+              <input type="checkbox" id="sim-exc-special" style="accent-color:#a78bfa;"> 특수지
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
+              <input type="checkbox" id="sim-exc-flagged" style="accent-color:#a78bfa;"> 예외플래그
+            </label>
+          </div>
+        </div>
+
+        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+        <!-- 확정 오더 처리 -->
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);white-space:nowrap;">확정된 오더: 0건</span>
+            <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed"
+              style="display:none;padding:3px 9px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;white-space:nowrap;">
+              <i class="fas fa-undo"></i> 초기화
+            </button>
+          </div>
+        </div>
+
       </div>
+    </div>
 
-      <!-- 우: 메인 콘텐츠 -->
-      <div style="display:flex;flex-direction:column;gap:12px;min-width:0;overflow:hidden;">
+    <!-- ── 메인 콘텐츠 (풀 너비) ── -->
+    <div style="display:flex;flex-direction:column;gap:12px;min-width:0;overflow:hidden;">
 
         <!-- 조합 결과 -->
         <div class="section-card" id="sim-result-panel" style="display:none;">
@@ -7487,7 +7502,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
 
       </div>
-    </div>
 
   </div>
 </div><!-- /page-simulation -->
@@ -14195,7 +14209,6 @@ function saveConstraints() {
   const banner = document.getElementById('constraint-save-banner')
   if (banner) { banner.style.display='flex'; setTimeout(()=>banner.style.display='none',2500) }
   toast('제약조건이 저장되었습니다.','ok')
-  updateSimConstraintSummary()
   onStockCheckChange()
 }
 
@@ -14291,7 +14304,6 @@ function excRulesLoad() {
         _excRules = []
       }
       excRulesRender()
-      updateSimConstraintSummary()
     })
     .catch(function(e){
       console.warn('excRulesLoad 실패:', e)
@@ -14404,7 +14416,6 @@ function excRuleDelete(idx) {
   _excRules.forEach(function(r, i){ r.ruleOrder = i+1 })
   excRulesSave()
   excRulesRender()
-  updateSimConstraintSummary()
   toast('규칙이 삭제되었습니다.', 'warn')
 }
 
@@ -15105,7 +15116,6 @@ function excRuleOpenModal(editIdx, defaults) {
             _excRules[editIdx] = rule
             try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
             excRulesRender()
-            updateSimConstraintSummary()
             overlay.parentNode && overlay.parentNode.removeChild(overlay)
             toast('규칙이 수정되었습니다.', 'ok')
           } else {
@@ -15126,7 +15136,6 @@ function excRuleOpenModal(editIdx, defaults) {
             _excRules.push(rule)
             try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
             excRulesRender()
-            updateSimConstraintSummary()
             overlay.parentNode && overlay.parentNode.removeChild(overlay)
             toast('규칙이 추가되었습니다.', 'ok')
           } else {
@@ -15228,37 +15237,6 @@ function getConstraints() {
     stockNew     : g('stock-new')      !== false && g('stock-new')      !== 'false',
     maxLossRate  : Number(g('max-loss-rate')) > 0 ? Number(g('max-loss-rate')) : 15,
   }
-}
-
-function updateSimConstraintSummary() {
-  const c = getConstraints()
-  const el = document.getElementById('sim-constraint-summary')
-  if (!el) return
-  var excSummary = '없음'
-  if (c.excRules && c.excRules.length > 0) {
-    excSummary = c.excRules.length + '개 규칙'
-    var parts = []
-    c.excRules.slice(0,2).forEach(function(r,i) {
-      var desc = []
-      if (r.orderType) desc.push(r.orderType)
-      if (r.customerCode) desc.push(r.customerCode)
-      if (r.paperTypeCode) desc.push(r.paperTypeCode)
-      if (r.basisWeight) desc.push(r.basisWeight+'g')
-      parts.push('#'+(i+1)+(desc.length?' ('+desc.join('/')+'）':''))
-    })
-    if (c.excRules.length > 2) parts.push('...')
-    excSummary = parts.join(', ')
-  }
-  el.innerHTML =
-    '<div>2호기: '+c.m2Min.toLocaleString()+' ~ '+c.m2Max.toLocaleString()+'mm / 최대'+c.m2MaxPok+'폭</div>'+
-    '<div>3호기: '+c.m3Min.toLocaleString()+' ~ '+c.m3Max.toLocaleString()+'mm / 최대'+c.m3MaxPok+'폭</div>'+
-    '<div>배폭 미미: '+c.mimi+'mm | 단독생산불가: '+c.noprodLimit+'mm 이하</div>'+
-    '<div>배폭필수 기준: '+c.thresh545+'mm 미만 | N배폭 불가 기준: '+c.thresh889+'mm 이상</div>'+
-    '<div>MOQ: '+c.moq+'TON / 동일규격 속포장: '+c.moqSame+'TON</div>'+
-    '<div>2배폭 가능 기준: '+c.thresh889Double+'mm 미만 & 5T 이하 (2폭 한정)</div>'+
-    '<div>원지비중: '+c.wjRatio+'% 이상 | 배폭비중: '+c.dpokRatio+'% 기준</div>'+
-    '<div>원지/시트 구분: '+(c.wjSeparate !== 'no' ? '분리 조합' : '혼합 허용')+'</div>'+
-    '<div>예외규칙: '+excSummary+'</div>'
 }
 
 /* ══════════════════════════════════════
@@ -15799,7 +15777,6 @@ var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미
 
 async function loadSimulation() {
   const timer = _showDataLoading('시뮬레이션 데이터를 불러오는 중...')
-  updateSimConstraintSummary()
   setSimState('idle')
   currentSimCode = ''
   const codeEl = document.getElementById('sim-session-code')
