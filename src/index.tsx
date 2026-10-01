@@ -11766,6 +11766,7 @@ async function loadCustomerMaster(forceRefresh) {
     if (!rows.length) {
       if (tbody) tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;padding:40px;color:#9ca3af;">' +
         (q || typeFilter ? '검색 결과가 없습니다.' : '등록된 거래처가 없습니다.') + '</td></tr>'
+      _hideDataLoading(timer)
       return
     }
 
@@ -11839,6 +11840,7 @@ async function loadPaperTypeMaster(forceRefresh) {
     if (cntEl) cntEl.textContent = rows.length
     if (!rows.length) {
       if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 지종이 없습니다.') + '</td></tr>'
+      _hideDataLoading(timer)
       return
     }
     var html = ''
@@ -11896,6 +11898,7 @@ async function loadCountryMaster(forceRefresh) {
     if (cntEl) cntEl.textContent = rows.length
     if (!rows.length) {
       if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 국가가 없습니다.') + '</td></tr>'
+      _hideDataLoading(timer)
       return
     }
     var html = ''
@@ -11920,6 +11923,7 @@ async function loadCountryMaster(forceRefresh) {
 }
 
 async function loadOrderType() {
+  var tbody = document.getElementById('ot-tbody')
   var badge = document.getElementById('ot-total-badge')
   if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
   var timer = _showDataLoading('오더유형 데이터를 불러오는 중...')
@@ -11931,6 +11935,7 @@ async function loadOrderType() {
     if (badge) badge.textContent = rows.length + '건'
     if (!rows.length) {
       if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;">등록된 오더유형이 없습니다.</td></tr>'
+      _hideDataLoading(timer)
       return
     }
     var catColor = function(cat) {
