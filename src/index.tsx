@@ -8099,23 +8099,25 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
   <!-- 테이블 -->
   <div style="flex:1;overflow:auto;padding:12px 16px;">
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">코드</th>
-          <th style="padding:9px 12px;text-align:left;border-bottom:2px solid var(--border);">명칭</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:120px;">분류</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:100px;">비고</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:60px;">순서</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:60px;">사용</th>
-          <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">관리</th>
-        </tr>
-      </thead>
-      <tbody id="ot-tbody">
-        <tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
-      </tbody>
-    </table>
+    <div style="max-width:760px;">
+      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead>
+          <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">코드</th>
+            <th style="padding:9px 12px;text-align:left;border-bottom:2px solid var(--border);">명칭</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:110px;">분류</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">비고</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:54px;">순서</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:54px;">사용</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:80px;">관리</th>
+          </tr>
+        </thead>
+        <tbody id="ot-tbody">
+          <tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </div><!-- /page-order-type -->
 
@@ -8192,21 +8194,23 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </button>
   </div>
   <div style="flex:1;overflow:auto;padding:12px 16px;">
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <thead>
-        <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:50px;">No</th>
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:100px;">지종코드</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(한)</th>
-          <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(영)</th>
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:80px;">정렬순서</th>
-          <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:70px;">사용여부</th>
-        </tr>
-      </thead>
-      <tbody id="papertype-tbody">
-        <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
-      </tbody>
-    </table>
+    <div style="max-width:700px;">
+      <table style="width:100%;border-collapse:collapse;font-size:13px;">
+        <thead>
+          <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
+            <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:44px;">No</th>
+            <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:100px;">지종코드</th>
+            <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(한)</th>
+            <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">지종명(영)</th>
+            <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:72px;">정렬순서</th>
+            <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:64px;">사용여부</th>
+          </tr>
+        </thead>
+        <tbody id="papertype-tbody">
+          <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
   <div style="padding:8px 16px;border-top:1px solid var(--border);font-size:12px;color:#6b7280;background:var(--bg-sidebar);">
     조회 결과: <strong id="papertype-count-txt">0</strong>건 / 전체 <strong id="papertype-total-txt">0</strong>건
