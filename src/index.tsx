@@ -3091,39 +3091,6 @@ app.post('/klean-aps-api/master/countries', async (c) => {
   }
 })
 
-// PUT /klean-aps-api/master/countries/:code — 국가 수정
-app.put('/klean-aps-api/master/countries/:code', async (c) => {
-  const db = (c.env as any)?.DB as D1Database
-  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
-  try {
-    const code = c.req.param('code').trim().toUpperCase()
-    const { country_name_ko, country_name_en, use_yn } = await c.req.json()
-    if (!country_name_ko)
-      return c.json({ success: false, message: '국가명(한)은 필수입니다.' }, 400)
-    const result = await db.prepare(
-      'UPDATE mst_country SET name_ko=?, name_en=?, use_yn=? WHERE code=?'
-    ).bind(country_name_ko.trim(), (country_name_en||'').trim(), use_yn||'Y', code).run()
-    if (!result.meta.changes) return c.json({ success: false, message: '해당 국가코드가 없습니다.' }, 404)
-    return c.json({ success: true, message: '수정 완료', code })
-  } catch (e: any) {
-    return c.json({ success: false, message: e.message }, 500)
-  }
-})
-
-// DELETE /klean-aps-api/master/countries/:code — 국가 삭제
-app.delete('/klean-aps-api/master/countries/:code', async (c) => {
-  const db = (c.env as any)?.DB as D1Database
-  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
-  try {
-    const code = c.req.param('code').trim().toUpperCase()
-    const result = await db.prepare('DELETE FROM mst_country WHERE code=?').bind(code).run()
-    if (!result.meta.changes) return c.json({ success: false, message: '해당 국가코드가 없습니다.' }, 404)
-    return c.json({ success: true, message: '삭제 완료', code })
-  } catch (e: any) {
-    return c.json({ success: false, message: e.message }, 500)
-  }
-})
-
 // GET /klean-aps-api/master/countries/search?q=KR — 검색
 app.get('/klean-aps-api/master/countries/search', async (c) => {
   const db = (c.env as any)?.DB as D1Database
@@ -8280,11 +8247,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">국가명(한)</th>
             <th style="padding:8px 10px;text-align:left;border-bottom:2px solid var(--border);">국가명(영)</th>
             <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:64px;">사용</th>
-            <th style="padding:8px 10px;text-align:center;border-bottom:2px solid var(--border);width:72px;">관리</th>
           </tr>
         </thead>
         <tbody id="country-tbody">
-          <tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
+          <tr><td colspan="5" style="text-align:center;padding:40px;color:#9ca3af;">로딩 중...</td></tr>
         </tbody>
       </table>
     </div>
@@ -11978,7 +11944,7 @@ async function loadCountryMaster(forceRefresh) {
   var badge = document.getElementById('country-total-badge')
   var cntEl = document.getElementById('country-count-txt')
   var totEl = document.getElementById('country-total-txt')
-  if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
   var timer = _showDataLoading('국가 데이터를 불러오는 중...')
   try {
     if (!_countryAllRows.length || forceRefresh) {
@@ -12000,7 +11966,7 @@ async function loadCountryMaster(forceRefresh) {
     if (totEl) totEl.textContent = _countryAllRows.length
     if (cntEl) cntEl.textContent = rows.length
     if (!rows.length) {
-      if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 국가가 없습니다.') + '</td></tr>'
+      if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:40px;color:#9ca3af;">' + (q ? '검색 결과가 없습니다.' : '등록된 국가가 없습니다.') + '</td></tr>'
       _hideDataLoading(timer)
       return
     }
@@ -12015,33 +11981,17 @@ async function loadCountryMaster(forceRefresh) {
         '<td style="padding:7px 10px;color:var(--text);">' + (r.country_name_ko || '<span style="color:#9ca3af;">-</span>') + '</td>' +
         '<td style="padding:7px 10px;color:#6b7280;font-size:12px;">' + (r.country_name_en || '<span style="color:#9ca3af;">-</span>') + '</td>' +
         '<td style="padding:7px 10px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + (r.use_yn || 'Y') + '</span></td>' +
-        '<td style="padding:7px 10px;text-align:center;">' +
-          '<button data-country-edit="' + (r.country_code||'') + '" ' +
-            'style="background:#e0e7ff;color:#4338ca;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;margin-right:4px;">' +
-            '<i class="fas fa-edit"></i></button>' +
-          '<button data-country-del="' + (r.country_code||'') + '" data-country-del-name="' + (r.country_name_ko||'').replace(/"/g,'&quot;') + '" ' +
-            'style="background:#fee2e2;color:#991b1b;border:none;border-radius:5px;padding:3px 9px;font-size:11px;cursor:pointer;">' +
-            '<i class="fas fa-trash"></i></button>' +
-        '</td>' +
       '</tr>'
     }
-    if (tbody) {
-      tbody.innerHTML = html
-      tbody.onclick = function(ev) {
-        var btn = ev.target.closest('button')
-        if (!btn) return
-        if (btn.dataset.countryEdit) openCountryModal(btn.dataset.countryEdit)
-        if (btn.dataset.countryDel)  confirmDeleteCountry(btn.dataset.countryDel, btn.dataset.countryDelName || '')
-      }
-    }
+    if (tbody) tbody.innerHTML = html
   } catch(e) {
-    if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
   } finally {
     _hideDataLoading(timer)
   }
 }
 
-// ── 국가 모달 열기 (code=null → 신규, code=string → 수정)
+// ── 국가 모달 열기 (추가 전용)
 function openCountryModal(code) {
   var modal   = document.getElementById('country-modal')
   var titleEl = document.getElementById('country-modal-title')
@@ -12052,24 +12002,13 @@ function openCountryModal(code) {
   var errEl   = document.getElementById('country-modal-err')
   if (!modal) return
   if (errEl) { errEl.style.display = 'none'; errEl.textContent = '' }
-  if (code) {
-    // 수정 모드 — 캐시에서 해당 row 찾기
-    var row = _countryAllRows.find(function(r){ return r.country_code === code })
-    if (titleEl) titleEl.textContent = '국가 수정'
-    if (codeEl)  { codeEl.value = code; codeEl.readOnly = true; codeEl.style.opacity = '0.6' }
-    if (nameKoEl && row) nameKoEl.value = row.country_name_ko || ''
-    if (nameEnEl && row) nameEnEl.value = row.country_name_en || ''
-    if (useEl && row)    useEl.value    = row.use_yn || 'Y'
-  } else {
-    // 신규 모드
-    if (titleEl) titleEl.textContent = '국가 추가'
-    if (codeEl)  { codeEl.value = ''; codeEl.readOnly = false; codeEl.style.opacity = '1' }
-    if (nameKoEl) nameKoEl.value = ''
-    if (nameEnEl) nameEnEl.value = ''
-    if (useEl)    useEl.value = 'Y'
-  }
+  if (titleEl) titleEl.textContent = '국가 추가'
+  if (codeEl)  { codeEl.value = ''; codeEl.readOnly = false; codeEl.style.opacity = '1' }
+  if (nameKoEl) nameKoEl.value = ''
+  if (nameEnEl) nameEnEl.value = ''
+  if (useEl)    useEl.value = 'Y'
   modal.style.display = 'flex'
-  setTimeout(function(){ if (codeEl && !codeEl.readOnly) codeEl.focus() }, 80)
+  setTimeout(function(){ if (codeEl) codeEl.focus() }, 80)
 }
 
 function closeCountryModal() {
@@ -12088,44 +12027,26 @@ async function saveCountry() {
   var nameKo  = (nameKoEl?.value || '').trim()
   var nameEn  = (nameEnEl?.value || '').trim()
   var useYn   = useEl?.value || 'Y'
-  var isEdit  = codeEl?.readOnly
-  // 유효성
   if (!code)   { if(errEl){errEl.textContent='국가코드를 입력하세요.';errEl.style.display='block'} return }
   if (!nameKo) { if(errEl){errEl.textContent='국가명(한)을 입력하세요.';errEl.style.display='block'} return }
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '저장 중...' }
   if (errEl)   { errEl.style.display = 'none' }
   try {
-    var url    = isEdit ? '/klean-aps-api/master/countries/' + code : '/klean-aps-api/master/countries'
-    var method = isEdit ? 'PUT' : 'POST'
-    var res  = await fetch(url, {
-      method : method,
+    var res  = await fetch('/klean-aps-api/master/countries', {
+      method : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body   : JSON.stringify({ country_code: code, country_name_ko: nameKo, country_name_en: nameEn, use_yn: useYn })
     })
     var json = await res.json()
     if (!json.success) throw new Error(json.message || '저장 실패')
     closeCountryModal()
-    _countryAllRows = []            // 캐시 초기화 → 강제 재조회
+    _countryAllRows = []
     await loadCountryMaster(true)
-    toast((isEdit ? '수정' : '추가') + ' 완료: ' + code, 'ok')
+    toast('추가 완료: ' + code, 'ok')
   } catch(e) {
     if (errEl) { errEl.textContent = e.message; errEl.style.display = 'block' }
   } finally {
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '저장' }
-  }
-}
-
-async function confirmDeleteCountry(code, nameKo) {
-  if (!confirm('[' + code + '] ' + nameKo + '\n\n이 국가코드를 삭제하시겠습니까?')) return
-  try {
-    var res  = await fetch('/klean-aps-api/master/countries/' + code, { method: 'DELETE' })
-    var json = await res.json()
-    if (!json.success) throw new Error(json.message || '삭제 실패')
-    _countryAllRows = []
-    await loadCountryMaster(true)
-    toast('삭제 완료: ' + code, 'ok')
-  } catch(e) {
-    alert('삭제 오류: ' + e.message)
   }
 }
 
