@@ -3264,7 +3264,7 @@ app.delete('/klean-aps-api/master/order-types/:order_type', async (c) => {
 //   각각 JSON 문자열로 { func_name, params, enabled } 저장
 // ============================================================
 
-const RFC_SYNC_KEYS = ['rfc-sync-mat', 'rfc-sync-customer', 'rfc-sync-papertype'] as const
+const RFC_SYNC_KEYS = ['rfc-sync-mat', 'rfc-sync-customer', 'rfc-sync-papertype', 'rfc-sync-salesorder'] as const
 
 // GET /klean-aps-api/master/rfc-sync-config — RFC 동기화 설정 전체 조회
 app.get('/klean-aps-api/master/rfc-sync-config', async (c) => {
@@ -3272,7 +3272,7 @@ app.get('/klean-aps-api/master/rfc-sync-config', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype')`
+      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder')`
     ).all()
     const result: Record<string, any> = {}
     for (const r of (rows.results as any[])) {
@@ -3315,7 +3315,7 @@ app.put('/klean-aps-api/master/rfc-sync-config', async (c) => {
 app.post('/klean-aps-api/master/sync/:target', async (c) => {
   const db     = (c.env as any)?.DB as D1Database
   const target = c.req.param('target')
-  if (!['mat', 'customer', 'papertype'].includes(target))
+  if (!['mat', 'customer', 'papertype', 'salesorder'].includes(target))
     return c.json({ success: false, message: '지원하지 않는 동기화 대상입니다.' }, 400)
 
   // RFC 설정 조회
@@ -3387,10 +3387,10 @@ app.get('/klean-aps-api/master/rfc-sync-config-v2', async (c) => {
   } catch (e: any) {
     // 테이블 미생성 시 aps_constraints fallback
     const rows = await db.prepare(
-      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype')`
+      `SELECT key, value FROM aps_constraints WHERE key IN ('rfc-sync-mat','rfc-sync-customer','rfc-sync-papertype','rfc-sync-salesorder')`
     ).all().catch(() => ({ results: [] }))
     const result: Record<string, any> = {}
-    const ifMap: Record<string, string> = { mat: 'mst_material', customer: 'mst_customer', papertype: 'mst_paper_type' }
+    const ifMap: Record<string, string> = { mat: 'mst_material', customer: 'mst_customer', papertype: 'mst_paper_type', salesorder: 'sales_order' }
     for (const r of (rows.results as any[])) {
       const t = (r.key as string).replace('rfc-sync-', '')
       try {
@@ -3410,7 +3410,7 @@ app.put('/klean-aps-api/master/rfc-sync-config-v2', async (c) => {
   try {
     const b = await c.req.json() as any
     const { target, func_name, params, enabled, interface_table, dup_strategy } = b
-    if (!['mat','customer','papertype'].includes(target))
+    if (!['mat','customer','papertype','salesorder'].includes(target))
       return c.json({ success: false, message: '유효하지 않은 target' }, 400)
     await db.prepare(
       `INSERT INTO rfc_sync_config (target, func_name, params, enabled, interface_table, dup_strategy, updated_at)
@@ -3447,7 +3447,7 @@ app.post('/klean-aps-api/master/batch-schedules', async (c) => {
     const b = await c.req.json() as any
     const { schedule_name, target, func_name, interface_table, dup_strategy, cron_expr, is_active, note } = b
     if (!schedule_name?.trim())  return c.json({ success: false, message: '스케줄 이름을 입력하세요.' }, 400)
-    if (!['mat','customer','papertype'].includes(target)) return c.json({ success: false, message: '유효하지 않은 target' }, 400)
+    if (!['mat','customer','papertype','salesorder'].includes(target)) return c.json({ success: false, message: '유효하지 않은 target' }, 400)
     if (!func_name?.trim())      return c.json({ success: false, message: 'RFC 함수명을 입력하세요.' }, 400)
     if (!interface_table?.trim()) return c.json({ success: false, message: '인터페이스 테이블명을 입력하세요.' }, 400)
     if (!cron_expr?.trim())      return c.json({ success: false, message: 'cron 표현식을 입력하세요.' }, 400)
@@ -8626,6 +8626,74 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
+    <!-- 판매오더 카드 -->
+    <div class="sync-card" style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;overflow:hidden;">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;">
+        <i class="fas fa-file-invoice" style="color:#ef4444;font-size:15px;"></i>
+        <span style="font-weight:700;color:var(--text);font-size:14px;">판매오더</span>
+        <span id="sync-salesorder-if-badge" style="font-size:11px;color:#b91c1c;background:#fee2e2;padding:1px 8px;border-radius:8px;font-family:monospace;">sales_order</span>
+        <div style="flex:1;"></div>
+        <span id="sync-salesorder-status" style="font-size:11px;padding:2px 8px;border-radius:10px;background:#f3f4f6;color:#6b7280;">미설정</span>
+      </div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">RFC 함수명</label>
+            <input id="sync-salesorder-func" type="text" placeholder="예) Z_WMS_SALES_ORDER_READ"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">파라미터 (JSON)</label>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input id="sync-salesorder-params" type="text" placeholder='예) {"AUART":"ZOR"}'
+                     style="flex:1;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <button onclick="openExcelParamUpload('salesorder')" title="엑셀 파일로 파라미터 업로드"
+                      style="flex-shrink:0;background:#f0fdf4;color:#16a34a;border:1px solid #bbf7d0;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-upload" style="margin-right:4px;"></i>Excel Upload
+              </button>
+              <button onclick="downloadExcelParamTemplateFor('salesorder')" title="엑셀 양식 다운로드"
+                      style="flex-shrink:0;background:#fff;color:#2563eb;border:1px solid #93c5fd;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-download" style="margin-right:4px;"></i>Excel Download
+              </button>
+            </div>
+            <input id="sync-salesorder-params-file" type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleExcelParamFile(this,'salesorder')">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">인터페이스 테이블 (D1 저장 대상)</label>
+            <input id="sync-salesorder-iftable" type="text" value="sales_order" placeholder="D1 테이블명"
+                   style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;font-family:monospace;background:var(--bg-input);color:var(--text);box-sizing:border-box;"
+                   oninput="document.getElementById('sync-salesorder-if-badge').textContent=this.value||'sales_order'">
+          </div>
+          <div>
+            <label style="font-size:11px;color:#6b7280;display:block;margin-bottom:4px;">중복 코드 처리 전략</label>
+            <select id="sync-salesorder-dup" style="width:100%;border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
+              <option value="INSERT_ONLY">INSERT_ONLY — 중복 코드 무시</option>
+              <option value="UPSERT_NULL" selected>UPSERT_NULL — INSERT + NULL 필드만 UPDATE</option>
+              <option value="FULL_UPSERT">FULL_UPSERT — INSERT + 전체 필드 UPDATE</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer;">
+            <input id="sync-salesorder-enabled" type="checkbox" style="cursor:pointer;">
+            자동 동기화 활성화
+          </label>
+          <div style="flex:1;"></div>
+          <button onclick="saveSyncConfig('salesorder')"
+                  style="background:#ef4444;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;">
+            <i class="fas fa-save"></i> 저장
+          </button>
+          <button onclick="runManualSync('salesorder')" id="sync-salesorder-btn"
+                  style="background:#10b981;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+            <i class="fas fa-sync-alt"></i> 수동 동기화
+          </button>
+        </div>
+        <div id="sync-salesorder-result" style="display:none;font-size:12px;padding:8px 10px;border-radius:6px;"></div>
+      </div>
+    </div>
+
   </div><!-- /sync-panel-config -->
 
   <!-- ── 탭 패널: 배치 스케줄 ── -->
@@ -8774,6 +8842,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="mat">자재마스터 (mst_material)</option>
             <option value="customer">거래처 (mst_customer)</option>
             <option value="papertype">지종 (mst_paper_type)</option>
+            <option value="salesorder">판매오더 (sales_order)</option>
           </select>
           <div style="margin-top:4px;font-size:11px;color:#6b7280;">
             ※ 선택 시 RFC 설정 탭의 저장된 값이 자동으로 채워집니다.
@@ -12260,9 +12329,10 @@ async function confirmDeleteOrderType() {
    동기화 설정 — RFC 설정 저장 + 수동 동기화
 ══════════════════════════════════════════════════════════ */
 var _syncTargetMap = {
-  mat:       { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
-  customer:  { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
-  papertype: { label: '지종',       icon: 'fa-layer-group',  color: '#f59e0b' },
+  mat:        { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
+  customer:   { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
+  papertype:  { label: '지종',       icon: 'fa-layer-group',  color: '#f59e0b' },
+  salesorder: { label: '판매오더',   icon: 'fa-file-invoice', color: '#ef4444' },
 }
 
 async function loadSyncConfig() {
@@ -12272,7 +12342,7 @@ async function loadSyncConfig() {
     var json = await res.json()
     if (!json.success) return
     var data = json.data || {}
-    var targets = ['mat', 'customer', 'papertype']
+    var targets = ['mat', 'customer', 'papertype', 'salesorder']
     // 전역 캐시 업데이트 — 배치 스케줄 모달에서 자동 채우기에 사용
     _syncConfigCache = {}
     for (var t of targets) {
@@ -12424,8 +12494,8 @@ function switchSyncTab(tab) {
 ══════════════════════════════════════════════════════════════ */
 var _batchSchedules = []
 
-var _syncTargetLabels = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
-var _syncTargetColors = { mat: '#6366f1', customer: '#3b82f6', papertype: '#f59e0b' }
+var _syncTargetLabels = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더' }
+var _syncTargetColors = { mat: '#6366f1', customer: '#3b82f6', papertype: '#f59e0b', salesorder: '#ef4444' }
 
 // 목록 조회
 async function loadBatchSchedules() {
@@ -12733,7 +12803,7 @@ async function loadSyncHistory() {
    엑셀 파라미터 업로드 — openExcelParamUpload / previewExcelParam
    / applyExcelParam / closeExcelParamModal / handleExcelParamFile
 ══════════════════════════════════════════════════════════════ */
-var _excelParamTarget = null   // 현재 업로드 대상 ('mat'|'customer'|'papertype')
+var _excelParamTarget = null   // 현재 업로드 대상 ('mat'|'customer'|'papertype'|'salesorder')
 var _excelParamParsed = null   // 파싱된 JSON 객체
 
 // 📂 파라미터 입력란 옆 📎 버튼 클릭 → 모달 열기
@@ -12881,7 +12951,7 @@ function downloadExcelParamTemplateFor(target) {
 // 📥 엑셀 양식 다운로드 — 가로형(컬럼이 헤더), 1행=컬럼코드, 2행=컬럼설명, 3행=샘플데이터
 function downloadExcelParamTemplate() {
   var target = _excelParamTarget || 'mat'
-  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종' }
+  var targetLabel = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더' }
 
   // 각 대상별 컬럼 정의: [컬럼코드, 컬럼설명, 샘플값]
   // ※ D1 테이블(mst_material / mst_customer / mst_paper_type) 실제 컬럼 기준
@@ -12936,6 +13006,18 @@ function downloadExcelParamTemplate() {
       ['remark',          '비고',                             ''],
       ['use_yn',          '사용여부 (Y/N)',                   'Y'],
       ['sort_order',      '정렬순서',                         '1']
+    ],
+    salesorder: [
+      ['VBELN', '판매오더번호 (고유값, 필수)',  '1000000001'],
+      ['POSNR', '오더항목번호',                '000010'],
+      ['AUART', '오더유형',                    'ZOR'],
+      ['KUNNR', '거래처코드',                  '100142'],
+      ['MATNR', '자재코드',                    'PL-A4-80'],
+      ['KWMENG','수량',                        '100'],
+      ['MEINS', '단위',                        'EA'],
+      ['NETPR', '단가',                        '5000'],
+      ['WAERK', '통화',                        'KRW'],
+      ['VDATU', '납기요청일 (YYYYMMDD)',       '20251031']
     ]
   }
 
