@@ -7288,6 +7288,31 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </div>
         </div>
 
+        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+        <!-- 조합 유형 필터 -->
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">조합 유형</label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+              title="원지(Roll) 오더로만 구성된 조합">
+              <input type="checkbox" id="sim-filter-roll" style="accent-color:#38bdf8;" checked onchange="onSimFilterChange()"> Roll 조합
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+              title="시트(Sheet) 오더로만 구성된 조합">
+              <input type="checkbox" id="sim-filter-sheet" style="accent-color:#c084fc;" checked onchange="onSimFilterChange()"> Sheet 조합
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+              title="Roll + Sheet 혼합 조합">
+              <input type="checkbox" id="sim-filter-mixed" style="accent-color:#34d399;" checked onchange="onSimFilterChange()"> Roll+Sheet 조합
+            </label>
+            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+              title="예외 오더를 포함한 조합">
+              <input type="checkbox" id="sim-filter-exc" style="accent-color:#fb923c;" checked onchange="onSimFilterChange()"> 예외조합
+            </label>
+          </div>
+        </div>
+
       </div>
     </div>
 
@@ -18726,6 +18751,19 @@ function switchSimTab(mode) {
   renderSimResult(simCombos, simUnassigned, true)
 }
 
+// ── onSimFilterChange: 조합 유형 필터 체크박스 변경 시 재렌더 ─────────────
+function onSimFilterChange() {
+  if (!simCombos || !simCombos.length) return
+  renderSimComboList(simCombos)
+  // 필터 후 통계 갱신 (화면에 표시된 조합 수 업데이트)
+  var list = document.getElementById('sim-combo-list')
+  var visibleCount = list ? list.querySelectorAll('[id^="combo-card-"]').length : 0
+  var countBadge = document.getElementById('sim-result-count')
+  if (countBadge) {
+    countBadge.textContent = visibleCount + ' / ' + simCombos.length + '개'
+  }
+}
+
 // ── switchSimTabStyleOnly: 알고리즘 재실행 없이 탭 스타일만 전환 ────────────
 function switchSimTabStyleOnly(mode) {
   _simCurrentTab = mode
@@ -18959,23 +18997,54 @@ function renderSimResult(combos, unassigned, _keepTab) {
 function renderSimComboList(combos) {
   const list = document.getElementById('sim-combo-list')
   if (!list) return
-  if (!combos.length) {
-    list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-faint);">조합 결과가 없습니다.</div>'; return
+
+  // ── 조합 유형 필터 적용 ─────────────────────────────────
+  var chkRoll  = (document.getElementById('sim-filter-roll')  as HTMLInputElement)?.checked ?? true
+  var chkSheet = (document.getElementById('sim-filter-sheet') as HTMLInputElement)?.checked ?? true
+  var chkMixed = (document.getElementById('sim-filter-mixed') as HTMLInputElement)?.checked ?? true
+  var chkExc   = (document.getElementById('sim-filter-exc')   as HTMLInputElement)?.checked ?? true
+
+  var filtered = combos.filter(function(combo) {
+    // 조합 내 오더의 prodType으로 Roll/Sheet 여부 판단
+    var orders = combo.orders || []
+    var hasRoll  = orders.some(function(o) { return (o.prodType || '').toLowerCase() === 'roll' })
+    var hasSheet = orders.some(function(o) {
+      var pt = (o.prodType || '').toLowerCase()
+      return pt !== 'roll'  // Roll 이외 = Sheet류 (Ream, Bulk, Sheet 등)
+    })
+    var hasExc = orders.some(function(o) { return o.isExcluded === true })
+
+    var isRollOnly  = hasRoll  && !hasSheet
+    var isSheetOnly = !hasRoll && hasSheet
+    var isMixed     = hasRoll  && hasSheet
+
+    // 예외 조합은 별도 필터가 관리: 예외 포함 시 예외조합 체크 필요
+    if (hasExc && !chkExc) return false
+
+    if (isRollOnly  && !chkRoll)  return false
+    if (isSheetOnly && !chkSheet) return false
+    if (isMixed     && !chkMixed) return false
+
+    return true
+  })
+
+  if (!filtered.length) {
+    list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-faint);"><i class="fas fa-filter" style="margin-right:6px;color:#6b7280;"></i>선택한 조합 유형에 해당하는 결과가 없습니다.</div>'; return
   }
 
   // ── 캐시 전략: comboId 기준으로 카드 HTML 캐시 ──────────────
   // 탭 전환 시에는 정렬 후 캐시된 HTML만 조립 → heavy 연산 생략
   // 캐시가 없는 콤보만 새로 생성 (첫 렌더 or comboId 변경 시)
-  combos.forEach(combo => {
+  filtered.forEach(combo => {
     if (!combo._cachedCardHtml) {
       combo._cachedCardHtml = _buildComboCardHtml(combo)
     }
   })
 
-  list.innerHTML = combos.map(combo => combo._cachedCardHtml).join('')
+  list.innerHTML = filtered.map(combo => combo._cachedCardHtml).join('')
 
   // 체크박스 초기 상태 반영
-  combos.forEach(combo => onComboCheckChange(combo.comboId))
+  filtered.forEach(combo => onComboCheckChange(combo.comboId))
   // 전체선택 체크박스 초기 상태 동기화
   const allChk = document.getElementById('combo-chk-all')
   if (allChk) {
