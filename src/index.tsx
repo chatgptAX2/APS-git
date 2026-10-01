@@ -8153,11 +8153,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">거래처코드</th>
           <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:60px;">구분</th>
-          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);min-width:140px;">거래처명</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:160px;">거래처명</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">대표자</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:130px;">전화번호</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:130px;">사업자번호</th>
-          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);min-width:180px;">주소</th>
+          <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:200px;">주소</th>
           <th style="padding:8px 8px;text-align:center;border-bottom:2px solid var(--border);width:50px;">국가</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:90px;">업태</th>
           <th style="padding:8px 8px;text-align:left;border-bottom:2px solid var(--border);width:110px;">업종</th>
