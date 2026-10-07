@@ -19233,16 +19233,21 @@ async function simGenerate() {
     return
   }
 
-  // ── 2단계: 선택된 exc 그룹 규칙 로드 + 예외 오더 분리 처리 (30%)
-  // DB 조회 시 plant/machineNo/basisWeight/status/createdDateFrom/createdDateTo 는 이미 적용됨
-  // 프론트에서는 선택 세트의 exc 그룹 규칙 + 예외 플래그(isExcluded) 분리 처리
-  simSetProgress(30, '② 조회 조건 필터링 중...')
+  // ── 2단계: 선택된 exc 그룹 규칙 로드 → 예외오더 집합 E 계산 (30%)
+  // ─────────────────────────────────────────────────────────────────
+  // E  = 체크된 그룹들의 규칙에 매칭되는 오더 집합
+  // Roll/Sheet/Mixed : filtered 중 E에 속한 오더를 제외(NOT IN E)
+  // 예외조합          : filtered 중 E에 속한 오더만 포함(IN E)
+  // 그룹 미선택       : E = 공집합 → 일반조합에서 제외 없음, 예외조합은 앞서 차단
+  // ─────────────────────────────────────────────────────────────────
+  simSetProgress(30, '② 예외분리규정 그룹 규칙 로드 중...')
   await new Promise(r => setTimeout(r, 120))
 
   // 선택된 exc 그룹 ID 목록
   var checkedGroupIds = simGetCheckedExcGroupIds()
 
-  // 선택된 그룹의 규칙을 DB에서 로드하여 _excRules 임시 교체
+  // 선택된 그룹의 규칙을 DB에서 로드 → _simExcRulesForRun 설정
+  // (_excRules: 제약조건 탭 캐시는 건드리지 않음)
   if (checkedGroupIds.length > 0) {
     try {
       var allGroupRules = []
@@ -19250,20 +19255,20 @@ async function simGenerate() {
         var gr = await fetch(API + '/klean-aps-api/exc-rules?group_id=' + checkedGroupIds[gi])
         var gj = await gr.json()
         if (gj.success && Array.isArray(gj.data)) {
-          var mapped = gj.data.map(_excRowToRule)
-          allGroupRules = allGroupRules.concat(mapped)
+          allGroupRules = allGroupRules.concat(gj.data.map(_excRowToRule))
         }
       }
-      // 시뮬레이션용 임시 규칙으로 교체 (제약조건 탭 _excRules 는 건드리지 않음)
       _simExcRulesForRun = allGroupRules
     } catch(e) {
+      console.warn('[exc 그룹 규칙 로드 실패]', e)
       _simExcRulesForRun = []
     }
   } else {
-    // 체크된 그룹 없음 → 예외 규칙 적용 안 함
+    // 체크된 그룹 없음 → E = 공집합
     _simExcRulesForRun = []
   }
 
+  // excFlagged(SAP 예외 플래그) 필터 — E와 무관한 전처리
   const excFlaggedChk = document.getElementById('sim-exc-flagged')
   const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
   let filtered = allOrders.filter(function(o) {
@@ -19284,32 +19289,97 @@ async function simGenerate() {
     }
   }
 
-  // ── 3단계: 예외 오더 분리 (55%)
-  simSetProgress(55, '③ 예외 오더 분리 중...')
+  // ── 3단계: 예외오더 집합 E 기준 오더 분리 (55%) ─────────────────
+  // isOrderInExcGroup(o): _simExcRulesForRun 규칙에만 기반한 E 소속 판단
+  // (excFlagged·SAP상태 등 별도 플래그는 포함하지 않음 — E는 그룹 규칙만)
+  simSetProgress(55, '③ 예외오더 집합(E) 기준 분리 중...')
   await new Promise(r => setTimeout(r, 120))
 
+  // E 소속 여부 판단 함수 (그룹 규칙만, excFlagged 제외)
+  function isOrderInExcGroup(o) {
+    var rules = _simExcRulesForRun || []
+    for (var ri = 0; ri < rules.length; ri++) {
+      var r = rules[ri]
+      if (!r || r.disabled) continue
+      var match = true
+      if (r.countryCode && r.countryCode.trim()) {
+        var oCountry = (o.countryCode || o.exportCountry || '').trim().toUpperCase()
+        if (oCountry !== r.countryCode.trim().toUpperCase()) { match = false; continue }
+      }
+      if (r.customerCode && r.customerCode.trim()) {
+        var oCustCode = (o.customerCode || '').trim()
+        var oCustName = (o.customerName || '').trim()
+        var rCode = r.customerCode.trim()
+        if (oCustCode) { if (oCustCode !== rCode) { match = false; continue } }
+        else           { if (oCustName !== rCode) { match = false; continue } }
+      }
+      if (r.orderType && r.orderType.trim()) {
+        if ((o.orderType || '') !== r.orderType.trim()) { match = false; continue }
+      }
+      if (r.paperTypeCode && r.paperTypeCode.trim()) {
+        var oPTC = (o.paperTypeCode || '').trim().toUpperCase()
+        if (oPTC !== r.paperTypeCode.trim().toUpperCase()) { match = false; continue }
+      }
+      if (r.basisWeight && r.basisWeight.toString().trim()) {
+        if (Number(o.basisWeight) !== Number(r.basisWeight)) { match = false; continue }
+      }
+      if (r.machineNo && r.machineNo.toString().trim()) {
+        var oMN = (o._machineNoResolved || o.machineNo || '').toString().trim()
+        if (oMN !== r.machineNo.toString().trim()) { match = false; continue }
+      }
+      if (r.remark && r.remark.trim()) {
+        var oRmk = (o.remark1 || o.remark || o.excludeReason || '').toString()
+        if (oRmk.indexOf(r.remark.trim()) < 0) { match = false; continue }
+      }
+      if (match) return '예외규칙 #' + (ri + 1) + (r.label ? ' (' + r.label + ')' : '')
+    }
+    return null
+  }
+
+  simOrders   = []
   simExcluded = []
   try {
     if (_simComboType === 'exc') {
-      // 예외조합: 예외오더분리규정에 해당하는 오더만 simOrders로 (역전)
-      simOrders = filtered.filter(o => {
-        const reason = isExcludedOrder(o)
-        return !!reason  // 예외 오더만 조합 대상
-      })
-      // 예외 오더에 해당하지 않는 오더는 simExcluded에 (정보용)
-      simExcluded = filtered.filter(o => !isExcludedOrder(o)).map(o => ({...o, _excludeReason: '예외조합 미해당'}))
+      // 예외조합: E에 속한 오더만 simOrders로 (IN E)
+      // 포장정보 필터 없음 — 규정 그룹 소속 여부만 기준
+      var excIncluded = []
+      var excNotIncluded = []
+      for (var ei = 0; ei < filtered.length; ei++) {
+        var reason = isOrderInExcGroup(filtered[ei])
+        if (reason) { excIncluded.push(filtered[ei]) }
+        else        { excNotIncluded.push(Object.assign({}, filtered[ei], { _excludeReason: '예외조합 미해당' })) }
+      }
+      simOrders   = excIncluded
+      simExcluded = excNotIncluded
+
+      // 예외조합인데 매칭 오더가 없으면 경고 후 중단
+      if (simOrders.length === 0) {
+        simSetProgress(null, '')
+        if (genBtn) genBtn.disabled = false
+        alertModal('예외조합 결과 없음',
+          '<div style="text-align:center;padding:8px 0;">' +
+          '<i class="fas fa-search" style="font-size:32px;color:#fb923c;margin-bottom:12px;display:block;"></i>' +
+          '<span style="font-size:15px;font-weight:700;color:#fb923c;">선택된 예외분리규정 그룹에 해당하는 오더가 없습니다.</span><br>' +
+          '<span style="font-size:12px;color:#9ca3af;margin-top:6px;display:block;">조회 조건 또는 예외분리규정 그룹을 확인해 주세요.</span>' +
+          '</div>')
+        return
+      }
     } else {
-      // 일반 조합: 예외오더를 simExcluded로 분리
-      simOrders = filtered.filter(o => {
-        const reason = isExcludedOrder(o)
-        if (reason) { simExcluded.push({...o, _excludeReason: reason}); return false }
-        return true
-      })
+      // 일반 조합(Roll/Sheet/Roll+Sheet): E에 속한 오더를 제외(NOT IN E)
+      // 그룹 미선택(_simExcRulesForRun=[])이면 E=공집합 → 전체 오더 통과
+      for (var oi = 0; oi < filtered.length; oi++) {
+        var excReason = isOrderInExcGroup(filtered[oi])
+        if (excReason) {
+          simExcluded.push(Object.assign({}, filtered[oi], { _excludeReason: excReason }))
+        } else {
+          simOrders.push(filtered[oi])
+        }
+      }
     }
   } catch(e) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    console.error('[isExcludedOrder 오류]', e)
+    console.error('[예외오더 분리 오류]', e)
     alertModal('오류', '예외 오더 분리 오류: ' + (e && e.message ? e.message : String(e)))
     return
   }
