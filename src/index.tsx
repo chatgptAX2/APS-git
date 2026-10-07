@@ -2994,6 +2994,8 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
     confirmedAt     : ts,                      // 생성=확정 동시이므로 동일 시각
     sentAt          : null,
     operator        : '사용자',
+    constraintSetId  : body.constraintSetId   || 1,
+    constraintSetName: body.constraintSetName || '기본 제약조건',
   }
   simHeaders.push(header)
 
@@ -3907,19 +3909,26 @@ app.put('/klean-aps-api/exc-rules', async (c) => {
 // 예외 오더 분리 규칙 그룹 API — aps_exc_rule_groups (D1)
 // ============================================================
 
-// GET /klean-aps-api/exc-rule-groups — 그룹 목록
+// GET /klean-aps-api/exc-rule-groups — 그룹 목록 (set_id 필터 지원)
 app.get('/klean-aps-api/exc-rule-groups', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
-    // 테이블 없을 경우 자동 마이그레이션 호환
-    const groups = await db.prepare(
-      'SELECT g.*, COUNT(r.id) as rule_count FROM aps_exc_rule_groups g LEFT JOIN aps_exc_rules r ON r.group_id=g.id GROUP BY g.id ORDER BY g.id ASC'
-    ).all()
+    const setId = Number(c.req.query('set_id') || '0') || null
+    let groups
+    if (setId) {
+      groups = await db.prepare(
+        'SELECT g.*, COUNT(r.id) as rule_count FROM aps_exc_rule_groups g LEFT JOIN aps_exc_rules r ON r.group_id=g.id WHERE g.set_id=? GROUP BY g.id ORDER BY g.id ASC'
+      ).bind(setId).all()
+    } else {
+      groups = await db.prepare(
+        'SELECT g.*, COUNT(r.id) as rule_count FROM aps_exc_rule_groups g LEFT JOIN aps_exc_rules r ON r.group_id=g.id GROUP BY g.id ORDER BY g.id ASC'
+      ).all()
+    }
     return c.json({ success: true, data: groups.results })
   } catch (e: any) {
     // 테이블 없으면 기본 그룹 반환 (마이그레이션 전 호환)
-    return c.json({ success: true, data: [{ id: 1, name: '기본 그룹', is_default: 1, rule_count: 0, created_at: null, updated_at: null, created_by: 'system', note: null }] })
+    return c.json({ success: true, data: [{ id: 1, name: '기본 그룹', is_default: 1, rule_count: 0, set_id: 1, created_at: null, updated_at: null, created_by: 'system', note: null }] })
   }
 })
 
@@ -3930,6 +3939,7 @@ app.post('/klean-aps-api/exc-rule-groups', async (c) => {
   try {
     const body = await c.req.json()
     const name = (body.name || '새 그룹').trim() || '새 그룹'
+    const setId = Number(body.set_id || 1) || 1
     const includeValues = body.include_values === true
     const sourceGroupId = Number(body.source_group_id || 0) || null
     const now = new Date()
@@ -3937,8 +3947,8 @@ app.post('/klean-aps-api/exc-rule-groups', async (c) => {
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
     const result = await db.prepare(
-      'INSERT INTO aps_exc_rule_groups (name, is_default, created_at, updated_at, created_by, note) VALUES (?,0,?,?,?,?)'
-    ).bind(name, ts, ts, body.created_by || null, body.note || null).run()
+      'INSERT INTO aps_exc_rule_groups (name, is_default, set_id, created_at, updated_at, created_by, note) VALUES (?,0,?,?,?,?,?)'
+    ).bind(name, setId, ts, ts, body.created_by || null, body.note || null).run()
     const newId = result.meta.last_row_id as number
     // 값 복사 모드: 원본 그룹의 규칙들을 새 그룹으로 복사
     if (includeValues && sourceGroupId) {
@@ -7608,176 +7618,195 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   <div class="page-scroll sim-page-scroll" style="overflow-x:hidden;">
 
-    <!-- ── 상단 가로형 조회 조건 바 ── -->
+    <!-- ── 상단 2줄 조회 조건 바 ── -->
     <div class="section-card" style="margin-bottom:14px;">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:12px 16px 10px;">
-        <i class="fas fa-search" style="color:#60a5fa;font-size:13px;flex-shrink:0;"></i>
-        <span style="font-size:12px;font-weight:700;color:var(--text-subtle);letter-spacing:.03em;white-space:nowrap;margin-right:4px;">조회 조건</span>
+      <div style="padding:12px 16px 10px;display:flex;flex-direction:column;gap:8px;">
 
-        <!-- 판매오더번호 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:160px;max-width:200px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">판매오더번호</label>
-          <div style="display:flex;gap:4px;align-items:center;">
-            <input type="text" class="form-input" id="sim-orderNo"
+        <!-- ▶ 1번 줄: 판매오더번호 ~ 생성일 -->
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <i class="fas fa-search" style="color:#60a5fa;font-size:13px;flex-shrink:0;"></i>
+          <span style="font-size:12px;font-weight:700;color:var(--text-subtle);letter-spacing:.03em;white-space:nowrap;margin-right:2px;">조회 조건</span>
+
+          <!-- 판매오더번호 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:160px;max-width:200px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">판매오더번호</label>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <input type="text" class="form-input" id="sim-orderNo"
+                placeholder="전체"
+                style="flex:1;min-width:0;height:28px;font-size:12px;padding:3px 8px;"
+                title="단일 오더번호 입력 또는 복수선택 버튼 사용">
+              <button id="btn-sim-multi-order" onclick="openOrderNoModal()"
+                title="복수 오더번호 선택"
+                style="flex-shrink:0;padding:0 7px;height:28px;border-radius:5px;border:1px solid #6366f1;background:rgba(99,102,241,.15);color:#a5b4fc;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:3px;white-space:nowrap;">
+                <i class="fas fa-list-check"></i>
+              </button>
+            </div>
+            <div id="sim-orderNo-count" style="display:none;font-size:10px;color:#a5b4fc;align-items:center;gap:4px;">
+              <i class="fas fa-check-circle" style="color:#6366f1;"></i>
+              <span id="sim-orderNo-count-text"></span>
+              <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:10px;padding:0;" title="초기화">
+                <i class="fas fa-times"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- 항목번호 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;max-width:120px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">항목번호</label>
+            <input type="text" class="form-input" id="sim-itemNo"
               placeholder="전체"
-              style="flex:1;min-width:0;height:28px;font-size:12px;padding:3px 8px;"
-              title="단일 오더번호 입력 또는 복수선택 버튼 사용">
-            <button id="btn-sim-multi-order" onclick="openOrderNoModal()"
-              title="복수 오더번호 선택"
-              style="flex-shrink:0;padding:0 7px;height:28px;border-radius:5px;border:1px solid #6366f1;background:rgba(99,102,241,.15);color:#a5b4fc;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:3px;white-space:nowrap;">
-              <i class="fas fa-list-check"></i>
-            </button>
+              style="height:28px;font-size:12px;padding:3px 8px;width:100%;"
+              title="입력 시 해당 항목번호만 조회 (예: 000010), 미입력 시 전체">
           </div>
-          <div id="sim-orderNo-count" style="display:none;font-size:10px;color:#a5b4fc;align-items:center;gap:4px;">
-            <i class="fas fa-check-circle" style="color:#6366f1;"></i>
-            <span id="sim-orderNo-count-text"></span>
-            <button onclick="clearOrderNos()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:10px;padding:0;" title="초기화">
-              <i class="fas fa-times"></i>
-            </button>
+
+          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+          <!-- 플랜트 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">플랜트</label>
+            <select class="form-select" id="sim-plant" style="height:28px;font-size:12px;padding:3px 6px;">
+              <option value="">전체</option>
+              <option value="P100">P100</option>
+              <option value="P200">P200</option>
+              <option value="P300">P300</option>
+              <option value="P400">P400</option>
+            </select>
           </div>
-        </div>
 
-        <!-- 항목번호 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;max-width:120px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">항목번호</label>
-          <input type="text" class="form-input" id="sim-itemNo"
-            placeholder="전체"
-            style="height:28px;font-size:12px;padding:3px 8px;width:100%;"
-            title="입력 시 해당 항목번호만 조회 (예: 000010), 미입력 시 전체">
-        </div>
-
-        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
-
-        <!-- 플랜트 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:90px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">플랜트</label>
-          <select class="form-select" id="sim-plant" style="height:28px;font-size:12px;padding:3px 6px;">
-            <option value="">전체</option>
-            <option value="P100">P100</option>
-            <option value="P200">P200</option>
-            <option value="P300">P300</option>
-            <option value="P400">P400</option>
-          </select>
-        </div>
-
-        <!-- 호기 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">호기</label>
-          <select class="form-select" id="sim-machineNo" style="height:28px;font-size:12px;padding:3px 6px;">
-            <option value="">전체</option>
-            <option value="2">2호기</option>
-            <option value="3">3호기</option>
-          </select>
-        </div>
-
-        <!-- 평량 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">평량 (g/m²)</label>
-          <input type="number" class="form-input" id="sim-basisWeight"
-            placeholder="전체" min="1" list="bw-list-sim"
-            style="height:28px;font-size:12px;padding:3px 8px;width:100%;">
-          <datalist id="bw-list-sim"></datalist>
-        </div>
-
-        <!-- 오더 상태 -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">오더 상태</label>
-          <select class="form-select" id="sim-orderStatus" style="height:28px;font-size:12px;padding:3px 6px;">
-            <option value="OPEN">OPEN</option>
-            <option value="">전체</option>
-          </select>
-        </div>
-
-        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
-
-        <!-- 생성일 From -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
-            생성일 From <span style="color:#f87171;">*</span>
-          </label>
-          <div style="display:flex;align-items:center;gap:3px;">
-            <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off"
-              onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
-              style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
-            <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateFrom')" type="button" title="날짜 선택"
-              style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
-              <i class="fas fa-calendar-alt"></i>
-            </button>
+          <!-- 호기 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">호기</label>
+            <select class="form-select" id="sim-machineNo" style="height:28px;font-size:12px;padding:3px 6px;">
+              <option value="">전체</option>
+              <option value="2">2호기</option>
+              <option value="3">3호기</option>
+            </select>
           </div>
-        </div>
 
-        <!-- 생성일 To -->
-        <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
-            생성일 To <span style="color:#f87171;">*</span>
-          </label>
-          <div style="display:flex;align-items:center;gap:3px;">
-            <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off"
-              onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
-              style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
-            <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateTo')" type="button" title="날짜 선택"
-              style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
-              <i class="fas fa-calendar-alt"></i>
-            </button>
+          <!-- 평량 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">평량 (g/m²)</label>
+            <input type="number" class="form-input" id="sim-basisWeight"
+              placeholder="전체" min="1" list="bw-list-sim"
+              style="height:28px;font-size:12px;padding:3px 8px;width:100%;">
+            <datalist id="bw-list-sim"></datalist>
           </div>
-        </div>
 
-        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
-
-        <!-- 예외 분리 체크박스 -->
-        <div style="display:flex;flex-direction:column;gap:3px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">예외 분리</label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
-              <input type="checkbox" id="sim-exc-japan" style="accent-color:#a78bfa;"> 일본수출
-            </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
-              <input type="checkbox" id="sim-exc-special" style="accent-color:#a78bfa;"> 특수지
-            </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;">
-              <input type="checkbox" id="sim-exc-flagged" style="accent-color:#a78bfa;"> 예외플래그
-            </label>
+          <!-- 오더 상태 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:80px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">오더 상태</label>
+            <select class="form-select" id="sim-orderStatus" style="height:28px;font-size:12px;padding:3px 6px;">
+              <option value="OPEN">OPEN</option>
+              <option value="">전체</option>
+            </select>
           </div>
-        </div>
 
-        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
 
-        <!-- 확정 오더 처리 -->
-        <div style="display:flex;flex-direction:column;gap:3px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</label>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);white-space:nowrap;">확정된 오더: 0건</span>
-            <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed"
-              style="display:none;padding:3px 9px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;white-space:nowrap;">
-              <i class="fas fa-undo"></i> 초기화
-            </button>
+          <!-- 생성일 From -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
+              생성일 From <span style="color:#f87171;">*</span>
+            </label>
+            <div style="display:flex;align-items:center;gap:3px;">
+              <input type="text" class="form-input" id="sim-createdDateFrom" placeholder="20260101" maxlength="10" autocomplete="off"
+                onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+                style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
+              <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateFrom')" type="button" title="날짜 선택"
+                style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
+                <i class="fas fa-calendar-alt"></i>
+              </button>
+            </div>
           </div>
-        </div>
 
-        <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
-
-        <!-- 조합 유형 필터 -->
-        <div style="display:flex;flex-direction:column;gap:3px;">
-          <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">조합 유형</label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-              title="원지(Roll) 오더로만 구성된 조합">
-              <input type="checkbox" id="sim-filter-roll" style="accent-color:#38bdf8;" checked onchange="onSimFilterChange()"> Roll 조합
+          <!-- 생성일 To -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:120px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
+              생성일 To <span style="color:#f87171;">*</span>
             </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-              title="시트(Sheet) 오더로만 구성된 조합">
-              <input type="checkbox" id="sim-filter-sheet" style="accent-color:#c084fc;" checked onchange="onSimFilterChange()"> Sheet 조합
-            </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-              title="Roll + Sheet 혼합 조합">
-              <input type="checkbox" id="sim-filter-mixed" style="accent-color:#34d399;" checked onchange="onSimFilterChange()"> Roll+Sheet 조합
-            </label>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-              title="예외 오더를 포함한 조합">
-              <input type="checkbox" id="sim-filter-exc" style="accent-color:#fb923c;" checked onchange="onSimFilterChange()"> 예외조합
-            </label>
+            <div style="display:flex;align-items:center;gap:3px;">
+              <input type="text" class="form-input" id="sim-createdDateTo" placeholder="20261231" maxlength="10" autocomplete="off"
+                onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)"
+                style="border-color:#f8717144;flex:1;height:28px;font-size:12px;padding:3px 8px;">
+              <button class="cal-icon-btn" onclick="_calOpen(this,'sim-createdDateTo')" type="button" title="날짜 선택"
+                style="background:none;border:1px solid var(--border,#2e3348);border-radius:5px;padding:3px 6px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:13px;line-height:1;flex-shrink:0;height:28px;">
+                <i class="fas fa-calendar-alt"></i>
+              </button>
+            </div>
           </div>
-        </div>
+        </div><!-- /1번줄 -->
+
+        <!-- ── 1번줄/2번줄 구분선 ── -->
+        <div style="border-top:1px dashed var(--border);margin:0 -2px;"></div>
+
+        <!-- ▶ 2번 줄: 제약조건 세트 + 예외분리 + 확정오더처리 + 조합유형 -->
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <i class="fas fa-sliders-h" style="color:#a78bfa;font-size:13px;flex-shrink:0;"></i>
+          <span style="font-size:12px;font-weight:700;color:var(--text-subtle);letter-spacing:.03em;white-space:nowrap;margin-right:2px;">시뮬레이션 옵션</span>
+
+          <!-- 제약조건 세트 선택 드롭다운 -->
+          <div style="display:flex;flex-direction:column;gap:3px;min-width:160px;max-width:220px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">
+              제약조건 세트 <span style="color:#a78bfa;">★</span>
+            </label>
+            <select class="form-select" id="sim-cset-select"
+              style="height:28px;font-size:12px;padding:3px 6px;border-color:#a78bfa55;"
+              onchange="simOnCsetChange()"
+              title="시뮬레이션에 적용할 제약조건 세트를 선택하세요">
+              <option value="1">기본 제약조건</option>
+            </select>
+          </div>
+
+          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+          <!-- 예외 분리 (동적 그룹 기반) -->
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">예외 분리 규정 그룹</label>
+            <div id="sim-exc-groups-wrap" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:28px;">
+              <span id="sim-exc-groups-empty" style="font-size:11px;color:var(--text-faint);font-style:italic;">등록된 규정 없음</span>
+            </div>
+          </div>
+
+          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+          <!-- 확정 오더 처리 -->
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);white-space:nowrap;">확정된 오더: 0건</span>
+              <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed"
+                style="display:none;padding:3px 9px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;white-space:nowrap;">
+                <i class="fas fa-undo"></i> 초기화
+              </button>
+            </div>
+          </div>
+
+          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
+
+          <!-- 조합 유형 필터 -->
+          <div style="display:flex;flex-direction:column;gap:3px;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">조합 유형</label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+                title="원지(Roll) 오더로만 구성된 조합">
+                <input type="checkbox" id="sim-filter-roll" style="accent-color:#38bdf8;" checked onchange="onSimFilterChange()"> Roll 조합
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+                title="시트(Sheet) 오더로만 구성된 조합">
+                <input type="checkbox" id="sim-filter-sheet" style="accent-color:#c084fc;" checked onchange="onSimFilterChange()"> Sheet 조합
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+                title="Roll + Sheet 혼합 조합">
+                <input type="checkbox" id="sim-filter-mixed" style="accent-color:#34d399;" checked onchange="onSimFilterChange()"> Roll+Sheet 조합
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
+                title="예외 오더를 포함한 조합">
+                <input type="checkbox" id="sim-filter-exc" style="accent-color:#fb923c;" checked onchange="onSimFilterChange()"> 예외조합
+              </label>
+            </div>
+          </div>
+
+        </div><!-- /2번줄 -->
 
       </div>
     </div>
@@ -7803,6 +7832,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                      background:var(--bg-base);border:1px solid #a78bfa88;
                      font-family:monospace;font-size:11px;font-weight:800;
                      color:#a78bfa;letter-spacing:.5px;">
+            </span>
+            <!-- 제약조건 세트명 뱃지 — 확정 후 표시 -->
+            <span id="sim-result-cset-badge"
+              style="display:none;margin-left:6px;padding:2px 10px;border-radius:5px;
+                     background:rgba(124,58,237,.12);border:1px solid #7c3aed55;
+                     font-size:11px;font-weight:700;color:#a78bfa;">
             </span>
             <label style="margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;cursor:pointer;user-select:none;">
               <input type="checkbox" id="combo-chk-all" checked onchange="comboSelectAll(this.checked)"
@@ -14875,12 +14910,7 @@ function _applyConstraintsToUI(saved) {
     if (el.type === 'checkbox') el.checked = val
     else el.value = val
   })
-  // sim-exc-* 체크박스도 동기화 (시뮬레이션 탭과 제약조건 탭 연동)
   const g = k => saved[k] !== undefined ? saved[k] : CONSTRAINT_DEFAULTS[k]
-  ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
-    const el = document.getElementById(simId)
-    if (el) el.checked = g(cKey) !== false && g(cKey) !== 'false'
-  })
   // 강조 수치 카드 업데이트
   const mimiDisp        = document.getElementById('cst-mimi-disp')
   const thresh545Disp   = document.getElementById('cst-545thresh-disp')
@@ -14966,11 +14996,6 @@ function saveConstraints() {
   }).catch(function(e) { console.warn('제약조건 DB 저장 실패:', e) })
 
   _constraintSnapshot = null
-  // sim-exc-* 체크박스 즉시 동기화
-  ;[['sim-exc-japan','exc-japan'],['sim-exc-special','exc-special'],['sim-exc-flagged','exc-flagged']].forEach(([simId,cKey]) => {
-    const el = document.getElementById(simId)
-    if (el) el.checked = data[cKey] !== false && data[cKey] !== 'false'
-  })
   // 강조 수치 카드 갱신
   const mimiDisp        = document.getElementById('cst-mimi-disp')
   const thresh545Disp   = document.getElementById('cst-545thresh-disp')
@@ -15035,7 +15060,9 @@ var _excGroupActiveId = 1  // 현재 활성 그룹 ID
 
 // 그룹 목록 로드 + 탭바 렌더링
 function excGroupLoadGroups() {
-  return fetch('/klean-aps-api/exc-rule-groups')
+  var url = '/klean-aps-api/exc-rule-groups'
+  if (typeof _csetActiveId !== 'undefined' && _csetActiveId) url += '?set_id=' + _csetActiveId
+  return fetch(url)
     .then(function(r){ return r.json() })
     .then(function(j){
       if (j.success && Array.isArray(j.data)) {
@@ -15146,7 +15173,7 @@ function _excLoadRulesForGroup(groupId) {
 function excGroupAddNew(includeValues) {
   var name = prompt(includeValues ? '복사할 새 그룹 이름을 입력하세요:' : '새 그룹 이름을 입력하세요:', includeValues ? (_excGroupList.find(function(g){return g.id===_excGroupActiveId}) || {name:'새 그룹'}).name + ' (복사)' : '새 그룹')
   if (!name || !name.trim()) return
-  var payload = { name: name.trim(), include_values: includeValues, source_group_id: _excGroupActiveId }
+  var payload = { name: name.trim(), include_values: includeValues, source_group_id: _excGroupActiveId, set_id: (typeof _csetActiveId !== 'undefined' && _csetActiveId) ? _csetActiveId : 1 }
   fetch('/klean-aps-api/exc-rule-groups', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -16284,13 +16311,19 @@ function getConstraints() {
     return g(fallbackKey) !== false && g(fallbackKey) !== 'false'
   }
 
-  // 예외 규칙: 메모리 캐시(_excRules) 우선, 없으면 localStorage fallback
-  var excRules = _excRules && _excRules.length > 0 ? _excRules : (function(){
-    try {
-      var raw = localStorage.getItem('klean-aps-exc-rules')
-      return raw ? JSON.parse(raw) : []
-    } catch(e) { return [] }
-  })()
+  // 예외 규칙: 시뮬레이션 실행 중(_simExcRulesForRun)이면 그 값 사용
+  // 아니면 메모리 캐시(_excRules) 우선, 없으면 localStorage fallback
+  var excRules
+  if (_simExcRulesForRun !== null) {
+    excRules = _simExcRulesForRun
+  } else {
+    excRules = _excRules && _excRules.length > 0 ? _excRules : (function(){
+      try {
+        var raw = localStorage.getItem('klean-aps-exc-rules')
+        return raw ? JSON.parse(raw) : []
+      } catch(e) { return [] }
+    })()
+  }
 
   return {
     m2Max:Number(g('m2-max')), m2Min:Number(g('m2-min')),
@@ -16304,9 +16337,9 @@ function getConstraints() {
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
     wjSeparate: g('wj-separate'),
-    // 구 호환성 유지 (isExcludedOrder 에서 excFlagged는 여전히 사용)
-    excJapan:   simChk('sim-exc-japan',    'exc-japan'),
-    excSpecial: simChk('sim-exc-special',  'exc-special'),
+    // 구 호환성 유지 (excFlagged는 여전히 사용)
+    excJapan:   false,
+    excSpecial: false,
     excFlagged: simChk('sim-exc-flagged',  'exc-flagged'),
     excPhil:    g('exc-phil') !== false && g('exc-phil') !== 'false',
     excCustomers:(g('exc-customers')+'').split(',').map(s=>s.trim()).filter(Boolean),
@@ -16841,6 +16874,10 @@ let simUnassigned = []  // 미배치 오더 (조합에 포함되지 못한 오�
 // 탭별 결과 캐시: 최초 생성 시 두 mode 모두 계산해서 저장 → 탭 전환은 캐시 교체만
 var _simResultCache = { loss: null, productivity: null }  // { combos, unassigned }
 let currentSimCode = '' // 현재 세션 코드 (S-YYYY-MM-DD-0001)
+var _simCsetId   = 1                 // 선택된 제약조건 세트 ID
+var _simCsetName = '기본 제약조건'   // 선택된 제약조건 세트 이름 (이력 스냅샷용)
+var _simExcGroups = []               // 현재 세트의 exc 그룹 목록 캐시 [{id,name,...}]
+var _simExcRulesForRun = null        // 시뮬레이션 실행 시 적용할 exc 규칙 (null=전체 _excRules 사용)
 var _machinesCache = []          // 기계 마스터 전역 캐시 (loadMachine 시 갱신)
 var _rollLengthCache = []        // 원지(Roll) 길이 기준 캐시 (coreInch × basisWeight)
 
@@ -16854,6 +16891,145 @@ var _mcOrderDwidthMap = {}         // 항목별 배폭 배수: key=idx, value=N(
 var _mcOrderMimiMap = {}           // 항목별 미미값: key=idx, value=mm수치 (기본값: getConstraints().mimi)
 var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미배치 / 'assigned'=배치된 오더
 
+/* ══════════════════════════════════════════
+   시뮬레이션 — 제약조건 세트 & exc그룹 연동
+══════════════════════════════════════════ */
+
+// 세트 드롭다운 초기화: _csetList 기반으로 옵션 렌더링, 현재 _simCsetId 선택
+function simInitCsetDropdown() {
+  var sel = document.getElementById('sim-cset-select')
+  if (!sel) return
+  // _csetList가 비어 있으면 API 조회 후 렌더
+  var doRender = function(list) {
+    var cur = Number(sel.value) || _simCsetId || 1
+    sel.innerHTML = ''
+    if (!list || list.length === 0) {
+      var opt = document.createElement('option')
+      opt.value = '1'
+      opt.textContent = '기본 제약조건'
+      sel.appendChild(opt)
+    } else {
+      list.forEach(function(s) {
+        var opt = document.createElement('option')
+        opt.value = String(s.id)
+        opt.textContent = s.name || ('세트 ' + s.id)
+        sel.appendChild(opt)
+      })
+    }
+    // 이전에 선택된 세트 복원 (확정 상태면 변경 잠금)
+    var found = Array.from(sel.options).some(function(o){ return Number(o.value) === cur })
+    sel.value = found ? String(cur) : (sel.options[0] ? sel.options[0].value : '1')
+    _simCsetId   = Number(sel.value) || 1
+    var picked = (list || []).find(function(s){ return s.id === _simCsetId })
+    _simCsetName = picked ? (picked.name || '기본 제약조건') : '기본 제약조건'
+    // 확정 상태면 드롭다운 잠금
+    sel.disabled = (simState === 'confirmed')
+    // exc 그룹 갱신
+    simLoadExcGroups(_simCsetId)
+  }
+
+  if (_csetList && _csetList.length > 0) {
+    doRender(_csetList)
+  } else {
+    fetch(API + '/klean-aps-api/constraint-sets')
+      .then(function(r){ return r.json() })
+      .then(function(j){
+        var list = (j.success && j.data) ? j.data : [{ id:1, name:'기본 제약조건' }]
+        doRender(list)
+      })
+      .catch(function(){
+        doRender([{ id:1, name:'기본 제약조건' }])
+      })
+  }
+}
+
+// 세트 드롭다운 변경 핸들러 (onchange="simOnCsetChange()")
+function simOnCsetChange() {
+  if (simState === 'confirmed') return  // 확정 후 변경 불가
+  var sel = document.getElementById('sim-cset-select')
+  if (!sel) return
+  _simCsetId = Number(sel.value) || 1
+  var picked = (_csetList || []).find(function(s){ return s.id === _simCsetId })
+  _simCsetName = picked ? (picked.name || '기본 제약조건') : '기본 제약조건'
+  // exc 그룹 목록 갱신
+  simLoadExcGroups(_simCsetId)
+}
+
+// 선택된 세트의 exc 그룹 목록 로드 + 체크박스 렌더링
+function simLoadExcGroups(setId) {
+  var wrap  = document.getElementById('sim-exc-groups-wrap')
+  var empty = document.getElementById('sim-exc-groups-empty')
+  if (!wrap) return
+  // 로딩 표시
+  if (empty) empty.style.display = 'none'
+  // 기존 체크박스 제거 (empty 제외)
+  Array.from(wrap.children).forEach(function(c){ if (c.id !== 'sim-exc-groups-empty') wrap.removeChild(c) })
+  // 로딩 스피너
+  var spin = document.createElement('span')
+  spin.id = 'sim-exc-groups-spin'
+  spin.style.cssText = 'font-size:11px;color:var(--text-faint);'
+  spin.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'
+  wrap.appendChild(spin)
+
+  fetch(API + '/klean-aps-api/exc-rule-groups?set_id=' + (setId || 1))
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      _simExcGroups = (j.success && Array.isArray(j.data)) ? j.data : []
+      // 스피너 제거
+      var sp = document.getElementById('sim-exc-groups-spin')
+      if (sp && wrap.contains(sp)) wrap.removeChild(sp)
+      // 체크박스 렌더
+      simRenderExcGroupCheckboxes(_simExcGroups)
+    })
+    .catch(function(){
+      _simExcGroups = []
+      var sp = document.getElementById('sim-exc-groups-spin')
+      if (sp && wrap.contains(sp)) wrap.removeChild(sp)
+      simRenderExcGroupCheckboxes([])
+    })
+}
+
+// exc 그룹 체크박스 렌더링
+function simRenderExcGroupCheckboxes(groups) {
+  var wrap  = document.getElementById('sim-exc-groups-wrap')
+  var empty = document.getElementById('sim-exc-groups-empty')
+  if (!wrap) return
+  // 기존 동적 체크박스 제거
+  Array.from(wrap.children).forEach(function(c){
+    if (c.id !== 'sim-exc-groups-empty') wrap.removeChild(c)
+  })
+  if (!groups || groups.length === 0) {
+    if (empty) empty.style.display = ''
+    return
+  }
+  if (empty) empty.style.display = 'none'
+  groups.forEach(function(g) {
+    var lbl = document.createElement('label')
+    lbl.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;'
+    var chk = document.createElement('input')
+    chk.type = 'checkbox'
+    chk.id   = 'sim-exc-group-' + g.id
+    chk.dataset.groupId = String(g.id)
+    chk.style.accentColor = '#a78bfa'
+    // 확정 상태면 disabled
+    if (simState === 'confirmed') chk.disabled = true
+    lbl.appendChild(chk)
+    lbl.appendChild(document.createTextNode(_escHtml ? _escHtml(g.name) : (g.name || '그룹')))
+    wrap.appendChild(lbl)
+  })
+}
+
+// 현재 선택된 exc 그룹 ID 배열 반환
+function simGetCheckedExcGroupIds() {
+  var wrap = document.getElementById('sim-exc-groups-wrap')
+  if (!wrap) return []
+  var ids = []
+  Array.from(wrap.querySelectorAll('input[type=checkbox][data-group-id]')).forEach(function(c){
+    if (c.checked) ids.push(Number(c.dataset.groupId))
+  })
+  return ids
+}
+
 async function loadSimulation() {
   const timer = _showDataLoading('시뮬레이션 데이터를 불러오는 중...')
   setSimState('idle')
@@ -16864,6 +17040,9 @@ async function loadSimulation() {
   // 확정 오더 ID 로드 및 UI 갱신
   loadConfirmedOrderIds()
   updateConfirmedIdsStatus()
+
+  // 제약조건 세트 드롭다운 초기화
+  simInitCsetDropdown()
 
   // 기계 마스터 + Roll 길이 기준 캐시 갱신
   try {
@@ -16968,6 +17147,11 @@ function setSimState(state) {
     if(patBtn) { patBtn.disabled = false; patBtn.style.opacity = '1' }
     if(badge) badge.innerHTML='<span class="badge b-assigned" style="font-size:11px;"><i class="fas fa-lock"></i> 확정됨</span>'
     if(statusText) statusText.innerHTML='시뮬레이션이 <b>확정</b>되었습니다. <b>지폭조합 조회</b>에서 생산오더를 생성하세요.'
+    // confirmed 상태: 드롭다운·체크박스 disabled
+    var csSel = document.getElementById('sim-cset-select')
+    if (csSel) csSel.disabled = true
+    var cbs = document.querySelectorAll('#sim-exc-groups-wrap input[type="checkbox"]')
+    for (var ii = 0; ii < cbs.length; ii++) cbs[ii].disabled = true
   }
 }
 
@@ -18981,11 +19165,36 @@ async function simGenerate() {
     return
   }
 
-  // ── 2단계: 예외 플래그 분리 처리 (30%)
+  // ── 2단계: 선택된 exc 그룹 규칙 로드 + 예외 오더 분리 처리 (30%)
   // DB 조회 시 plant/machineNo/basisWeight/status/createdDateFrom/createdDateTo 는 이미 적용됨
-  // 프론트에서는 예외 플래그(isExcluded) 분리만 추가 처리
+  // 프론트에서는 선택 세트의 exc 그룹 규칙 + 예외 플래그(isExcluded) 분리 처리
   simSetProgress(30, '② 조회 조건 필터링 중...')
   await new Promise(r => setTimeout(r, 120))
+
+  // 선택된 exc 그룹 ID 목록
+  var checkedGroupIds = simGetCheckedExcGroupIds()
+
+  // 선택된 그룹의 규칙을 DB에서 로드하여 _excRules 임시 교체
+  if (checkedGroupIds.length > 0) {
+    try {
+      var allGroupRules = []
+      for (var gi = 0; gi < checkedGroupIds.length; gi++) {
+        var gr = await fetch(API + '/klean-aps-api/exc-rules?group_id=' + checkedGroupIds[gi])
+        var gj = await gr.json()
+        if (gj.success && Array.isArray(gj.data)) {
+          var mapped = gj.data.map(_excRowToRule)
+          allGroupRules = allGroupRules.concat(mapped)
+        }
+      }
+      // 시뮬레이션용 임시 규칙으로 교체 (제약조건 탭 _excRules 는 건드리지 않음)
+      _simExcRulesForRun = allGroupRules
+    } catch(e) {
+      _simExcRulesForRun = []
+    }
+  } else {
+    // 체크된 그룹 없음 → 예외 규칙 적용 안 함
+    _simExcRulesForRun = []
+  }
 
   const excFlaggedChk = document.getElementById('sim-exc-flagged')
   const excFlaggedOn  = excFlaggedChk ? excFlaggedChk.checked : true
@@ -19179,6 +19388,9 @@ async function simGenerate() {
   // 진행률 숨김 + 버튼 복원
   setTimeout(() => simSetProgress(null, ''), 600)
   if (genBtn) genBtn.disabled = false
+
+  // 시뮬레이션 실행용 임시 excRules 초기화 (다음 실행을 위해)
+  _simExcRulesForRun = null
 
   setSimState('generated')
   var unassignedMsg = simUnassigned.length ? ' / 미배치 '+simUnassigned.length+'건' : ''
@@ -21826,14 +22038,16 @@ async function simConfirm() {
       headers: { 'Content-Type': 'application/json' },
       body   : JSON.stringify({
         plant,
-        machineNo       : machineNo,
-        basisWeight     : basisWeight ? Number(basisWeight) : 0,
+        machineNo        : machineNo,
+        basisWeight      : basisWeight ? Number(basisWeight) : 0,
         createdDateFrom,
         createdDateTo,
-        targetOrders   : simOrders.length,
-        excludedOrders : simExcluded.length,
-        combosTotal    : simCombos.length,
-        combos         : confirmedCombos,
+        targetOrders     : simOrders.length,
+        excludedOrders   : simExcluded.length,
+        combosTotal      : simCombos.length,
+        combos           : confirmedCombos,
+        constraintSetId  : _simCsetId,
+        constraintSetName: _simCsetName,
       })
     })
     const sessJson = await sessRes.json()
@@ -21845,6 +22059,12 @@ async function simConfirm() {
       if (codeEl) { codeEl.textContent = currentSimCode; codeEl.style.display = '' }
       const titleCodeEl = document.getElementById('sim-result-simcode')
       if (titleCodeEl) { titleCodeEl.textContent = currentSimCode; titleCodeEl.style.display = '' }
+      // ── 세트명 뱃지 표시
+      const csetBadgeEl = document.getElementById('sim-result-cset-badge')
+      if (csetBadgeEl && _simCsetName) {
+        csetBadgeEl.textContent = '세트: ' + _simCsetName
+        csetBadgeEl.style.display = ''
+      }
     }
   } catch(e) {
     console.warn('세션 저장 실패 (비차단):', e)
@@ -21853,6 +22073,11 @@ async function simConfirm() {
   setSimState('confirmed')
   // 확정된 오더 ID 저장 (재불러오기 시 제외용)
   saveConfirmedOrderIds(confirmedCombos)
+  // 확정 후 드롭다운·체크박스 잠금
+  var csetSel = document.getElementById('sim-cset-select')
+  if (csetSel) csetSel.disabled = true
+  var excCbs = document.querySelectorAll('#sim-exc-groups-wrap input[type="checkbox"]')
+  for (var i = 0; i < excCbs.length; i++) excCbs[i].disabled = true
   toast('선택된 ' + selectedIds.length + '개 조합이 확정되었습니다. (세션코드: '+(currentSimCode||'-')+') 오더생성 버튼으로 SAP에 전달하세요.','ok')
 
   // ── 패턴 등록 버튼 활성화
@@ -21876,6 +22101,11 @@ function simUnconfirm() {
   if (codeEl) { codeEl.textContent = ''; codeEl.style.display = 'none' }
   const titleCodeEl = document.getElementById('sim-result-simcode')
   if (titleCodeEl) { titleCodeEl.textContent = ''; titleCodeEl.style.display = 'none' }
+  // 드롭다운·체크박스 잠금 해제
+  var csetSel = document.getElementById('sim-cset-select')
+  if (csetSel) csetSel.disabled = false
+  var excCbs = document.querySelectorAll('#sim-exc-groups-wrap input[type="checkbox"]')
+  for (var i = 0; i < excCbs.length; i++) excCbs[i].disabled = false
   setSimState('generated')
   toast('확정이 취소되었습니다. 조합을 수정하거나 재확정할 수 있습니다.','ok')
 }
