@@ -14515,7 +14515,7 @@ function csetHideCtxMenu() {
 
 // 세트 삭제
 async function csetDeleteSet(setInfo) {
-  if (!confirm('"' + setInfo.name + '" 세트를 삭제하시겠습니까?\n이 세트의 모든 제약조건 값도 함께 삭제됩니다.')) return
+  if (!confirm('"' + setInfo.name + '" 세트를 삭제하시겠습니까? 이 세트의 모든 제약조건 값도 함께 삭제됩니다.')) return
   try {
     var r = await fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, { method: 'DELETE' })
     var j = await r.json()
