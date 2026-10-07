@@ -3708,13 +3708,20 @@ app.put('/klean-aps-api/constraint-sets/:id', async (c) => {
   try {
     const id = Number(c.req.param('id'))
     const body = await c.req.json()
+    // 이름 유효성 검증
+    const newName = (body.name || '').trim()
+    if (!newName) return c.json({ success: false, message: '이름은 비워둘 수 없습니다.' }, 400)
+    if (newName.length > 50) return c.json({ success: false, message: '이름은 최대 50자까지 입력할 수 있습니다.' }, 400)
+    // 중복 검증 (자신 제외)
+    const dup = await db.prepare('SELECT id FROM aps_constraint_sets WHERE name=? AND id!=?').bind(newName, id).first()
+    if (dup) return c.json({ success: false, message: '"' + newName + '" 이름의 세트가 이미 존재합니다.' }, 409)
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
     await db.prepare(
       'UPDATE aps_constraint_sets SET name=?, note=?, updated_at=? WHERE id=?'
-    ).bind(body.name || '제약조건 세트', body.note || null, ts, id).run()
+    ).bind(newName, body.note || null, ts, id).run()
     return c.json({ success: true })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
@@ -3973,13 +3980,20 @@ app.put('/klean-aps-api/exc-rule-groups/:id', async (c) => {
   try {
     const id = Number(c.req.param('id'))
     const body = await c.req.json()
+    // 이름 유효성 검증
+    const newName = (body.name || '').trim()
+    if (!newName) return c.json({ success: false, message: '이름은 비워둘 수 없습니다.' }, 400)
+    if (newName.length > 50) return c.json({ success: false, message: '이름은 최대 50자까지 입력할 수 있습니다.' }, 400)
+    // 중복 검증 (자신 제외)
+    const dup = await db.prepare('SELECT id FROM aps_exc_rule_groups WHERE name=? AND id!=?').bind(newName, id).first()
+    if (dup) return c.json({ success: false, message: '"' + newName + '" 이름의 그룹이 이미 존재합니다.' }, 409)
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
     await db.prepare(
       'UPDATE aps_exc_rule_groups SET name=?, note=?, updated_at=? WHERE id=?'
-    ).bind((body.name || '').trim() || '그룹', body.note || null, ts, id).run()
+    ).bind(newName, body.note || null, ts, id).run()
     return c.json({ success: true })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
@@ -14538,13 +14552,11 @@ function csetRenderTabBar() {
       if (tab.querySelector('.cset-tab-name-input')) return
       csetSwitchTo(s.id)
     })
-    // 더블클릭: 이름 편집 (기본 세트 제외)
-    if (!s.is_default) {
-      tab.addEventListener('dblclick', function(e) {
-        e.stopPropagation()
-        csetStartRename(tab, s)
-      })
-    }
+    // 더블클릭: 이름 편집 (기본 세트 포함 모든 탭)
+    tab.addEventListener('dblclick', function(e) {
+      e.stopPropagation()
+      csetStartRename(tab, s)
+    })
     // 우클릭: 컨텍스트 메뉴
     tab.addEventListener('contextmenu', function(e) {
       e.preventDefault()
@@ -14637,38 +14649,92 @@ async function csetCopyActive() {
 function csetStartRename(tabEl, setInfo) {
   var nameSpan = tabEl.querySelector('span')
   if (!nameSpan) return
+  // 이미 입력 중이면 무시
+  if (tabEl.querySelector('.cset-tab-name-input')) return
   var input = document.createElement('input')
   input.className = 'cset-tab-name-input'
   input.value = setInfo.name || ''
+  input.maxLength = 50
   input.style.width = Math.max(80, (setInfo.name || '').length * 8 + 20) + 'px'
   tabEl.replaceChild(input, nameSpan)
   input.focus(); input.select()
+  var committed = false
   var commit = function() {
-    var newName = input.value.trim() || setInfo.name
+    if (committed) return
+    committed = true
+    var newName = input.value.trim()
+    // 빈 이름 검증
+    if (!newName) {
+      toast('이름은 비워둘 수 없습니다.', 'error')
+      var restoreSpan = document.createElement('span')
+      restoreSpan.textContent = setInfo.name
+      restoreSpan.style.pointerEvents = 'none'
+      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
+      return
+    }
+    // 길이 검증 (maxLength 보조)
+    if (newName.length > 50) {
+      toast('이름은 최대 50자까지 입력할 수 있습니다.', 'error')
+      var restoreSpan = document.createElement('span')
+      restoreSpan.textContent = setInfo.name
+      restoreSpan.style.pointerEvents = 'none'
+      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
+      return
+    }
+    // 중복 검증 (같은 레벨, 자신 제외)
+    var dup = _csetList.some(function(s) { return s.id !== setInfo.id && s.name.trim() === newName })
+    if (dup) {
+      toast('"' + newName + '" 이름의 세트가 이미 존재합니다.', 'error')
+      var restoreSpan = document.createElement('span')
+      restoreSpan.textContent = setInfo.name
+      restoreSpan.style.pointerEvents = 'none'
+      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
+      return
+    }
+    // 변경 없으면 그냥 복원
+    if (newName === setInfo.name) {
+      var restoreSpan = document.createElement('span')
+      restoreSpan.textContent = setInfo.name
+      restoreSpan.style.pointerEvents = 'none'
+      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
+      return
+    }
     // UI 즉시 반영
     var newSpan = document.createElement('span')
     newSpan.textContent = newName
     newSpan.style.pointerEvents = 'none'
-    tabEl.replaceChild(newSpan, input)
+    if (tabEl.contains(input)) tabEl.replaceChild(newSpan, input)
     setInfo.name = newName
-    if (newName !== setInfo.name || true) {
-      fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newName, note: setInfo.note || null })
-      }).then(function() {
+    fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName, note: setInfo.note || null })
+    }).then(function(r){ return r.json() }).then(function(j) {
+      if (j.success) {
         // 헤더 배지도 갱신
         if (setInfo.id === _csetActiveId) {
           var nameEl = document.getElementById('cset-active-name')
           if (nameEl) nameEl.textContent = newName
         }
-      }).catch(function(e) { toast('이름 변경 실패: ' + e.message, 'error') })
-    }
+        toast('세트 이름이 변경되었습니다.', 'ok')
+      } else {
+        toast('이름 변경 실패: ' + (j.message || '오류'), 'error')
+        setInfo.name = (setInfo._prevName || setInfo.name)
+        csetRenderTabBar()
+      }
+    }).catch(function(e) { toast('이름 변경 실패: ' + e.message, 'error'); csetRenderTabBar() })
+  }
+  var cancel = function() {
+    committed = true
+    var restoreSpan = document.createElement('span')
+    restoreSpan.textContent = setInfo.name
+    restoreSpan.style.pointerEvents = 'none'
+    if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
   }
   input.addEventListener('blur', commit)
   input.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { input.blur() }
-    if (e.key === 'Escape') { tabEl.replaceChild(nameSpan, input) }
+    if (e.key === 'Enter') { e.preventDefault(); input.blur() }
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); committed = false }
   })
 }
 
@@ -14681,12 +14747,11 @@ function csetShowCtxMenu(e, setInfo) {
   menu.style.left = e.clientX + 'px'
   menu.style.top  = e.clientY + 'px'
   var items = []
-  if (!setInfo.is_default) {
-    items.push({ icon:'fa-i-cursor', label:'이름 변경', fn: function() {
-      var tab = document.querySelector('.cset-tab[data-set-id="'+setInfo.id+'"]')
-      if (tab) csetStartRename(tab, setInfo)
-    }})
-  }
+  // 기본 세트 포함 모든 탭 이름 변경 허용
+  items.push({ icon:'fa-i-cursor', label:'이름 변경', fn: function() {
+    var tab = document.querySelector('.cset-tab[data-set-id="'+setInfo.id+'"]')
+    if (tab) csetStartRename(tab, setInfo)
+  }})
   items.push({ icon:'fa-copy', label:'이 세트 복사 (값 포함)', fn: function() { csetCopyActive() }})
   items.push({ icon:'fa-plus', label:'새 빈 세트 추가', fn: function() { csetAddNew(false) }})
   if (!setInfo.is_default) {
@@ -14972,6 +15037,7 @@ function excGroupRenderTabBar() {
     var cnt = (g.rule_count != null && g.rule_count > 0) ? (' <span style="font-size:10px;font-weight:700;padding:1px 5px;border-radius:8px;background:rgba(248,113,113,.18);color:#f87171;">' + g.rule_count + '</span>') : ''
     tab.innerHTML = '<span class="exc-group-tab-label">' + _escHtml(g.name) + '</span>' + cnt
     tab.onclick = function(){ excGroupSwitchTo(g.id) }
+    tab.addEventListener('dblclick', function(e){ e.stopPropagation(); excGroupStartRename(tab, g) })
     tab.oncontextmenu = function(e){ e.preventDefault(); excGroupShowCtxMenu(e, g) }
     bar.appendChild(tab)
   })
@@ -15079,12 +15145,33 @@ function excGroupStartRename(tabEl, groupInfo) {
   var inp = document.createElement('input')
   inp.className = 'exc-group-tab-name-input'
   inp.value = oldName
+  inp.maxLength = 50
   inp.style.cssText = 'background:transparent;border:none;outline:none;font-size:12px;font-weight:600;color:inherit;width:100px;min-width:50px;max-width:180px;cursor:text;'
   labelEl.replaceWith(inp)
   inp.focus(); inp.select()
+  var committed = false
   function doRename() {
+    if (committed) return
+    committed = true
     var newName = inp.value.trim()
-    if (!newName) newName = oldName
+    // 빈 이름 검증
+    if (!newName) {
+      toast('이름은 비워둘 수 없습니다.', 'error')
+      excGroupRenderTabBar(); return
+    }
+    // 길이 검증
+    if (newName.length > 50) {
+      toast('이름은 최대 50자까지 입력할 수 있습니다.', 'error')
+      excGroupRenderTabBar(); return
+    }
+    // 중복 검증 (자신 제외)
+    var dup = _excGroupList.some(function(g) { return g.id !== groupInfo.id && g.name.trim() === newName })
+    if (dup) {
+      toast('"' + newName + '" 이름의 그룹이 이미 존재합니다.', 'error')
+      excGroupRenderTabBar(); return
+    }
+    // 변경 없으면 복원
+    if (newName === oldName) { excGroupRenderTabBar(); return }
     fetch('/klean-aps-api/exc-rule-groups/' + groupInfo.id, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -15103,10 +15190,14 @@ function excGroupStartRename(tabEl, groupInfo) {
       })
       .catch(function(){ alertModal('오류', '이름 변경 중 오류가 발생했습니다.'); excGroupRenderTabBar() })
   }
+  function doCancel() {
+    committed = true
+    excGroupRenderTabBar()
+  }
   inp.addEventListener('blur', doRename)
   inp.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { inp.blur() }
-    if (e.key === 'Escape') { inp.value = oldName; inp.blur() }
+    if (e.key === 'Enter') { e.preventDefault(); inp.blur() }
+    if (e.key === 'Escape') { e.preventDefault(); doCancel() }
   })
 }
 
