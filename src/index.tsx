@@ -3743,27 +3743,36 @@ app.delete('/klean-aps-api/constraint-sets/:id', async (c) => {
 // 예외 오더 분리 규칙 API — aps_exc_rules (D1)
 // ============================================================
 
-// GET /klean-aps-api/exc-rules — 전체 예외 규칙 목록
+// GET /klean-aps-api/exc-rules — 예외 규칙 목록 (group_id 파라미터 지원)
 app.get('/klean-aps-api/exc-rules', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
-    const rows = await db.prepare(
-      'SELECT * FROM aps_exc_rules ORDER BY rule_order ASC, id ASC'
-    ).all()
+    const groupId = Number(c.req.query('group_id') || '0') || null
+    let rows
+    if (groupId) {
+      rows = await db.prepare(
+        'SELECT * FROM aps_exc_rules WHERE group_id=? ORDER BY rule_order ASC, id ASC'
+      ).bind(groupId).all()
+    } else {
+      rows = await db.prepare(
+        'SELECT * FROM aps_exc_rules ORDER BY group_id ASC, rule_order ASC, id ASC'
+      ).all()
+    }
     return c.json({ success: true, data: rows.results })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
 })
 
-// POST /klean-aps-api/exc-rules — 규칙 추가
+// POST /klean-aps-api/exc-rules — 규칙 추가 (group_id 포함)
 app.post('/klean-aps-api/exc-rules', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body = await c.req.json()
-    const countRow = await db.prepare('SELECT COUNT(*) as cnt FROM aps_exc_rules').first() as any
+    const groupId = Number(body.group_id || 1) || 1
+    const countRow = await db.prepare('SELECT COUNT(*) as cnt FROM aps_exc_rules WHERE group_id=?').bind(groupId).first() as any
     const nextOrder = (countRow?.cnt || 0) + 1
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -3771,12 +3780,13 @@ app.post('/klean-aps-api/exc-rules', async (c) => {
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
     const result = await db.prepare(
       `INSERT INTO aps_exc_rules
-        (rule_order, country_code, country_name, customer_code, customer_name,
+        (rule_order, group_id, country_code, country_name, customer_code, customer_name,
          order_type, paper_type_code, paper_type_name, basis_weight, machine_no,
          remark, label, disabled, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     ).bind(
       body.rule_order ?? nextOrder,
+      groupId,
       body.country_code || null, body.country_name || null,
       body.customer_code || null, body.customer_name || null,
       body.order_type || null,
@@ -3786,31 +3796,35 @@ app.post('/klean-aps-api/exc-rules', async (c) => {
       body.remark || null, body.label || null,
       body.disabled ? 1 : 0, ts, ts
     ).run()
+    // 그룹 updated_at 갱신
+    await db.prepare('UPDATE aps_exc_rule_groups SET updated_at=? WHERE id=?').bind(ts, groupId).run()
     return c.json({ success: true, id: result.meta.last_row_id })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
 })
 
-// PUT /klean-aps-api/exc-rules/:id — 규칙 수정
+// PUT /klean-aps-api/exc-rules/:id — 규칙 수정 (group_id 포함)
 app.put('/klean-aps-api/exc-rules/:id', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const id = Number(c.req.param('id'))
     const body = await c.req.json()
+    const groupId = Number(body.group_id || 1) || 1
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
     await db.prepare(
       `UPDATE aps_exc_rules SET
-        rule_order=?, country_code=?, country_name=?, customer_code=?, customer_name=?,
+        rule_order=?, group_id=?, country_code=?, country_name=?, customer_code=?, customer_name=?,
         order_type=?, paper_type_code=?, paper_type_name=?, basis_weight=?, machine_no=?,
         remark=?, label=?, disabled=?, updated_at=?
        WHERE id=?`
     ).bind(
       body.rule_order ?? 0,
+      groupId,
       body.country_code || null, body.country_name || null,
       body.customer_code || null, body.customer_name || null,
       body.order_type || null,
@@ -3820,6 +3834,7 @@ app.put('/klean-aps-api/exc-rules/:id', async (c) => {
       body.remark || null, body.label || null,
       body.disabled ? 1 : 0, ts, id
     ).run()
+    await db.prepare('UPDATE aps_exc_rule_groups SET updated_at=? WHERE id=?').bind(ts, groupId).run()
     return c.json({ success: true })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
@@ -3839,28 +3854,30 @@ app.delete('/klean-aps-api/exc-rules/:id', async (c) => {
   }
 })
 
-// PUT /klean-aps-api/exc-rules — 전체 규칙 일괄 교체 (순서 변경 포함)
+// PUT /klean-aps-api/exc-rules — 그룹 내 규칙 일괄 교체 (순서 변경 포함)
 app.put('/klean-aps-api/exc-rules', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body = await c.req.json()
     const rules: any[] = body.rules || []
+    const groupId = Number(body.group_id || 1) || 1
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
                pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
-    // 전체 삭제 후 재삽입
-    const stmts: D1PreparedStatement[] = [db.prepare('DELETE FROM aps_exc_rules')]
+    // 해당 그룹 삭제 후 재삽입
+    const stmts: D1PreparedStatement[] = [db.prepare('DELETE FROM aps_exc_rules WHERE group_id=?').bind(groupId)]
     rules.forEach((r, idx) => {
       stmts.push(db.prepare(
         `INSERT INTO aps_exc_rules
-          (rule_order, country_code, country_name, customer_code, customer_name,
+          (rule_order, group_id, country_code, country_name, customer_code, customer_name,
            order_type, paper_type_code, paper_type_name, basis_weight, machine_no,
            remark, label, disabled, created_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
       ).bind(
         idx + 1,
+        groupId,
         r.country_code || null, r.country_name || null,
         r.customer_code || null, r.customer_name || null,
         r.order_type || null,
@@ -3872,7 +3889,118 @@ app.put('/klean-aps-api/exc-rules', async (c) => {
       ))
     })
     await db.batch(stmts)
+    await db.prepare('UPDATE aps_exc_rule_groups SET updated_at=? WHERE id=?').bind(ts, groupId).run()
     return c.json({ success: true, count: rules.length })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// 예외 오더 분리 규칙 그룹 API — aps_exc_rule_groups (D1)
+// ============================================================
+
+// GET /klean-aps-api/exc-rule-groups — 그룹 목록
+app.get('/klean-aps-api/exc-rule-groups', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    // 테이블 없을 경우 자동 마이그레이션 호환
+    const groups = await db.prepare(
+      'SELECT g.*, COUNT(r.id) as rule_count FROM aps_exc_rule_groups g LEFT JOIN aps_exc_rules r ON r.group_id=g.id GROUP BY g.id ORDER BY g.id ASC'
+    ).all()
+    return c.json({ success: true, data: groups.results })
+  } catch (e: any) {
+    // 테이블 없으면 기본 그룹 반환 (마이그레이션 전 호환)
+    return c.json({ success: true, data: [{ id: 1, name: '기본 그룹', is_default: 1, rule_count: 0, created_at: null, updated_at: null, created_by: 'system', note: null }] })
+  }
+})
+
+// POST /klean-aps-api/exc-rule-groups — 새 그룹 생성
+app.post('/klean-aps-api/exc-rule-groups', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const name = (body.name || '새 그룹').trim() || '새 그룹'
+    const includeValues = body.include_values === true
+    const sourceGroupId = Number(body.source_group_id || 0) || null
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    const result = await db.prepare(
+      'INSERT INTO aps_exc_rule_groups (name, is_default, created_at, updated_at, created_by, note) VALUES (?,0,?,?,?,?)'
+    ).bind(name, ts, ts, body.created_by || null, body.note || null).run()
+    const newId = result.meta.last_row_id as number
+    // 값 복사 모드: 원본 그룹의 규칙들을 새 그룹으로 복사
+    if (includeValues && sourceGroupId) {
+      const srcRules = await db.prepare('SELECT * FROM aps_exc_rules WHERE group_id=? ORDER BY rule_order ASC').bind(sourceGroupId).all()
+      if (srcRules.results && srcRules.results.length > 0) {
+        const stmts: D1PreparedStatement[] = []
+        srcRules.results.forEach((r: any, idx: number) => {
+          stmts.push(db.prepare(
+            `INSERT INTO aps_exc_rules
+              (rule_order, group_id, country_code, country_name, customer_code, customer_name,
+               order_type, paper_type_code, paper_type_name, basis_weight, machine_no,
+               remark, label, disabled, created_at, updated_at)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+          ).bind(
+            idx + 1, newId,
+            r.country_code || null, r.country_name || null,
+            r.customer_code || null, r.customer_name || null,
+            r.order_type || null,
+            r.paper_type_code || null, r.paper_type_name || null,
+            r.basis_weight != null ? Number(r.basis_weight) : null,
+            r.machine_no || null,
+            r.remark || null, r.label || null,
+            r.disabled ? 1 : 0, ts, ts
+          ))
+        })
+        await db.batch(stmts)
+      }
+    }
+    return c.json({ success: true, id: newId })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/exc-rule-groups/:id — 그룹 이름/메모 수정
+app.put('/klean-aps-api/exc-rule-groups/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    const body = await c.req.json()
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    await db.prepare(
+      'UPDATE aps_exc_rule_groups SET name=?, note=?, updated_at=? WHERE id=?'
+    ).bind((body.name || '').trim() || '그룹', body.note || null, ts, id).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /klean-aps-api/exc-rule-groups/:id — 그룹 삭제 (기본 그룹 보호)
+app.delete('/klean-aps-api/exc-rule-groups/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    const grp = await db.prepare('SELECT is_default FROM aps_exc_rule_groups WHERE id=?').bind(id).first() as any
+    if (!grp) return c.json({ success: false, message: '그룹을 찾을 수 없습니다.' }, 404)
+    if (grp.is_default === 1) return c.json({ success: false, message: '기본 그룹은 삭제할 수 없습니다.' }, 403)
+    // 그룹 내 규칙 일괄 삭제
+    await db.batch([
+      db.prepare('DELETE FROM aps_exc_rules WHERE group_id=?').bind(id),
+      db.prepare('DELETE FROM aps_exc_rule_groups WHERE id=?').bind(id)
+    ])
+    return c.json({ success: true })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
@@ -5394,6 +5522,73 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   padding: 3px 10px; border-radius: 20px;
   background: rgba(245,158,11,.13); border: 1px solid rgba(245,158,11,.35);
   color: #f59e0b; font-size: 11px; font-weight: 700;
+}
+
+/* ── 예외오더 분리규정 그룹 탭 스타일 ── */
+.exc-group-tab-bar {
+  display: flex; align-items: stretch; gap: 0;
+  border-bottom: 2px solid var(--border);
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 0 12px;
+  background: var(--bg-base);
+}
+.exc-group-tab-bar::-webkit-scrollbar { display: none; }
+.exc-group-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 14px; font-size: 12px; font-weight: 600;
+  color: var(--text-muted); cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -2px;
+  white-space: nowrap; border-radius: 6px 6px 0 0;
+  transition: color .15s, border-color .15s, background .15s;
+  user-select: none; position: relative;
+}
+.exc-group-tab:hover { color: var(--text); background: var(--bg-hover); }
+.exc-group-tab.active {
+  color: #f87171; border-bottom-color: #f87171;
+  background: rgba(248,113,113,.07);
+}
+.exc-group-tab.default-badge::after {
+  content: '기본'; font-size: 9px; font-weight: 700;
+  padding: 1px 5px; border-radius: 3px;
+  background: rgba(248,113,113,.18); color: #f87171;
+  margin-left: 2px;
+}
+.exc-group-tab-add {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 8px 10px; font-size: 11px; font-weight: 600;
+  color: var(--text-faint); cursor: pointer;
+  margin-bottom: -2px; border-radius: 6px 6px 0 0;
+  transition: color .15s, background .15s;
+}
+.exc-group-tab-add:hover { color: #f87171; background: rgba(248,113,113,.08); }
+.exc-group-tab-name-input {
+  background: transparent; border: none; outline: none;
+  font-size: 12px; font-weight: 600; color: inherit;
+  width: 100px; min-width: 50px; max-width: 180px;
+  cursor: text;
+}
+/* 그룹 컨텍스트 메뉴 */
+.exc-group-ctx-menu {
+  position: fixed; z-index: 9999;
+  background: var(--bg-panel); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  min-width: 170px; padding: 4px 0; font-size: 13px;
+}
+.exc-group-ctx-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; cursor: pointer; color: var(--text);
+  transition: background .12s;
+}
+.exc-group-ctx-item:hover { background: var(--bg-hover); }
+.exc-group-ctx-item.danger { color: #f87171; }
+.exc-group-ctx-item.danger:hover { background: rgba(248,113,113,.1); }
+/* 그룹 활성 배지 */
+.exc-group-active-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 12px;
+  background: rgba(248,113,113,.13); border: 1px solid rgba(248,113,113,.35);
+  color: #f87171; font-size: 11px; font-weight: 700;
 }
 
 /* ── 시뮬레이션 전용 스타일 ── */
@@ -7199,10 +7394,19 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <span>
           <i class="fas fa-exclamation-triangle" style="color:#f87171;"></i>예외 오더 분리 규정
           <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#f87171;border:1px solid var(--border);">자동 분리 처리</span>
+          <span id="exc-group-active-badge" class="exc-group-active-badge" style="display:none;margin-left:8px;">
+            <i class="fas fa-layer-group"></i><span id="exc-group-active-name">기본 그룹</span>
+          </span>
         </span>
         <button id="btn-exc-add" onclick="excRuleAdd()" style="padding:4px 14px;border-radius:6px;border:1px solid #a78bfa;background:transparent;color:#a78bfa;font-size:12px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:5px;">
           <i class="fas fa-plus"></i> 규칙 추가
         </button>
+      </div>
+      <!-- 그룹 탭바 -->
+      <div style="background:var(--bg-base);border-bottom:1px solid var(--border);padding:0 4px;">
+        <div id="exc-group-tab-bar" class="exc-group-tab-bar">
+          <!-- JS로 동적 렌더링 -->
+        </div>
       </div>
       <div class="section-body" style="padding:0;">
         <div style="font-size:12px;color:var(--text-muted);padding:10px 16px 8px;display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--border);">
@@ -7210,7 +7414,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           각 행의 조건을 모두 만족하는 오더는 일반 조합에서 분리됩니다. (빈 항목은 조건 무시)
         </div>
         <!-- 규칙 테이블 헤더 -->
-        <div id="exc-rule-header" style="display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 44px;gap:0;background:var(--bg-base);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;">
+        <div id="exc-rule-header" style="display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 60px;gap:0;background:var(--bg-base);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;">
           <div style="padding:7px 8px;text-align:center;">No</div>
           <div style="padding:7px 8px;border-left:1px solid var(--border);">국가</div>
           <div style="padding:7px 8px;border-left:1px solid var(--border);">거래처</div>
@@ -14730,6 +14934,258 @@ function onStockCheckChange() {
 }
 
 /* ══════════════════════════════════════
+   예외 오더 분리 규칙 그룹 관리
+══════════════════════════════════════ */
+var _excGroupList = []    // 그룹 목록 캐시
+var _excGroupActiveId = 1  // 현재 활성 그룹 ID
+
+// 그룹 목록 로드 + 탭바 렌더링
+function excGroupLoadGroups() {
+  return fetch('/klean-aps-api/exc-rule-groups')
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success && Array.isArray(j.data)) {
+        _excGroupList = j.data
+      } else {
+        _excGroupList = [{ id: 1, name: '기본 그룹', is_default: 1, rule_count: 0 }]
+      }
+      // 현재 활성 그룹이 목록에 없으면 첫 번째로 초기화
+      var found = _excGroupList.some(function(g){ return g.id === _excGroupActiveId })
+      if (!found && _excGroupList.length > 0) _excGroupActiveId = _excGroupList[0].id
+      excGroupRenderTabBar()
+    })
+    .catch(function(){
+      _excGroupList = [{ id: 1, name: '기본 그룹', is_default: 1, rule_count: 0 }]
+      excGroupRenderTabBar()
+    })
+}
+
+// 탭바 렌더링
+function excGroupRenderTabBar() {
+  var bar = document.getElementById('exc-group-tab-bar')
+  if (!bar) return
+  bar.innerHTML = ''
+  _excGroupList.forEach(function(g) {
+    var tab = document.createElement('div')
+    tab.className = 'exc-group-tab' + (g.id === _excGroupActiveId ? ' active' : '') + (g.is_default ? ' default-badge' : '')
+    tab.dataset.groupId = String(g.id)
+    var cnt = (g.rule_count != null && g.rule_count > 0) ? (' <span style="font-size:10px;font-weight:700;padding:1px 5px;border-radius:8px;background:rgba(248,113,113,.18);color:#f87171;">' + g.rule_count + '</span>') : ''
+    tab.innerHTML = '<span class="exc-group-tab-label">' + _escHtml(g.name) + '</span>' + cnt
+    tab.onclick = function(){ excGroupSwitchTo(g.id) }
+    tab.oncontextmenu = function(e){ e.preventDefault(); excGroupShowCtxMenu(e, g) }
+    bar.appendChild(tab)
+  })
+  // 새 그룹 추가 버튼
+  var addBtn = document.createElement('div')
+  addBtn.className = 'exc-group-tab-add'
+  addBtn.title = '새 그룹 추가'
+  addBtn.innerHTML = '<i class="fas fa-plus"></i>'
+  addBtn.onclick = function(){ excGroupAddNew(false) }
+  bar.appendChild(addBtn)
+  // 활성 배지 업데이트
+  var activeGrp = _excGroupList.find(function(g){ return g.id === _excGroupActiveId })
+  var badgeEl = document.getElementById('exc-group-active-badge')
+  var nameEl = document.getElementById('exc-group-active-name')
+  if (badgeEl && nameEl) {
+    if (activeGrp && _excGroupList.length > 1) {
+      nameEl.textContent = activeGrp.name
+      badgeEl.style.display = 'inline-flex'
+    } else {
+      badgeEl.style.display = 'none'
+    }
+  }
+}
+
+// 그룹 전환
+function excGroupSwitchTo(groupId) {
+  if (_excGroupActiveId === groupId) return
+  _excGroupActiveId = groupId
+  var bar = document.getElementById('exc-group-tab-bar')
+  if (bar) {
+    bar.querySelectorAll('.exc-group-tab').forEach(function(t) {
+      t.classList.toggle('active', t.dataset.groupId === String(groupId))
+    })
+  }
+  var activeGrp = _excGroupList.find(function(g){ return g.id === groupId })
+  var badgeEl = document.getElementById('exc-group-active-badge')
+  var nameEl = document.getElementById('exc-group-active-name')
+  if (badgeEl && nameEl) {
+    if (activeGrp && _excGroupList.length > 1) {
+      nameEl.textContent = activeGrp.name
+      badgeEl.style.display = 'inline-flex'
+    } else {
+      badgeEl.style.display = 'none'
+    }
+  }
+  // 해당 그룹의 규칙 로드
+  _excLoadRulesForGroup(groupId)
+}
+
+// 특정 그룹의 규칙을 로드
+function _excLoadRulesForGroup(groupId) {
+  var url = '/klean-aps-api/exc-rules?group_id=' + groupId
+  fetch(url)
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success && Array.isArray(j.data)) {
+        _excRules = j.data.map(_excRowToRule)
+      } else {
+        _excRules = []
+      }
+      excRulesRender()
+    })
+    .catch(function(e){
+      console.warn('_excLoadRulesForGroup 실패:', e)
+      _excRules = []
+      excRulesRender()
+    })
+}
+
+// 새 그룹 추가 (includeValues=true: 현재 그룹 값 복사)
+function excGroupAddNew(includeValues) {
+  var name = prompt(includeValues ? '복사할 새 그룹 이름을 입력하세요:' : '새 그룹 이름을 입력하세요:', includeValues ? (_excGroupList.find(function(g){return g.id===_excGroupActiveId}) || {name:'새 그룹'}).name + ' (복사)' : '새 그룹')
+  if (!name || !name.trim()) return
+  var payload = { name: name.trim(), include_values: includeValues, source_group_id: _excGroupActiveId }
+  fetch('/klean-aps-api/exc-rule-groups', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success) {
+        _excGroupActiveId = j.id
+        return excGroupLoadGroups().then(function(){
+          _excLoadRulesForGroup(j.id)
+        })
+      } else {
+        alertModal('오류', '그룹 생성 실패: ' + (j.message || '오류'))
+      }
+    })
+    .catch(function(){ alertModal('오류', '그룹 생성 중 오류가 발생했습니다.') })
+}
+
+// 현재 그룹 값 포함 복사 (탭 컨텍스트 메뉴용)
+function excGroupCopyActive() {
+  excGroupAddNew(true)
+}
+
+// 인라인 이름 편집
+function excGroupStartRename(tabEl, groupInfo) {
+  if (tabEl.querySelector('.exc-group-tab-name-input')) return
+  var labelEl = tabEl.querySelector('.exc-group-tab-label')
+  if (!labelEl) return
+  var oldName = groupInfo.name
+  var inp = document.createElement('input')
+  inp.className = 'exc-group-tab-name-input'
+  inp.value = oldName
+  inp.style.cssText = 'background:transparent;border:none;outline:none;font-size:12px;font-weight:600;color:inherit;width:100px;min-width:50px;max-width:180px;cursor:text;'
+  labelEl.replaceWith(inp)
+  inp.focus(); inp.select()
+  function doRename() {
+    var newName = inp.value.trim()
+    if (!newName) newName = oldName
+    fetch('/klean-aps-api/exc-rule-groups/' + groupInfo.id, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName })
+    }).then(function(r){ return r.json() })
+      .then(function(j){
+        if (j.success) {
+          var g = _excGroupList.find(function(x){ return x.id === groupInfo.id })
+          if (g) g.name = newName
+          excGroupRenderTabBar()
+          toast('그룹 이름이 변경되었습니다.', 'ok')
+        } else {
+          alertModal('오류', '이름 변경 실패: ' + (j.message || '오류'))
+          excGroupRenderTabBar()
+        }
+      })
+      .catch(function(){ alertModal('오류', '이름 변경 중 오류가 발생했습니다.'); excGroupRenderTabBar() })
+  }
+  inp.addEventListener('blur', doRename)
+  inp.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { inp.blur() }
+    if (e.key === 'Escape') { inp.value = oldName; inp.blur() }
+  })
+}
+
+// 우클릭 컨텍스트 메뉴
+function excGroupShowCtxMenu(e, groupInfo) {
+  excGroupHideCtxMenu()
+  var menu = document.createElement('div')
+  menu.className = 'exc-group-ctx-menu'
+  menu.id = '_exc-group-ctx-menu'
+  function item(icon, label, cls, handler) {
+    var d = document.createElement('div')
+    d.className = 'exc-group-ctx-item' + (cls ? ' '+cls : '')
+    d.innerHTML = '<i class="fas fa-'+icon+'"></i> ' + label
+    d.onclick = function(){ excGroupHideCtxMenu(); handler() }
+    menu.appendChild(d)
+  }
+  item('pen', '이름 변경', '', function(){
+    var tab = document.querySelector('.exc-group-tab[data-group-id="'+groupInfo.id+'"]')
+    if (tab) excGroupStartRename(tab, groupInfo)
+  })
+  item('copy', '규칙 포함 복사', '', function(){
+    var nm = prompt('복사할 새 그룹 이름을 입력하세요:', groupInfo.name + ' (복사)')
+    if (!nm || !nm.trim()) return
+    fetch('/klean-aps-api/exc-rule-groups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: nm.trim(), include_values: true, source_group_id: groupInfo.id })
+    }).then(function(r){ return r.json() })
+      .then(function(j){
+        if (j.success) {
+          _excGroupActiveId = j.id
+          excGroupLoadGroups().then(function(){ _excLoadRulesForGroup(j.id) })
+          toast('그룹이 복사되었습니다.', 'ok')
+        } else { alertModal('오류', '복사 실패: ' + (j.message || '오류')) }
+      })
+  })
+  if (!groupInfo.is_default) {
+    var sep = document.createElement('div')
+    sep.style.cssText = 'height:1px;background:var(--border);margin:4px 0;'
+    menu.appendChild(sep)
+    item('trash', '그룹 삭제', 'danger', function(){ excGroupDeleteGroup(groupInfo) })
+  }
+  menu.style.left = e.clientX + 'px'
+  menu.style.top  = e.clientY + 'px'
+  document.body.appendChild(menu)
+  // 범위 보정
+  var rect = menu.getBoundingClientRect()
+  if (rect.right > window.innerWidth) menu.style.left = (window.innerWidth - rect.width - 8) + 'px'
+  if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 8) + 'px'
+  document.addEventListener('mousedown', excGroupHideCtxMenu, { once: true })
+}
+
+function excGroupHideCtxMenu() {
+  var old = document.getElementById('_exc-group-ctx-menu')
+  if (old) old.parentNode && old.parentNode.removeChild(old)
+}
+
+// 그룹 삭제 (기본 그룹 보호)
+function excGroupDeleteGroup(groupInfo) {
+  if (groupInfo.is_default) { alertModal('알림', '기본 그룹은 삭제할 수 없습니다.'); return }
+  var ruleCount = groupInfo.rule_count || 0
+  var msg = '"' + groupInfo.name + '" 그룹을 삭제하시겠습니까?'
+  if (ruleCount > 0) msg += ' (포함된 규칙 ' + ruleCount + '개도 함께 삭제됩니다.)'
+  if (!confirm(msg)) return
+  fetch('/klean-aps-api/exc-rule-groups/' + groupInfo.id, { method: 'DELETE' })
+    .then(function(r){ return r.json() })
+    .then(function(j){
+      if (j.success) {
+        if (_excGroupActiveId === groupInfo.id) _excGroupActiveId = 1
+        excGroupLoadGroups().then(function(){ _excLoadRulesForGroup(_excGroupActiveId) })
+        toast('그룹이 삭제되었습니다.', 'warn')
+      } else {
+        alertModal('오류', '삭제 실패: ' + (j.message || '오류'))
+      }
+    })
+    .catch(function(){ alertModal('오류', '삭제 중 오류가 발생했습니다.') })
+}
+
+/* ══════════════════════════════════════
    예외 오더 분리 규칙 관리
 ══════════════════════════════════════ */
 var _excRules = []  // DB Row를 snake_case → camelCase로 매핑한 캐시 배열
@@ -14737,6 +15193,7 @@ var _excRules = []  // DB Row를 snake_case → camelCase로 매핑한 캐시 �
 function _excRowToRule(row) {
   return {
     id:            row.id,
+    groupId:       row.group_id || 1,
     ruleOrder:     row.rule_order,
     countryCode:   row.country_code  || '',
     countryName:   row.country_name  || '',
@@ -14756,6 +15213,7 @@ function _excRowToRule(row) {
 function _ruleToPayload(r, order) {
   return {
     rule_order:     order != null ? order : (r.ruleOrder || 0),
+    group_id:       r.groupId || _excGroupActiveId || 1,
     country_code:   r.countryCode  || null,
     country_name:   r.countryName  || null,
     customer_code:  r.customerCode || null,
@@ -14772,30 +15230,19 @@ function _ruleToPayload(r, order) {
 }
 
 function excRulesLoad() {
-  fetch('/klean-aps-api/exc-rules')
-    .then(function(r){ return r.json() })
-    .then(function(j){
-      if (j.success && Array.isArray(j.data)) {
-        _excRules = j.data.map(_excRowToRule)
-      } else {
-        _excRules = []
-      }
-      excRulesRender()
-    })
-    .catch(function(e){
-      console.warn('excRulesLoad 실패:', e)
-      _excRules = []
-      excRulesRender()
-    })
+  // 그룹 목록 먼저 로드 후 → 활성 그룹 규칙 로드
+  excGroupLoadGroups().then(function(){
+    _excLoadRulesForGroup(_excGroupActiveId)
+  })
 }
 
 function excRulesSave() {
-  // 전체 규칙 일괄 교체 (순서 포함)
+  // 현재 활성 그룹의 규칙 일괄 교체 (순서 포함)
   var payload = _excRules.map(function(r, idx){ return _ruleToPayload(r, idx+1) })
   fetch('/klean-aps-api/exc-rules', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rules: payload })
+    body: JSON.stringify({ rules: payload, group_id: _excGroupActiveId })
   }).catch(function(e){ console.warn('excRulesSave 실패:', e) })
   // localStorage도 동기화 (하위 호환)
   try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
@@ -14811,10 +15258,9 @@ function excRulesRender() {
     return
   }
   if (empty) empty.style.display = 'none'
-  var NL10 = String.fromCharCode(10)
   _excRules.forEach(function(r, idx) {
     var row = document.createElement('div')
-    row.style.cssText = 'display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 44px;gap:0;border-bottom:1px solid var(--border);font-size:12px;align-items:stretch;'
+    row.style.cssText = 'display:grid;grid-template-columns:36px 1fr 1fr 1fr 1fr 80px 60px 1fr 60px;gap:0;border-bottom:1px solid var(--border);font-size:12px;align-items:stretch;'
     if (idx % 2 === 0) row.style.background = 'var(--bg-card)'
     else row.style.background = 'var(--bg-base)'
 
@@ -14852,20 +15298,26 @@ function excRulesRender() {
     // 비고텍스트
     var rmkTxt = r.remark ? '<span style="color:var(--text-muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:140px;" title="'+r.remark+'">'+r.remark+'</span>' : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
     row.appendChild(cell(rmkTxt))
-    // 삭제버튼
+    // 버튼셀 (수정/복제/삭제)
     var delCell = document.createElement('div')
-    delCell.style.cssText = 'padding:4px 6px;border-left:1px solid var(--border);display:flex;align-items:center;justify-content:center;gap:4px;'
+    delCell.style.cssText = 'padding:4px 4px;border-left:1px solid var(--border);display:flex;align-items:center;justify-content:center;gap:3px;'
     var editBtn = document.createElement('button')
     editBtn.innerHTML = '<i class="fas fa-pen"></i>'
     editBtn.title = '수정'
-    editBtn.style.cssText = 'padding:3px 6px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;font-size:11px;'
+    editBtn.style.cssText = 'padding:3px 5px;border-radius:4px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;font-size:11px;'
     ;(function(i){ editBtn.onclick = function(){ excRuleEdit(i) } })(idx)
+    var cloneBtn = document.createElement('button')
+    cloneBtn.innerHTML = '<i class="fas fa-copy"></i>'
+    cloneBtn.title = '복제'
+    cloneBtn.style.cssText = 'padding:3px 5px;border-radius:4px;border:1px solid #60a5fa;background:transparent;color:#60a5fa;cursor:pointer;font-size:11px;'
+    ;(function(i){ cloneBtn.onclick = function(){ excRuleClone(i) } })(idx)
     var delBtn = document.createElement('button')
     delBtn.innerHTML = '<i class="fas fa-trash"></i>'
     delBtn.title = '삭제'
-    delBtn.style.cssText = 'padding:3px 6px;border-radius:4px;border:1px solid #f87171;background:transparent;color:#f87171;cursor:pointer;font-size:11px;'
+    delBtn.style.cssText = 'padding:3px 5px;border-radius:4px;border:1px solid #f87171;background:transparent;color:#f87171;cursor:pointer;font-size:11px;'
     ;(function(i){ delBtn.onclick = function(){ excRuleDelete(i) } })(idx)
     delCell.appendChild(editBtn)
+    delCell.appendChild(cloneBtn)
     delCell.appendChild(delBtn)
     row.appendChild(delCell)
     list.appendChild(row)
@@ -14873,17 +15325,25 @@ function excRulesRender() {
 }
 
 function excRuleAdd() {
-  excRuleOpenModal(-1, {})
+  excRuleOpenModal(-1, { groupId: _excGroupActiveId })
 }
 
 function excRuleEdit(idx) {
   excRuleOpenModal(idx, _excRules[idx] || {})
 }
 
+// 규칙 복제: 현재 그룹에 동일 내용으로 추가 (수정 가능한 모달 열기)
+function excRuleClone(idx) {
+  var src = _excRules[idx]
+  if (!src) return
+  var clone = Object.assign({}, src, { id: null, ruleOrder: _excRules.length + 1, groupId: _excGroupActiveId })
+  excRuleOpenModal(-1, clone)
+}
+
 function excRuleDelete(idx) {
   var rule = _excRules[idx]
   if (!rule) return
-  // DB에서 삭제 (id가 있으면 개별 DELETE, 없으면 전체 일괄 교체)
+  // DB에서 삭제 (id가 있으면 개별 DELETE)
   if (rule.id) {
     fetch('/klean-aps-api/exc-rules/' + rule.id, { method: 'DELETE' })
       .catch(function(e){ console.warn('excRuleDelete 실패:', e) })
@@ -14893,6 +15353,10 @@ function excRuleDelete(idx) {
   _excRules.forEach(function(r, i){ r.ruleOrder = i+1 })
   excRulesSave()
   excRulesRender()
+  // 그룹 rule_count 동기화
+  var grp = _excGroupList.find(function(g){ return g.id === _excGroupActiveId })
+  if (grp) grp.rule_count = _excRules.length
+  excGroupRenderTabBar()
   toast('규칙이 삭제되었습니다.', 'warn')
 }
 
@@ -15002,7 +15466,8 @@ function excRuleOpenModal(editIdx, defaults) {
   hdr.style.cssText = 'padding:16px 20px 12px;border-bottom:1px solid '+C.border+';display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:'+C.bg+';z-index:1;'
   var hdrTitle = document.createElement('span')
   hdrTitle.style.cssText = 'font-size:15px;font-weight:800;color:'+C.text+';'
-  hdrTitle.innerHTML = '<i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가')
+  var activeGrpName = (_excGroupList.find(function(g){ return g.id === _excGroupActiveId }) || { name: '기본 그룹' }).name
+  hdrTitle.innerHTML = '<i class="fas fa-filter" style="color:#f87171;margin-right:8px;"></i>' + (isEdit ? '예외 규칙 수정' : '예외 규칙 추가') + '<span style="margin-left:10px;padding:2px 8px;border-radius:8px;background:rgba(248,113,113,.13);border:1px solid rgba(248,113,113,.3);color:#f87171;font-size:11px;font-weight:700;">' + _escHtml(activeGrpName) + '</span>'
   var hdrClose = document.createElement('button')
   hdrClose.innerHTML = '<i class="fas fa-times"></i>'
   hdrClose.style.cssText = 'background:transparent;border:none;color:'+C.textMuted+';cursor:pointer;font-size:18px;padding:4px 8px;'
@@ -15563,6 +16028,7 @@ function excRuleOpenModal(editIdx, defaults) {
   saveBtn.onclick = function() {
     var rule = {
       id:            isEdit ? (defaults.id || null) : null,
+      groupId:       _excGroupActiveId,
       ruleOrder:     isEdit ? (defaults.ruleOrder || editIdx+1) : (_excRules.length + 1),
       countryCode:   (document.getElementById('_erf-country-code').value||'').trim().toUpperCase(),
       countryName:   (document.getElementById('_erf-country-name').value||'').trim(),
@@ -15613,6 +16079,10 @@ function excRuleOpenModal(editIdx, defaults) {
             _excRules.push(rule)
             try { localStorage.setItem('klean-aps-exc-rules', JSON.stringify(_excRules)) } catch(e) {}
             excRulesRender()
+            // 그룹 rule_count 동기화
+            var grp = _excGroupList.find(function(g){ return g.id === _excGroupActiveId })
+            if (grp) grp.rule_count = _excRules.length
+            excGroupRenderTabBar()
             overlay.parentNode && overlay.parentNode.removeChild(overlay)
             toast('규칙이 추가되었습니다.', 'ok')
           } else {
