@@ -3575,11 +3575,15 @@ const CONSTRAINT_DEFAULTS_SERVER: Record<string, any> = {
 }
 
 // GET /klean-aps-api/constraints — 전체 제약조건 조회 (DB + 기본값 병합)
+// ?set_id=N 으로 특정 세트 조회 (기본: 1)
 app.get('/klean-aps-api/constraints', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
-    const rows = await db.prepare('SELECT key, value, value_type FROM aps_constraints').all()
+    const setId = Number(c.req.query('set_id') || '1') || 1
+    const rows = await db.prepare(
+      'SELECT key, value, value_type FROM aps_constraints WHERE set_id = ?'
+    ).bind(setId).all()
     const result: Record<string, any> = { ...CONSTRAINT_DEFAULTS_SERVER }
     for (const row of (rows.results as any[])) {
       const vt = row.value_type as string
@@ -3596,13 +3600,14 @@ app.get('/klean-aps-api/constraints', async (c) => {
 })
 
 // PUT /klean-aps-api/constraints — 제약조건 저장 (upsert)
-// body: { constraints: { key: value, ... } }
+// body: { constraints: { key: value, ... }, set_id?: number }
 app.put('/klean-aps-api/constraints', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body = await c.req.json()
     const constraints: Record<string, any> = body.constraints || {}
+    const setId = Number(body.set_id || 1) || 1
     const now = new Date()
     const pad2 = (n: number) => String(n).padStart(2, '0')
     const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
@@ -3616,13 +3621,119 @@ app.put('/klean-aps-api/constraints', async (c) => {
       else if (typeof val === 'object' && val !== null) { valueStr = JSON.stringify(val); valueType = 'json' }
       else { valueStr = String(val); valueType = 'string' }
       stmts.push(db.prepare(
-        `INSERT INTO aps_constraints (key, value, value_type, updated_at)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value, value_type=excluded.value_type, updated_at=excluded.updated_at`
-      ).bind(key, valueStr, valueType, ts))
+        `INSERT INTO aps_constraints (key, value, value_type, set_id, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(set_id, key) DO UPDATE SET value=excluded.value, value_type=excluded.value_type, updated_at=excluded.updated_at`
+      ).bind(key, valueStr, valueType, setId, ts))
     }
     if (stmts.length > 0) await db.batch(stmts)
+    // 세트의 updated_at 갱신
+    await db.prepare('UPDATE aps_constraint_sets SET updated_at=? WHERE id=?').bind(ts, setId).run()
     return c.json({ success: true, updated: stmts.length })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// ============================================================
+// 제약조건 세트 API — aps_constraint_sets (D1)
+// ============================================================
+
+// GET /klean-aps-api/constraint-sets — 세트 목록 조회
+app.get('/klean-aps-api/constraint-sets', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    // aps_constraint_sets 테이블이 없으면 기본 세트만 반환 (마이그레이션 전 호환)
+    let sets: any[] = []
+    try {
+      const rows = await db.prepare(
+        'SELECT id, name, is_default, created_at, updated_at, created_by, note FROM aps_constraint_sets ORDER BY id ASC'
+      ).all()
+      sets = rows.results as any[]
+    } catch {
+      sets = [{ id: 1, name: '기본 제약조건', is_default: 1, created_at: null, updated_at: null, created_by: 'system', note: null }]
+    }
+    return c.json({ success: true, data: sets })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// POST /klean-aps-api/constraint-sets — 새 세트 생성
+// body: { name, copy_from_id?, include_values? }
+app.post('/klean-aps-api/constraint-sets', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const name = (body.name || '새 제약조건 세트').trim()
+    const copyFromId = body.copy_from_id ? Number(body.copy_from_id) : null
+    const includeValues = body.include_values === true  // true = 값 포함 복사
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    // 새 세트 행 삽입
+    const insResult = await db.prepare(
+      `INSERT INTO aps_constraint_sets (name, is_default, created_at, updated_at, created_by)
+       VALUES (?, 0, ?, ?, ?)`
+    ).bind(name, ts, ts, body.created_by || null).run()
+    const newId = insResult.meta.last_row_id as number
+    // 값 복사 (include_values=true 인 경우만)
+    if (copyFromId && includeValues) {
+      const srcRows = await db.prepare(
+        'SELECT key, value, value_type FROM aps_constraints WHERE set_id = ?'
+      ).bind(copyFromId).all()
+      const stmts: D1PreparedStatement[] = (srcRows.results as any[]).map((r: any) =>
+        db.prepare(
+          `INSERT INTO aps_constraints (key, value, value_type, set_id, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(set_id, key) DO UPDATE SET value=excluded.value, value_type=excluded.value_type, updated_at=excluded.updated_at`
+        ).bind(r.key, r.value, r.value_type, newId, ts)
+      )
+      if (stmts.length > 0) await db.batch(stmts)
+    }
+    // include_values=false 이면 빈 세트 (값 없음 → 기본값 적용)
+    return c.json({ success: true, id: newId, name })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// PUT /klean-aps-api/constraint-sets/:id — 세트 이름/메모 수정
+app.put('/klean-aps-api/constraint-sets/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    const body = await c.req.json()
+    const now = new Date()
+    const pad2 = (n: number) => String(n).padStart(2, '0')
+    const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    await db.prepare(
+      'UPDATE aps_constraint_sets SET name=?, note=?, updated_at=? WHERE id=?'
+    ).bind(body.name || '제약조건 세트', body.note || null, ts, id).run()
+    return c.json({ success: true })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /klean-aps-api/constraint-sets/:id — 세트 삭제 (기본 세트 삭제 불가)
+app.delete('/klean-aps-api/constraint-sets/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = Number(c.req.param('id'))
+    const row = await db.prepare('SELECT is_default FROM aps_constraint_sets WHERE id=?').bind(id).first() as any
+    if (!row) return c.json({ success: false, message: '세트를 찾을 수 없습니다.' }, 404)
+    if (row.is_default) return c.json({ success: false, message: '기본 세트는 삭제할 수 없습니다.' }, 403)
+    // 세트의 제약조건 값 먼저 삭제
+    await db.prepare('DELETE FROM aps_constraints WHERE set_id=?').bind(id).run()
+    await db.prepare('DELETE FROM aps_constraint_sets WHERE id=?').bind(id).run()
+    return c.json({ success: true })
   } catch (e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
@@ -5218,6 +5329,73 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 [data-theme="light"] #page-constraint .stock-label  { color: #1e293b; font-weight: 600; }
 }
 
+/* ── 제약조건 세트 탭 스타일 ── */
+.cset-tab-bar {
+  display: flex; align-items: stretch; gap: 0;
+  border-bottom: 2px solid var(--border);
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 0 16px;
+  background: var(--bg-panel);
+}
+.cset-tab-bar::-webkit-scrollbar { display: none; }
+.cset-tab {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 9px 16px; font-size: 13px; font-weight: 600;
+  color: var(--text-muted); cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -2px;
+  white-space: nowrap; border-radius: 6px 6px 0 0;
+  transition: color .15s, border-color .15s, background .15s;
+  user-select: none; position: relative;
+}
+.cset-tab:hover { color: var(--text); background: var(--bg-hover); }
+.cset-tab.active {
+  color: #f59e0b; border-bottom-color: #f59e0b;
+  background: rgba(245,158,11,.07);
+}
+.cset-tab.default-badge::after {
+  content: '기본'; font-size: 9px; font-weight: 700;
+  padding: 1px 5px; border-radius: 3px;
+  background: rgba(245,158,11,.18); color: #f59e0b;
+  margin-left: 2px;
+}
+.cset-tab-add {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 9px 12px; font-size: 12px; font-weight: 600;
+  color: var(--text-faint); cursor: pointer;
+  margin-bottom: -2px; border-radius: 6px 6px 0 0;
+  transition: color .15s, background .15s;
+}
+.cset-tab-add:hover { color: #a78bfa; background: rgba(167,139,250,.08); }
+.cset-tab-name-input {
+  background: transparent; border: none; outline: none;
+  font-size: 13px; font-weight: 600; color: inherit;
+  width: 120px; min-width: 60px; max-width: 200px;
+  cursor: text;
+}
+/* 탭 컨텍스트 메뉴 */
+.cset-ctx-menu {
+  position: fixed; z-index: 9999;
+  background: var(--bg-panel); border: 1px solid var(--border);
+  border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.3);
+  min-width: 160px; padding: 4px 0; font-size: 13px;
+}
+.cset-ctx-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px; cursor: pointer; color: var(--text);
+  transition: background .12s;
+}
+.cset-ctx-item:hover { background: var(--bg-hover); }
+.cset-ctx-item.danger { color: #f87171; }
+.cset-ctx-item.danger:hover { background: rgba(248,113,113,.1); }
+/* 세트 배지 (헤더 표시용) */
+.cset-active-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 20px;
+  background: rgba(245,158,11,.13); border: 1px solid rgba(245,158,11,.35);
+  color: #f59e0b; font-size: 11px; font-weight: 700;
+}
+
 /* ── 시뮬레이션 전용 스타일 ── */
 .sim-btn-group {
   display: flex; gap: 6px; align-items: center;
@@ -6782,7 +6960,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div class="page-header" style="display:flex;align-items:center;justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--border);">
     <div>
       <div class="page-title"><i class="fas fa-sliders-h" style="color:#f59e0b;"></i>제약조건 설정</div>
-      <div class="page-sub">지폭조합 시뮬레이션에 적용되는 기준값을 설정합니다</div>
+      <div class="page-sub" style="display:flex;align-items:center;gap:8px;">
+        지폭조합 시뮬레이션에 적용되는 기준값을 설정합니다
+        <span id="cset-active-badge" class="cset-active-badge" style="display:none;">
+          <i class="fas fa-layer-group"></i><span id="cset-active-name">기본 제약조건</span>
+        </span>
+      </div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;">
       <!-- 조회 모드 버튼 (기본 표시) -->
@@ -6800,6 +6983,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
   </div>
+
+  <!-- ★ 제약조건 세트 탭바 ★ -->
+  <div style="background:var(--bg-panel);border-bottom:1px solid var(--border);padding:0 4px;">
+    <div id="cset-tab-bar" class="cset-tab-bar">
+      <!-- JS로 동적 렌더링 -->
+    </div>
+  </div>
+
   <div class="page-scroll">
 
     <div id="constraint-save-banner" style="display:none;margin-bottom:12px;padding:10px 16px;border-radius:8px;border:1px solid #34d399;color:#16a34a;font-size:13px;align-items:center;gap:8px;">
@@ -14097,13 +14288,258 @@ const CONSTRAINT_DEFAULTS = {
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
 }
 
+// ── 제약조건 세트 관련 상태 ──
+var _csetList = []          // 세트 목록 [{id,name,is_default,...}]
+var _csetActiveId = 1       // 현재 활성 세트 ID
+
+// 세트 목록 로드 + 탭바 렌더
+async function csetLoadSets() {
+  try {
+    var r = await fetch(API + '/klean-aps-api/constraint-sets')
+    if (r.ok) {
+      var j = await r.json()
+      if (j.success && j.data) {
+        _csetList = j.data
+        // 현재 활성 ID가 목록에 없으면 기본 세트(1)로 리셋
+        if (!_csetList.find(function(s){ return s.id === _csetActiveId })) {
+          _csetActiveId = (_csetList[0] && _csetList[0].id) || 1
+        }
+      }
+    }
+  } catch(e) {
+    // 마이그레이션 전 호환: 기본 세트만
+    _csetList = [{ id:1, name:'기본 제약조건', is_default:1 }]
+  }
+  csetRenderTabBar()
+}
+
+// 탭바 렌더링
+function csetRenderTabBar() {
+  var bar = document.getElementById('cset-tab-bar')
+  if (!bar) return
+  bar.innerHTML = ''
+  _csetList.forEach(function(s) {
+    var tab = document.createElement('div')
+    tab.className = 'cset-tab' + (s.id === _csetActiveId ? ' active' : '') + (s.is_default ? ' default-badge' : '')
+    tab.dataset.setId = s.id
+    tab.title = '우클릭 또는 길게 눌러 옵션 열기'
+    // 탭 이름 (클릭으로 전환, 더블클릭으로 이름 편집)
+    var nameSpan = document.createElement('span')
+    nameSpan.textContent = s.name || ('세트 ' + s.id)
+    nameSpan.style.pointerEvents = 'none'
+    tab.appendChild(nameSpan)
+    // 클릭: 세트 전환
+    tab.addEventListener('click', function(e) {
+      // 이름 편집 input이 열려 있으면 무시
+      if (tab.querySelector('.cset-tab-name-input')) return
+      csetSwitchTo(s.id)
+    })
+    // 더블클릭: 이름 편집 (기본 세트 제외)
+    if (!s.is_default) {
+      tab.addEventListener('dblclick', function(e) {
+        e.stopPropagation()
+        csetStartRename(tab, s)
+      })
+    }
+    // 우클릭: 컨텍스트 메뉴
+    tab.addEventListener('contextmenu', function(e) {
+      e.preventDefault()
+      csetShowCtxMenu(e, s)
+    })
+    bar.appendChild(tab)
+  })
+  // "+ 새 탭" 버튼
+  var addBtn = document.createElement('div')
+  addBtn.className = 'cset-tab-add'
+  addBtn.innerHTML = '<i class="fas fa-plus"></i> 새 세트'
+  addBtn.title = '빈 양식으로 새 제약조건 세트 추가'
+  addBtn.addEventListener('click', function() { csetAddNew(false) })
+  bar.appendChild(addBtn)
+  // 헤더 배지 업데이트
+  var activeName = (_csetList.find(function(s){ return s.id === _csetActiveId }) || {}).name || '기본 제약조건'
+  var badgeEl = document.getElementById('cset-active-badge')
+  var nameEl  = document.getElementById('cset-active-name')
+  if (nameEl)  nameEl.textContent = activeName
+  if (badgeEl) badgeEl.style.display = (_csetList.length > 1) ? 'inline-flex' : 'none'
+}
+
+// 세트 전환 (저장 여부 확인 → 새 세트 로드)
+function csetSwitchTo(setId) {
+  if (setId === _csetActiveId) return
+  // 편집 중이면 먼저 취소
+  var page = document.getElementById('page-constraint')
+  if (page && !page.classList.contains('constraint-readonly')) {
+    if (!confirm('현재 편집 중인 내용을 저장하지 않고 세트를 전환하시겠습니까?')) return
+    constraintCancelEdit()
+  }
+  _csetActiveId = setId
+  _constraintsCache = null
+  // 탭 활성화 표시 갱신
+  var bar = document.getElementById('cset-tab-bar')
+  if (bar) {
+    bar.querySelectorAll('.cset-tab').forEach(function(t) {
+      t.classList.toggle('active', Number(t.dataset.setId) === setId)
+    })
+  }
+  // 헤더 배지 업데이트
+  var activeName = (_csetList.find(function(s){ return s.id === setId }) || {}).name || '세트 ' + setId
+  var nameEl = document.getElementById('cset-active-name')
+  var badgeEl = document.getElementById('cset-active-badge')
+  if (nameEl)  nameEl.textContent = activeName
+  if (badgeEl) badgeEl.style.display = (_csetList.length > 1) ? 'inline-flex' : 'none'
+  // 해당 세트의 제약조건 값 로드
+  _loadConstraintsFromDB().then(function(saved) { _applyConstraintsToUI(saved) })
+  toast('세트 전환: ' + activeName, 'info')
+}
+
+// 새 세트 추가 (include_values=false → 빈 양식)
+async function csetAddNew(includeValues) {
+  var name = prompt('새 제약조건 세트 이름을 입력하세요:', '새 제약조건 세트')
+  if (!name || !name.trim()) return
+  try {
+    var r = await fetch(API + '/klean-aps-api/constraint-sets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), include_values: includeValues })
+    })
+    var j = await r.json()
+    if (!j.success) { toast('세트 추가 실패: ' + (j.message || ''), 'error'); return }
+    toast('세트 "' + name.trim() + '" 이(가) 추가되었습니다.', 'ok')
+    await csetLoadSets()
+    csetSwitchTo(j.id)
+  } catch(e) { toast('세트 추가 중 오류: ' + e.message, 'error') }
+}
+
+// 세트 복사 (include_values=true → 현재 세트 값 포함)
+async function csetCopyActive() {
+  var activeName = (_csetList.find(function(s){ return s.id === _csetActiveId }) || {}).name || '세트'
+  var name = prompt('복사본의 이름을 입력하세요:', activeName + ' (복사)')
+  if (!name || !name.trim()) return
+  try {
+    var r = await fetch(API + '/klean-aps-api/constraint-sets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: name.trim(), copy_from_id: _csetActiveId, include_values: true })
+    })
+    var j = await r.json()
+    if (!j.success) { toast('복사 실패: ' + (j.message || ''), 'error'); return }
+    toast('세트 "' + name.trim() + '" 으로 복사되었습니다.', 'ok')
+    await csetLoadSets()
+    csetSwitchTo(j.id)
+  } catch(e) { toast('복사 중 오류: ' + e.message, 'error') }
+}
+
+// 세트 이름 인라인 편집 시작
+function csetStartRename(tabEl, setInfo) {
+  var nameSpan = tabEl.querySelector('span')
+  if (!nameSpan) return
+  var input = document.createElement('input')
+  input.className = 'cset-tab-name-input'
+  input.value = setInfo.name || ''
+  input.style.width = Math.max(80, (setInfo.name || '').length * 8 + 20) + 'px'
+  tabEl.replaceChild(input, nameSpan)
+  input.focus(); input.select()
+  var commit = function() {
+    var newName = input.value.trim() || setInfo.name
+    // UI 즉시 반영
+    var newSpan = document.createElement('span')
+    newSpan.textContent = newName
+    newSpan.style.pointerEvents = 'none'
+    tabEl.replaceChild(newSpan, input)
+    setInfo.name = newName
+    if (newName !== setInfo.name || true) {
+      fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newName, note: setInfo.note || null })
+      }).then(function() {
+        // 헤더 배지도 갱신
+        if (setInfo.id === _csetActiveId) {
+          var nameEl = document.getElementById('cset-active-name')
+          if (nameEl) nameEl.textContent = newName
+        }
+      }).catch(function(e) { toast('이름 변경 실패: ' + e.message, 'error') })
+    }
+  }
+  input.addEventListener('blur', commit)
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { input.blur() }
+    if (e.key === 'Escape') { tabEl.replaceChild(nameSpan, input) }
+  })
+}
+
+// 컨텍스트 메뉴 표시
+var _csetCtxMenu = null
+function csetShowCtxMenu(e, setInfo) {
+  csetHideCtxMenu()
+  var menu = document.createElement('div')
+  menu.className = 'cset-ctx-menu'
+  menu.style.left = e.clientX + 'px'
+  menu.style.top  = e.clientY + 'px'
+  var items = []
+  if (!setInfo.is_default) {
+    items.push({ icon:'fa-i-cursor', label:'이름 변경', fn: function() {
+      var tab = document.querySelector('.cset-tab[data-set-id="'+setInfo.id+'"]')
+      if (tab) csetStartRename(tab, setInfo)
+    }})
+  }
+  items.push({ icon:'fa-copy', label:'이 세트 복사 (값 포함)', fn: function() { csetCopyActive() }})
+  items.push({ icon:'fa-plus', label:'새 빈 세트 추가', fn: function() { csetAddNew(false) }})
+  if (!setInfo.is_default) {
+    items.push({ icon:'fa-trash-alt', label:'이 세트 삭제', danger:true, fn: function() { csetDeleteSet(setInfo) }})
+  }
+  items.forEach(function(item) {
+    var el = document.createElement('div')
+    el.className = 'cset-ctx-item' + (item.danger ? ' danger' : '')
+    el.innerHTML = '<i class="fas ' + item.icon + '" style="width:14px;text-align:center;"></i>' + item.label
+    el.addEventListener('mousedown', function(e) {
+      e.preventDefault()
+      csetHideCtxMenu()
+      item.fn()
+    })
+    menu.appendChild(el)
+  })
+  document.body.appendChild(menu)
+  _csetCtxMenu = menu
+  // 화면 밖 보정
+  requestAnimationFrame(function() {
+    var rect = menu.getBoundingClientRect()
+    if (rect.right > window.innerWidth)  menu.style.left = (window.innerWidth  - rect.width  - 8) + 'px'
+    if (rect.bottom > window.innerHeight) menu.style.top = (window.innerHeight - rect.height - 8) + 'px'
+  })
+  setTimeout(function() { document.addEventListener('mousedown', csetHideCtxMenu, { once:true }) }, 0)
+}
+function csetHideCtxMenu() {
+  if (_csetCtxMenu) { _csetCtxMenu.remove(); _csetCtxMenu = null }
+}
+
+// 세트 삭제
+async function csetDeleteSet(setInfo) {
+  if (!confirm('"' + setInfo.name + '" 세트를 삭제하시겠습니까?\n이 세트의 모든 제약조건 값도 함께 삭제됩니다.')) return
+  try {
+    var r = await fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, { method: 'DELETE' })
+    var j = await r.json()
+    if (!j.success) { toast('삭제 실패: ' + (j.message || ''), 'error'); return }
+    toast('세트 "' + setInfo.name + '" 이(가) 삭제되었습니다.', 'ok')
+    // 현재 활성 세트가 삭제된 경우 기본 세트로 이동
+    if (_csetActiveId === setInfo.id) {
+      _csetActiveId = 1
+      _constraintsCache = null
+    }
+    await csetLoadSets()
+    _loadConstraintsFromDB().then(function(saved) { _applyConstraintsToUI(saved) })
+  } catch(e) { toast('삭제 중 오류: ' + e.message, 'error') }
+}
+
 // 제약조건 메모리 캐시 (DB 로드 후 저장 — getConstraints()가 동기 호출이므로 캐시 필수)
 var _constraintsCache = null
 
 // DB에서 제약조건을 로드하여 캐시 갱신 + 화면 반영
 async function _loadConstraintsFromDB() {
   try {
-    var r = await fetch('/klean-aps-api/constraints')
+    var url = '/klean-aps-api/constraints'
+    if (_csetActiveId && _csetActiveId !== 1) url += '?set_id=' + _csetActiveId
+    var r = await fetch(url)
     if (r.ok) {
       var j = await r.json()
       if (j.success && j.data) {
@@ -14124,9 +14560,11 @@ async function _loadConstraintsFromDB() {
 }
 
 function loadConstraintValues() {
-  // DB에서 비동기 로드 후 화면 반영
-  _loadConstraintsFromDB().then(function(saved) {
-    _applyConstraintsToUI(saved)
+  // 세트 목록 로드 + 탭바 렌더 → 이후 활성 세트 제약조건 로드
+  csetLoadSets().then(function() {
+    _loadConstraintsFromDB().then(function(saved) {
+      _applyConstraintsToUI(saved)
+    })
   })
 }
 
@@ -14226,7 +14664,7 @@ function saveConstraints() {
   fetch('/klean-aps-api/constraints', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ constraints: data })
+    body: JSON.stringify({ constraints: data, set_id: _csetActiveId })
   }).catch(function(e) { console.warn('제약조건 DB 저장 실패:', e) })
 
   _constraintSnapshot = null
