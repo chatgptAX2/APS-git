@@ -5515,6 +5515,28 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   width: 120px; min-width: 60px; max-width: 200px;
   cursor: text;
 }
+/* 탭 이름변경 연필 버튼 — 기본 숨김, 탭 hover 시 표시 */
+.cset-tab-rename-btn {
+  display: none; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; margin-left: 2px;
+  border-radius: 4px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted);
+  cursor: pointer; font-size: 10px; flex-shrink: 0;
+  transition: background .12s, color .12s;
+}
+.cset-tab:hover .cset-tab-rename-btn { display: inline-flex; }
+.cset-tab.active .cset-tab-rename-btn { display: inline-flex; }
+.cset-tab-rename-btn:hover { background: rgba(245,158,11,.15); color: #f59e0b; border-color: #f59e0b; }
+/* 저장(체크) 버튼 */
+.cset-tab-rename-save-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; margin-left: 2px;
+  border-radius: 4px; border: 1px solid #34d399;
+  background: rgba(52,211,153,.12); color: #16a34a;
+  cursor: pointer; font-size: 10px; flex-shrink: 0;
+  transition: background .12s;
+}
+.cset-tab-rename-save-btn:hover { background: rgba(52,211,153,.28); }
 /* 탭 컨텍스트 메뉴 */
 .cset-ctx-menu {
   position: fixed; z-index: 9999;
@@ -5582,6 +5604,28 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
   width: 100px; min-width: 50px; max-width: 180px;
   cursor: text;
 }
+/* exc 탭 이름변경 연필 버튼 */
+.exc-group-tab-rename-btn {
+  display: none; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; margin-left: 1px;
+  border-radius: 4px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted);
+  cursor: pointer; font-size: 9px; flex-shrink: 0;
+  transition: background .12s, color .12s;
+}
+.exc-group-tab:hover .exc-group-tab-rename-btn { display: inline-flex; }
+.exc-group-tab.active .exc-group-tab-rename-btn { display: inline-flex; }
+.exc-group-tab-rename-btn:hover { background: rgba(248,113,113,.15); color: #f87171; border-color: #f87171; }
+/* exc 탭 이름변경 저장(체크) 버튼 */
+.exc-group-tab-rename-save-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; margin-left: 1px;
+  border-radius: 4px; border: 1px solid #34d399;
+  background: rgba(52,211,153,.12); color: #16a34a;
+  cursor: pointer; font-size: 9px; flex-shrink: 0;
+  transition: background .12s;
+}
+.exc-group-tab-rename-save-btn:hover { background: rgba(52,211,153,.28); }
 /* 그룹 컨텍스트 메뉴 */
 .exc-group-ctx-menu {
   position: fixed; z-index: 9999;
@@ -14540,22 +14584,23 @@ function csetRenderTabBar() {
     var tab = document.createElement('div')
     tab.className = 'cset-tab' + (s.id === _csetActiveId ? ' active' : '') + (s.is_default ? ' default-badge' : '')
     tab.dataset.setId = s.id
-    tab.title = '우클릭 또는 길게 눌러 옵션 열기'
-    // 탭 이름 (클릭으로 전환, 더블클릭으로 이름 편집)
+    // 탭 이름 영역
     var nameSpan = document.createElement('span')
+    nameSpan.className = 'cset-tab-name-text'
     nameSpan.textContent = s.name || ('세트 ' + s.id)
     nameSpan.style.pointerEvents = 'none'
     tab.appendChild(nameSpan)
+    // 연필(수정) 버튼
+    var penBtn = document.createElement('button')
+    penBtn.className = 'cset-tab-rename-btn'
+    penBtn.innerHTML = '<i class="fas fa-pen"></i>'
+    penBtn.title = '이름 변경'
+    ;(function(ss){ penBtn.addEventListener('click', function(e){ e.stopPropagation(); csetStartRename(tab, ss) }) })(s)
+    tab.appendChild(penBtn)
     // 클릭: 세트 전환
     tab.addEventListener('click', function(e) {
-      // 이름 편집 input이 열려 있으면 무시
       if (tab.querySelector('.cset-tab-name-input')) return
       csetSwitchTo(s.id)
-    })
-    // 더블클릭: 이름 편집 (기본 세트 포함 모든 탭)
-    tab.addEventListener('dblclick', function(e) {
-      e.stopPropagation()
-      csetStartRename(tab, s)
     })
     // 우클릭: 컨텍스트 메뉴
     tab.addEventListener('contextmenu', function(e) {
@@ -14647,63 +14692,54 @@ async function csetCopyActive() {
 
 // 세트 이름 인라인 편집 시작
 function csetStartRename(tabEl, setInfo) {
-  var nameSpan = tabEl.querySelector('span')
-  if (!nameSpan) return
-  // 이미 입력 중이면 무시
+  // 이미 편집 중이면 무시
   if (tabEl.querySelector('.cset-tab-name-input')) return
+  var nameText = tabEl.querySelector('.cset-tab-name-text')
+  var penBtn   = tabEl.querySelector('.cset-tab-rename-btn')
+  if (!nameText) return
+  // 이름 텍스트 → input 교체
   var input = document.createElement('input')
   input.className = 'cset-tab-name-input'
   input.value = setInfo.name || ''
   input.maxLength = 50
   input.style.width = Math.max(80, (setInfo.name || '').length * 8 + 20) + 'px'
-  tabEl.replaceChild(input, nameSpan)
+  nameText.replaceWith(input)
+  // 연필 버튼 → 저장 버튼으로 교체
+  var saveBtn = document.createElement('button')
+  saveBtn.className = 'cset-tab-rename-save-btn'
+  saveBtn.innerHTML = '<i class="fas fa-check"></i>'
+  saveBtn.title = '이름 저장'
+  if (penBtn) penBtn.replaceWith(saveBtn)
   input.focus(); input.select()
   var committed = false
-  var commit = function() {
+  function doSave() {
     if (committed) return
     committed = true
     var newName = input.value.trim()
+    function restoreUI(name) {
+      var ns = document.createElement('span')
+      ns.className = 'cset-tab-name-text'
+      ns.textContent = name
+      ns.style.pointerEvents = 'none'
+      if (tabEl.contains(input)) input.replaceWith(ns)
+      var pb = document.createElement('button')
+      pb.className = 'cset-tab-rename-btn'
+      pb.innerHTML = '<i class="fas fa-pen"></i>'
+      pb.title = '이름 변경'
+      ;(function(ss){ pb.addEventListener('click', function(e){ e.stopPropagation(); csetStartRename(tabEl, ss) }) })(setInfo)
+      if (tabEl.contains(saveBtn)) saveBtn.replaceWith(pb)
+    }
     // 빈 이름 검증
-    if (!newName) {
-      toast('이름은 비워둘 수 없습니다.', 'error')
-      var restoreSpan = document.createElement('span')
-      restoreSpan.textContent = setInfo.name
-      restoreSpan.style.pointerEvents = 'none'
-      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
-      return
-    }
-    // 길이 검증 (maxLength 보조)
-    if (newName.length > 50) {
-      toast('이름은 최대 50자까지 입력할 수 있습니다.', 'error')
-      var restoreSpan = document.createElement('span')
-      restoreSpan.textContent = setInfo.name
-      restoreSpan.style.pointerEvents = 'none'
-      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
-      return
-    }
-    // 중복 검증 (같은 레벨, 자신 제외)
+    if (!newName) { toast('이름은 비워둘 수 없습니다.', 'error'); restoreUI(setInfo.name); return }
+    // 길이 검증
+    if (newName.length > 50) { toast('이름은 최대 50자까지 입력할 수 있습니다.', 'error'); restoreUI(setInfo.name); return }
+    // 중복 검증
     var dup = _csetList.some(function(s) { return s.id !== setInfo.id && s.name.trim() === newName })
-    if (dup) {
-      toast('"' + newName + '" 이름의 세트가 이미 존재합니다.', 'error')
-      var restoreSpan = document.createElement('span')
-      restoreSpan.textContent = setInfo.name
-      restoreSpan.style.pointerEvents = 'none'
-      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
-      return
-    }
-    // 변경 없으면 그냥 복원
-    if (newName === setInfo.name) {
-      var restoreSpan = document.createElement('span')
-      restoreSpan.textContent = setInfo.name
-      restoreSpan.style.pointerEvents = 'none'
-      if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
-      return
-    }
+    if (dup) { toast('"' + newName + '" 이름의 세트가 이미 존재합니다.', 'error'); restoreUI(setInfo.name); return }
+    // 변경 없으면 복원
+    if (newName === setInfo.name) { restoreUI(setInfo.name); return }
     // UI 즉시 반영
-    var newSpan = document.createElement('span')
-    newSpan.textContent = newName
-    newSpan.style.pointerEvents = 'none'
-    if (tabEl.contains(input)) tabEl.replaceChild(newSpan, input)
+    restoreUI(newName)
     setInfo.name = newName
     fetch(API + '/klean-aps-api/constraint-sets/' + setInfo.id, {
       method: 'PUT',
@@ -14711,7 +14747,6 @@ function csetStartRename(tabEl, setInfo) {
       body: JSON.stringify({ name: newName, note: setInfo.note || null })
     }).then(function(r){ return r.json() }).then(function(j) {
       if (j.success) {
-        // 헤더 배지도 갱신
         if (setInfo.id === _csetActiveId) {
           var nameEl = document.getElementById('cset-active-name')
           if (nameEl) nameEl.textContent = newName
@@ -14719,22 +14754,21 @@ function csetStartRename(tabEl, setInfo) {
         toast('세트 이름이 변경되었습니다.', 'ok')
       } else {
         toast('이름 변경 실패: ' + (j.message || '오류'), 'error')
-        setInfo.name = (setInfo._prevName || setInfo.name)
         csetRenderTabBar()
       }
     }).catch(function(e) { toast('이름 변경 실패: ' + e.message, 'error'); csetRenderTabBar() })
   }
-  var cancel = function() {
+  function doCancel() {
+    if (committed) return
     committed = true
-    var restoreSpan = document.createElement('span')
-    restoreSpan.textContent = setInfo.name
-    restoreSpan.style.pointerEvents = 'none'
-    if (tabEl.contains(input)) tabEl.replaceChild(restoreSpan, input)
+    csetRenderTabBar()
   }
-  input.addEventListener('blur', commit)
+  // 저장 버튼 클릭
+  saveBtn.addEventListener('click', function(e) { e.stopPropagation(); doSave() })
+  // Enter → 저장, Escape → 취소
   input.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); input.blur() }
-    if (e.key === 'Escape') { e.preventDefault(); cancel(); committed = false }
+    if (e.key === 'Enter') { e.preventDefault(); doSave() }
+    if (e.key === 'Escape') { e.preventDefault(); doCancel() }
   })
 }
 
@@ -14747,11 +14781,6 @@ function csetShowCtxMenu(e, setInfo) {
   menu.style.left = e.clientX + 'px'
   menu.style.top  = e.clientY + 'px'
   var items = []
-  // 기본 세트 포함 모든 탭 이름 변경 허용
-  items.push({ icon:'fa-i-cursor', label:'이름 변경', fn: function() {
-    var tab = document.querySelector('.cset-tab[data-set-id="'+setInfo.id+'"]')
-    if (tab) csetStartRename(tab, setInfo)
-  }})
   items.push({ icon:'fa-copy', label:'이 세트 복사 (값 포함)', fn: function() { csetCopyActive() }})
   items.push({ icon:'fa-plus', label:'새 빈 세트 추가', fn: function() { csetAddNew(false) }})
   if (!setInfo.is_default) {
@@ -15036,8 +15065,14 @@ function excGroupRenderTabBar() {
     tab.dataset.groupId = String(g.id)
     var cnt = (g.rule_count != null && g.rule_count > 0) ? (' <span style="font-size:10px;font-weight:700;padding:1px 5px;border-radius:8px;background:rgba(248,113,113,.18);color:#f87171;">' + g.rule_count + '</span>') : ''
     tab.innerHTML = '<span class="exc-group-tab-label">' + _escHtml(g.name) + '</span>' + cnt
+    // 연필(수정) 버튼 추가
+    var penBtn = document.createElement('button')
+    penBtn.className = 'exc-group-tab-rename-btn'
+    penBtn.innerHTML = '<i class="fas fa-pen"></i>'
+    penBtn.title = '이름 변경'
+    ;(function(gg){ penBtn.addEventListener('click', function(e){ e.stopPropagation(); excGroupStartRename(tab, gg) }) })(g)
+    tab.appendChild(penBtn)
     tab.onclick = function(){ excGroupSwitchTo(g.id) }
-    tab.addEventListener('dblclick', function(e){ e.stopPropagation(); excGroupStartRename(tab, g) })
     tab.oncontextmenu = function(e){ e.preventDefault(); excGroupShowCtxMenu(e, g) }
     bar.appendChild(tab)
   })
@@ -15136,10 +15171,11 @@ function excGroupCopyActive() {
   excGroupAddNew(true)
 }
 
-// 인라인 이름 편집
+// 인라인 이름 편집 (연필버튼 클릭 → 입력 → 저장버튼 클릭)
 function excGroupStartRename(tabEl, groupInfo) {
   if (tabEl.querySelector('.exc-group-tab-name-input')) return
   var labelEl = tabEl.querySelector('.exc-group-tab-label')
+  var penBtn  = tabEl.querySelector('.exc-group-tab-rename-btn')
   if (!labelEl) return
   var oldName = groupInfo.name
   var inp = document.createElement('input')
@@ -15148,6 +15184,12 @@ function excGroupStartRename(tabEl, groupInfo) {
   inp.maxLength = 50
   inp.style.cssText = 'background:transparent;border:none;outline:none;font-size:12px;font-weight:600;color:inherit;width:100px;min-width:50px;max-width:180px;cursor:text;'
   labelEl.replaceWith(inp)
+  // 연필 버튼 → 저장(체크) 버튼으로 교체
+  var saveBtn = document.createElement('button')
+  saveBtn.className = 'exc-group-tab-rename-save-btn'
+  saveBtn.innerHTML = '<i class="fas fa-check"></i>'
+  saveBtn.title = '이름 저장'
+  if (penBtn) penBtn.replaceWith(saveBtn)
   inp.focus(); inp.select()
   var committed = false
   function doRename() {
@@ -15191,12 +15233,15 @@ function excGroupStartRename(tabEl, groupInfo) {
       .catch(function(){ alertModal('오류', '이름 변경 중 오류가 발생했습니다.'); excGroupRenderTabBar() })
   }
   function doCancel() {
+    if (committed) return
     committed = true
     excGroupRenderTabBar()
   }
-  inp.addEventListener('blur', doRename)
+  // 저장 버튼 클릭
+  saveBtn.addEventListener('click', function(e) { e.stopPropagation(); doRename() })
+  // Enter → 저장, Escape → 취소
   inp.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') { e.preventDefault(); inp.blur() }
+    if (e.key === 'Enter') { e.preventDefault(); doRename() }
     if (e.key === 'Escape') { e.preventDefault(); doCancel() }
   })
 }
@@ -15214,10 +15259,6 @@ function excGroupShowCtxMenu(e, groupInfo) {
     d.onclick = function(){ excGroupHideCtxMenu(); handler() }
     menu.appendChild(d)
   }
-  item('pen', '이름 변경', '', function(){
-    var tab = document.querySelector('.exc-group-tab[data-group-id="'+groupInfo.id+'"]')
-    if (tab) excGroupStartRename(tab, groupInfo)
-  })
   item('copy', '규칙 포함 복사', '', function(){
     var nm = prompt('복사할 새 그룹 이름을 입력하세요:', groupInfo.name + ' (복사)')
     if (!nm || !nm.trim()) return
