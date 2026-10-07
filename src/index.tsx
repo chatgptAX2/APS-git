@@ -7444,14 +7444,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <span class="form-hint" style="color:#f87171;">이 값 초과하는 조합은 생성하지 않음 (BFD + repack 기준)</span>
             </div>
           </div>
-          <div class="form-group">
-            <label class="form-label"><i class="fas fa-layer-group" style="color:#fb923c;font-size:9px;margin-right:3px;"></i>원지 구분</label>
-            <select class="form-select" id="c-wj-separate" style="max-width:280px;">
-              <option value="yes">원지 / 시트 분리 조합</option>
-              <option value="no">혼합 허용</option>
-            </select>
-            <span class="form-hint">원지 오더와 시트 오더를 분리하여 조합할지 여부</span>
-          </div>
+          <!-- 원지 구분 항목 삭제 — 조합유형(Roll/Sheet/Roll+Sheet/예외조합) 라디오 버튼으로 대체 -->
         </div>
       </div>
     </div>
@@ -7783,25 +7776,29 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
           <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
 
-          <!-- 조합 유형 필터 -->
+          <!-- 조합 유형 — 라디오 버튼 (단일 선택, 기본값: Roll 조합) -->
           <div style="display:flex;flex-direction:column;gap:3px;">
-            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">조합 유형</label>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">조합 유형 <span style="color:#f87171;">*</span></label>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-                title="원지(Roll) 오더로만 구성된 조합">
-                <input type="checkbox" id="sim-filter-roll" style="accent-color:#38bdf8;" checked onchange="onSimFilterChange()"> Roll 조합
+                title="포장정보가 Roll인 오더만 조합 대상">
+                <input type="radio" name="sim-combo-type" id="sim-ctype-roll" value="roll"
+                  style="accent-color:#38bdf8;" checked onchange="onSimComboTypeChange(this.value)"> Roll 조합
               </label>
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-                title="시트(Sheet) 오더로만 구성된 조합">
-                <input type="checkbox" id="sim-filter-sheet" style="accent-color:#c084fc;" checked onchange="onSimFilterChange()"> Sheet 조합
+                title="포장정보가 Sheet(SOK/BULK)인 오더만 조합 대상">
+                <input type="radio" name="sim-combo-type" id="sim-ctype-sheet" value="sheet"
+                  style="accent-color:#c084fc;" onchange="onSimComboTypeChange(this.value)"> Sheet 조합
               </label>
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-                title="Roll + Sheet 혼합 조합">
-                <input type="checkbox" id="sim-filter-mixed" style="accent-color:#34d399;" checked onchange="onSimFilterChange()"> Roll+Sheet 조합
+                title="Roll과 Sheet 오더를 혼합하여 조합">
+                <input type="radio" name="sim-combo-type" id="sim-ctype-mixed" value="mixed"
+                  style="accent-color:#34d399;" onchange="onSimComboTypeChange(this.value)"> Roll+Sheet 조합
               </label>
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text-muted);cursor:pointer;white-space:nowrap;"
-                title="예외 오더를 포함한 조합">
-                <input type="checkbox" id="sim-filter-exc" style="accent-color:#fb923c;" checked onchange="onSimFilterChange()"> 예외조합
+                title="예외오더분리규정에 속하는 오더만 조합 대상">
+                <input type="radio" name="sim-combo-type" id="sim-ctype-exc" value="exc"
+                  style="accent-color:#fb923c;" onchange="onSimComboTypeChange(this.value)"> 예외조합
               </label>
             </div>
           </div>
@@ -16336,7 +16333,7 @@ function getConstraints() {
     thresh889Double:Number(g('889-double-thresh')) || 889,
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
-    wjSeparate: g('wj-separate'),
+    wjSeparate: 'yes',  // 원지구분 항목 삭제 — 조합유형 라디오가 대체 (기본 yes 고정)
     // 구 호환성 유지 (excFlagged는 여전히 사용)
     excJapan:   false,
     excSpecial: false,
@@ -16878,6 +16875,7 @@ var _simCsetId   = 1                 // 선택된 제약조건 세트 ID
 var _simCsetName = '기본 제약조건'   // 선택된 제약조건 세트 이름 (이력 스냅샷용)
 var _simExcGroups = []               // 현재 세트의 exc 그룹 목록 캐시 [{id,name,...}]
 var _simExcRulesForRun = null        // 시뮬레이션 실행 시 적용할 exc 규칙 (null=전체 _excRules 사용)
+var _simComboType = 'roll'           // 조합유형 라디오 선택값: 'roll'|'sheet'|'mixed'|'exc'
 var _machinesCache = []          // 기계 마스터 전역 캐시 (loadMachine 시 갱신)
 var _rollLengthCache = []        // 원지(Roll) 길이 기준 캐시 (coreInch × basisWeight)
 
@@ -16894,6 +16892,31 @@ var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미
 /* ══════════════════════════════════════════
    시뮬레이션 — 제약조건 세트 & exc그룹 연동
 ══════════════════════════════════════════ */
+
+// 조합유형 라디오 변경 핸들러
+function onSimComboTypeChange(val) {
+  _simComboType = val || 'roll'
+  // 예외조합 선택 시: 예외분리규정 그룹 중 ID 가장 작은 항목 자동 선택
+  if (_simComboType === 'exc') {
+    var wrap = document.getElementById('sim-exc-groups-wrap')
+    if (wrap) {
+      var allCbs = wrap.querySelectorAll('input[type="checkbox"]')
+      // 현재 체크된 것이 하나도 없으면 첫 번째(가장 낮은 ID 순) 체크
+      var anyChecked = false
+      for (var i = 0; i < allCbs.length; i++) { if (allCbs[i].checked) { anyChecked = true; break } }
+      if (!anyChecked && allCbs.length > 0) {
+        // data-group-id 기준 가장 작은 값 찾기
+        var minIdx = 0
+        var minId = Number(allCbs[0].dataset.groupId || 9999)
+        for (var j = 1; j < allCbs.length; j++) {
+          var gid = Number(allCbs[j].dataset.groupId || 9999)
+          if (gid < minId) { minId = gid; minIdx = j }
+        }
+        allCbs[minIdx].checked = true
+      }
+    }
+  }
+}
 
 // 세트 드롭다운 초기화: _csetList 기반으로 옵션 렌더링, 현재 _simCsetId 선택
 function simInitCsetDropdown() {
@@ -17043,6 +17066,11 @@ async function loadSimulation() {
 
   // 제약조건 세트 드롭다운 초기화
   simInitCsetDropdown()
+
+  // 조합유형 라디오 기본값: Roll 조합
+  _simComboType = 'roll'
+  var rollRadio = document.getElementById('sim-ctype-roll')
+  if (rollRadio) rollRadio.checked = true
 
   // 기계 마스터 + Roll 길이 기준 캐시 갱신
   try {
@@ -19081,6 +19109,19 @@ async function simGenerate() {
   if (_fromEl) { _fromEl.value = fromISO; _fromEl.style.borderColor = '' }
   if (_toEl)   { _toEl.value   = toISO;   _toEl.style.borderColor   = '' }
 
+  // ── 조합유형 라디오 읽기 ──────────────────────────────────────────
+  var ctypeRadio = document.querySelector('input[name="sim-combo-type"]:checked')
+  _simComboType = ctypeRadio ? ctypeRadio.value : 'roll'
+
+  // 예외조합 선택 시 규정 그룹 필수 검증
+  if (_simComboType === 'exc') {
+    var excChecked = simGetCheckedExcGroupIds()
+    if (!excChecked || excChecked.length === 0) {
+      alertModal('입력 오류', '<div style="text-align:center;padding:8px 0;"><i class="fas fa-exclamation-triangle" style="font-size:32px;color:#f87171;margin-bottom:12px;display:block;"></i><span style="font-size:15px;font-weight:700;color:#f87171;">예외조합시 예외 분리 규정 그룹은 필수 입니다.</span></div>')
+      return
+    }
+  }
+
   const genBtn = document.getElementById('btn-sim-generate')
   if (genBtn) genBtn.disabled = true
 
@@ -19165,6 +19206,33 @@ async function simGenerate() {
     return
   }
 
+  // ── 조합유형별 오더 필터링 ──────────────────────────────────────
+  // Roll 조합: prodType=Roll (packCode='0') 오더만
+  // Sheet 조합: prodType이 Roll이 아닌 오더 (Ream/Bulk/Sheet 등, packCode≠'0')
+  // Roll+Sheet 조합: 구분 없이 전체
+  // 예외조합: 아래 2단계에서 exc 규칙에 매칭되는 오더만 (여기서는 전체 통과)
+  if (_simComboType === 'roll') {
+    allOrders = allOrders.filter(function(o) {
+      var pt = (o.prodType || '').toLowerCase()
+      return pt === 'roll'
+    })
+  } else if (_simComboType === 'sheet') {
+    allOrders = allOrders.filter(function(o) {
+      var pt = (o.prodType || '').toLowerCase()
+      return pt !== 'roll'
+    })
+  }
+  // mixed / exc: 필터 없음 (전체 대상)
+
+  if (allOrders.length === 0) {
+    simSetProgress(null, '')
+    if (genBtn) genBtn.disabled = false
+    var ctypeMsg = _simComboType === 'roll' ? 'Roll 오더' : _simComboType === 'sheet' ? 'Sheet 오더' : '해당 오더'
+    toast('선택된 조합유형(' + ctypeMsg + ')에 해당하는 판매오더가 없습니다.','warn')
+    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> 선택된 조합유형에 해당하는 판매오더가 없습니다.</td></tr>'
+    return
+  }
+
   // ── 2단계: 선택된 exc 그룹 규칙 로드 + 예외 오더 분리 처리 (30%)
   // DB 조회 시 plant/machineNo/basisWeight/status/createdDateFrom/createdDateTo 는 이미 적용됨
   // 프론트에서는 선택 세트의 exc 그룹 규칙 + 예외 플래그(isExcluded) 분리 처리
@@ -19222,11 +19290,22 @@ async function simGenerate() {
 
   simExcluded = []
   try {
-    simOrders = filtered.filter(o => {
-      const reason = isExcludedOrder(o)
-      if (reason) { simExcluded.push({...o, _excludeReason: reason}); return false }
-      return true
-    })
+    if (_simComboType === 'exc') {
+      // 예외조합: 예외오더분리규정에 해당하는 오더만 simOrders로 (역전)
+      simOrders = filtered.filter(o => {
+        const reason = isExcludedOrder(o)
+        return !!reason  // 예외 오더만 조합 대상
+      })
+      // 예외 오더에 해당하지 않는 오더는 simExcluded에 (정보용)
+      simExcluded = filtered.filter(o => !isExcludedOrder(o)).map(o => ({...o, _excludeReason: '예외조합 미해당'}))
+    } else {
+      // 일반 조합: 예외오더를 simExcluded로 분리
+      simOrders = filtered.filter(o => {
+        const reason = isExcludedOrder(o)
+        if (reason) { simExcluded.push({...o, _excludeReason: reason}); return false }
+        return true
+      })
+    }
   } catch(e) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
@@ -20031,17 +20110,10 @@ function switchSimTab(mode) {
   renderSimResult(simCombos, simUnassigned, true)
 }
 
-// ── onSimFilterChange: 조합 유형 필터 체크박스 변경 시 재렌더 ─────────────
+// ── onSimFilterChange: 하위 호환성 유지 (라디오 전환 후 직접 호출 없음)
 function onSimFilterChange() {
   if (!simCombos || !simCombos.length) return
   renderSimComboList(simCombos)
-  // 필터 후 통계 갱신 (화면에 표시된 조합 수 업데이트)
-  var list = document.getElementById('sim-combo-list')
-  var visibleCount = list ? list.querySelectorAll('[id^="combo-card-"]').length : 0
-  var countBadge = document.getElementById('sim-result-count')
-  if (countBadge) {
-    countBadge.textContent = visibleCount + ' / ' + simCombos.length + '개'
-  }
 }
 
 // ── switchSimTabStyleOnly: 알고리즘 재실행 없이 탭 스타일만 전환 ────────────
@@ -20278,35 +20350,10 @@ function renderSimComboList(combos) {
   const list = document.getElementById('sim-combo-list')
   if (!list) return
 
-  // ── 조합 유형 필터 적용 ─────────────────────────────────
-  var elRoll  = document.getElementById('sim-filter-roll');   var chkRoll  = elRoll  ? elRoll.checked  : true
-  var elSheet = document.getElementById('sim-filter-sheet');  var chkSheet = elSheet ? elSheet.checked : true
-  var elMixed = document.getElementById('sim-filter-mixed');  var chkMixed = elMixed ? elMixed.checked : true
-  var elExc   = document.getElementById('sim-filter-exc');    var chkExc   = elExc   ? elExc.checked   : true
-
-  var filtered = combos.filter(function(combo) {
-    // 조합 내 오더의 prodType으로 Roll/Sheet 여부 판단
-    var orders = combo.orders || []
-    var hasRoll  = orders.some(function(o) { return (o.prodType || '').toLowerCase() === 'roll' })
-    var hasSheet = orders.some(function(o) {
-      var pt = (o.prodType || '').toLowerCase()
-      return pt !== 'roll'  // Roll 이외 = Sheet류 (Ream, Bulk, Sheet 등)
-    })
-    var hasExc = orders.some(function(o) { return o.isExcluded === true })
-
-    var isRollOnly  = hasRoll  && !hasSheet
-    var isSheetOnly = !hasRoll && hasSheet
-    var isMixed     = hasRoll  && hasSheet
-
-    // 예외 조합은 별도 필터가 관리: 예외 포함 시 예외조합 체크 필요
-    if (hasExc && !chkExc) return false
-
-    if (isRollOnly  && !chkRoll)  return false
-    if (isSheetOnly && !chkSheet) return false
-    if (isMixed     && !chkMixed) return false
-
-    return true
-  })
+  // ── 조합 유형 필터 적용 (라디오 기반 — 결과 표시 필터는 항상 all 표시)
+  // 생성 단계에서 이미 조합유형별로 필터링된 오더로 조합을 만들었으므로
+  // 결과 리스트는 전부 표시 (체크박스 복수 필터 불필요)
+  var filtered = combos.slice()
 
   if (!filtered.length) {
     list.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-faint);"><i class="fas fa-filter" style="margin-right:6px;color:#6b7280;"></i>선택한 조합 유형에 해당하는 결과가 없습니다.</div>'; return
