@@ -22348,6 +22348,8 @@ function clearConfirmedOrderIds() {
   _confirmedOrderIds.clear()
   localStorage.removeItem('klean-aps-confirmed-order-ids')
   updateConfirmedIdsStatus()
+  // 시뮬레이션 화면이 confirmed 상태이면 generated로 전환 (확정 해제 동기화)
+  syncSimStateAfterConfirmClear()
   toast('확정 오더 목록이 초기화되었습니다.', 'ok')
 }
 
@@ -22363,6 +22365,10 @@ function removeConfirmedOrderIds(orderNos) {
     localStorage.removeItem('klean-aps-confirmed-order-ids')
   }
   updateConfirmedIdsStatus()
+  // 확정된 오더가 모두 제거됐으면 시뮬레이션 화면 확정 상태도 해제
+  if (_confirmedOrderIds.size === 0) {
+    syncSimStateAfterConfirmClear()
+  }
 }
 
 // 확정 오더 상태 UI 갱신
@@ -22465,19 +22471,28 @@ async function simRegisterPatterns() {
 
 function simUnconfirm() {
   if (simState !== 'confirmed') return
-  // 세션 코드 초기화 (확정 취소 → 재확정 시 새 코드 발급)
+  syncSimStateAfterConfirmClear()
+  toast('확정이 취소되었습니다. 조합을 수정하거나 재확정할 수 있습니다.','ok')
+}
+
+// 확정 해제 시 시뮬레이션 화면 상태 동기화 공통 헬퍼
+// shUnconfirm / clearConfirmedOrderIds / removeConfirmedOrderIds / simUnconfirm 공용
+function syncSimStateAfterConfirmClear() {
+  if (simState !== 'confirmed') return
+  // 세션 코드 초기화 (재확정 시 새 코드 발급)
   currentSimCode = ''
-  const codeEl = document.getElementById('sim-session-code')
+  var codeEl = document.getElementById('sim-session-code')
   if (codeEl) { codeEl.textContent = ''; codeEl.style.display = 'none' }
-  const titleCodeEl = document.getElementById('sim-result-simcode')
+  var titleCodeEl = document.getElementById('sim-result-simcode')
   if (titleCodeEl) { titleCodeEl.textContent = ''; titleCodeEl.style.display = 'none' }
+  var csetBadgeEl = document.getElementById('sim-result-cset-badge')
+  if (csetBadgeEl) { csetBadgeEl.textContent = ''; csetBadgeEl.style.display = 'none' }
   // 드롭다운·체크박스 잠금 해제
   var csetSel = document.getElementById('sim-cset-select')
   if (csetSel) csetSel.disabled = false
   var excCbs = document.querySelectorAll('#sim-exc-groups-wrap input[type="checkbox"]')
   for (var i = 0; i < excCbs.length; i++) excCbs[i].disabled = false
   setSimState('generated')
-  toast('확정이 취소되었습니다. 조합을 수정하거나 재확정할 수 있습니다.','ok')
 }
 
 // ── 점보롤 오더 번호 시퀀스 (프론트 로컬)
