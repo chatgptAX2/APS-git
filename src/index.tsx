@@ -21916,8 +21916,8 @@ function mcAddOrder(orderId) {
     // ── 연쇄 처리: 원래 조합 해소 ──────────────────────────────
     // 1) 나머지 오더 미배치로 복원
     cascadeOrders.forEach(function(o) {
-      var uid = o.sapOrderNo || o.orderId
-      if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+      // orderId(DB 고유키)로 중복 체크
+      if (!simUnassigned.find(function(u) { return u.orderId === o.orderId })) {
         o._unassignedReason = '조합 #' + ownerCombo.comboId + ' 해소 (수기 조합 편입)'
         simUnassigned.push(o)
       }
@@ -21948,8 +21948,9 @@ function mcAddOrder(orderId) {
   if (!o) return
 
   // ── 미배치 목록에서 즉시 제거 (선택된 오더는 미배치에서 빠져야 함) ──
-  var addUid = o.sapOrderNo || o.orderId
-  simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== addUid })
+  // orderId(DB 고유키)로 비교 — sapOrderNo(오더번호) 비교 시 동일 오더번호의 다른 품목까지 제거되는 버그 방지
+  var addOid = o.orderId
+  simUnassigned = simUnassigned.filter(function(u) { return u.orderId !== addOid })
 
   var newIdx = _editComboOrders.length
   _editComboOrders.push(o)
@@ -21991,8 +21992,8 @@ function mcRemoveOrder(idx) {
 
   // ── 제외된 오더를 즉시 미배치로 복원 ──────────────────────────────
   if (removed) {
-    var uid = removed.sapOrderNo || removed.orderId
-    var alreadyIn = simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })
+    // orderId(DB 고유키)로 중복 체크 — sapOrderNo 비교 시 동일 오더번호 다른 품목을 중복으로 오판하는 버그 방지
+    var alreadyIn = simUnassigned.find(function(u) { return u.orderId === removed.orderId })
     if (!alreadyIn) {
       removed._unassignedReason = '수기 조합에서 제거'
       simUnassigned.push(removed)
