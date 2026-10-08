@@ -19128,8 +19128,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // topN.length ≤ 4이므로 최대 4^4 = 256 케이스 탐색
       var _tLen = topN.length
       // 각 오더별 최대 배폭 배수 사전 계산
+      // mustDouble 오더(noprodLimit 이하, BFD에서 ×2 proxy 고정) → 최대 2로 캡핑
+      // 이를 초과하면 Fix4 bestPossible이 BFD 실제 처리보다 낙관적으로 계산되어 오판 발생
+      var _noprod_ = c.noprodLimit || 625
+      var _thresh545_ = c.thresh545 != null ? c.thresh545 : 545
       var _maxNArr = topN.map(function(w) {
         if (w >= thresh889_) return 1  // N배폭 불가 기준 이상
+        var isMustDouble_ = (w < _thresh545_) || (w <= _noprod_)
+        if (isMustDouble_) return 2    // mustDouble: BFD proxy ×2 고정에 맞춰 상한 2
         return Math.min(mxPok, Math.floor((mxW + mimi_) / (w + mimi_)))
       })
       // 재귀 완전탐색: 각 오더에 배폭 배수(1~maxN_i)를 독립 할당
