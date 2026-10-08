@@ -3016,7 +3016,7 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
       totalTon    : combo.totalTon,
       lossRate    : combo.lossRate,
       orderCount  : combo.orders?.length || 0,
-      orderNos    : JSON.stringify(combo.orders?.map((o: any) => o.sapOrderNo) || []),
+      orderNos    : JSON.stringify(combo.orders?.map((o: any) => (o.sapOrderNo && o.sapItemNo ? o.sapOrderNo + '|' + o.sapItemNo : o.sapOrderNo || o.orderId || '')) || []),
       status      : 'CONFIRMED',
       jumboOrderNo: null,
       confirmedAt : ts,
@@ -3074,6 +3074,7 @@ app.patch('/klean-aps-api/sim-sessions/:code/unconfirm', async (c) => {
   header.unconfirmedBy   = '사용자'  // 추후 실 사용자 정보로 교체
 
   // 해당 세션 디테일의 모든 orderNos 수집 (미배치 복원용)
+  // orderNos는 'sapOrderNo|sapItemNo' 복합키 형태로 저장됨
   const sessionDetails = simDetails.filter(d => d.simCode === code)
   const allOrderNos: string[] = []
   sessionDetails.forEach(d => {
@@ -19358,7 +19359,7 @@ async function simGenerate() {
   if (_confirmedOrderIds.size > 0) {
     var beforeExclCount = filtered.length
     filtered = filtered.filter(function(o) {
-      var id = o.sapOrderNo || o.orderId
+      var id = (o.sapOrderNo && o.sapItemNo) ? o.sapOrderNo + '|' + o.sapItemNo : o.sapOrderNo || o.orderId
       return !_confirmedOrderIds.has(id)
     })
     var excludedByConfirm = beforeExclCount - filtered.length
@@ -22322,7 +22323,7 @@ function saveConfirmedOrderIds(combos) {
   combos.forEach(function(cb) {
     if (cb.orders) {
       cb.orders.forEach(function(o) {
-        var id = o.sapOrderNo || o.orderId
+        var id = (o.sapOrderNo && o.sapItemNo) ? o.sapOrderNo + '|' + o.sapItemNo : o.sapOrderNo || o.orderId
         if (id) _confirmedOrderIds.add(id)
       })
     }
