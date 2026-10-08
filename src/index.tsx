@@ -17709,10 +17709,11 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         })
         if (!available.length) return
 
-        // mustDouble: thresh545(545mm) 미만 또는 noProdLim(625mm) 이하 → 반드시 배폭만
+        // mustDouble: thresh545(545mm) 미만 → 반드시 배폭만 (제약조건 "배폭필수 조건 지폭 미만")
         // tryDouble:  mustDouble 아니고, pw < thresh889 이고, 배폭 후 점보롤(pw*2+mimi)이 maxW 이하면 배폭 우선 시도 → 불가 시 BFD fallback
         // 일반:       pw ≥ thresh889(N배폭 불가 기준) 또는 배폭하면 maxW 초과하는 오더 → BFD 일반 조합만
-        var mustDouble = (pw < thresh545) || (pw <= noProdLim)
+        // ※ noProdLim(625mm 이하)은 "단독 생산 불가" 제약 — mustDouble과 별개, 혼폭 조합 시 1폭 참여 가능
+        var mustDouble = (pw < thresh545)
         // ★ 핵심: pw >= thresh889 이면 tryDouble 금지 (N배폭 생산 불가 기준 위반)
         var tryDouble  = !mustDouble && (pw < thresh889) && ((pw * 2 + mimi) <= maxW)
 
@@ -19128,13 +19129,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // topN.length ≤ 4이므로 최대 4^4 = 256 케이스 탐색
       var _tLen = topN.length
       // 각 오더별 최대 배폭 배수 사전 계산
-      // mustDouble 오더(noprodLimit 이하, BFD에서 ×2 proxy 고정) → 최대 2로 캡핑
-      // 이를 초과하면 Fix4 bestPossible이 BFD 실제 처리보다 낙관적으로 계산되어 오판 발생
-      var _noprod_ = c.noprodLimit || 625
+      // mustDouble 오더(thresh545 미만, BFD에서 ×2 proxy 고정) → 최대 2로 캡핑
+      // ※ noProdLim(625 이하)은 mustDouble 아님 — 혼폭 조합 시 1폭 참여 가능
       var _thresh545_ = c.thresh545 != null ? c.thresh545 : 545
       var _maxNArr = topN.map(function(w) {
         if (w >= thresh889_) return 1  // N배폭 불가 기준 이상
-        var isMustDouble_ = (w < _thresh545_) || (w <= _noprod_)
+        var isMustDouble_ = (w < _thresh545_)
         if (isMustDouble_) return 2    // mustDouble: BFD proxy ×2 고정에 맞춰 상한 2
         return Math.min(mxPok, Math.floor((mxW + mimi_) / (w + mimi_)))
       })
