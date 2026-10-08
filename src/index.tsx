@@ -17716,15 +17716,27 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // ★ 핵심: pw >= thresh889 이면 tryDouble 금지 (N배폭 생산 불가 기준 위반)
         var tryDouble  = !mustDouble && (pw < thresh889) && ((pw * 2 + mimi) <= maxW)
 
-        // 배폭 N 결정: 기계 특성상 항상 2배폭만 허용
-        var dwidthN = 2  // 2배폭 고정 (3배폭·4배폭 불가)
+        // 배폭 N 결정: mustDouble 오더는 maxW 이하에서 가능한 최대 N 동적 결정 (2~maxPok)
+        // tryDouble: 2배폭 고정 (선택배폭이므로 2배폭 시도만)
+        var dwidthN = 2  // 기본값 2
+        if (mustDouble) {
+          // mustDouble(협폭): pw*N+mimi*(N-1) ≤ maxW 범위에서 최대 N 탐색
+          // 최소 2배폭은 보장, maxPok까지 허용
+          var _bestMustN = 2
+          for (var _n = 2; _n <= maxPok; _n++) {
+            var _tryW = pw * _n + mimi * (_n - 1)
+            if (_tryW <= maxW) _bestMustN = _n
+            else break
+          }
+          dwidthN = _bestMustN
+        }
 
         // evalPw: 배폭 시도 대상은 점보롤 기준(pw×N+mimi×(N-1)), 일반은 pw 그대로
         var evalPw = (mustDouble || tryDouble) ? (pw * dwidthN + mimi * (dwidthN - 1)) : pw
 
         // ── [규칙1] 배폭 불가 판정 ────────────────────────────────────────────
         // ■ 일반폭 (evalPw=pw): pw ≥ thresh889(899) → N배폭하면 maxW 초과 → BFD fallback
-        // ■ mustDouble/tryDouble (evalPw=pw*2+mimi): 점보롤 폭 기준으로 maxW 초과 여부 체크
+        // ■ mustDouble/tryDouble (evalPw=pw*N+mimi*(N-1)): 점보롤 폭 기준으로 maxW 초과 여부 체크
         //   - 단순히 evalPw >= thresh889 로 막으면 안 됨!
         //     예) 525mm → evalPw=1080mm → 1080 >= 899 → 배폭 불가 판정하면 오류!
         //   - 올바른 체크: evalPw > maxW (점보롤이 기계 최대폭 초과할 때만 불가)
