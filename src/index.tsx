@@ -18978,6 +18978,28 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   })()
   // ── repackPass v3 종료 ──────────────────────────────────────
 
+  // ── [Filter] 최소지폭 미달 / 최대지폭 초과 조합 제거 ─────────────
+  // belowMinWidth=true 또는 widthSum > maxWidth 인 조합은 생성 자체를 막음
+  // 해당 조합의 오더들은 unassignedFromBelowMin 에 수집해 나중에 unassigned에 병합
+  var unassignedFromInvalid = []
+  var validCombos = []
+  combos.forEach(function(cb) {
+    var isAboveMax = cb.widthSum > cb.maxWidth
+    if (cb.belowMinWidth || isAboveMax) {
+      var reason = cb.belowMinWidth
+        ? ('최소지폭 미달 (' + cb.widthSum + 'mm < ' + (cb.minWidth||0) + 'mm) — 조합 생성 불가')
+        : ('최대지폭 초과 (' + cb.widthSum + 'mm > ' + cb.maxWidth + 'mm) — 조합 생성 불가')
+      cb.orders.forEach(function(o) {
+        if (!o._unassignedReason) o._unassignedReason = reason
+        unassignedFromInvalid.push(o)
+      })
+    } else {
+      validCombos.push(cb)
+    }
+  })
+  combos = validCombos
+  // ── [Filter] 종료 ───────────────────────────────────────────
+
   // ── 각 콤보에 productivityScore 부여 ────────────────────────
   combos.forEach(function(cb) {
     var pc = cb.pokCount || (cb.orders ? cb.orders.length : 1)
@@ -18998,6 +19020,16 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   })
   var unassigned = orders.filter(function(o) {
     return !assignedIds[o.orderId || o.sapOrderNo]
+  })
+  // 최소지폭 미달 / 최대지폭 초과로 제거된 조합의 오더를 unassigned에 병합 (중복 방지)
+  var unassignedIdSet = {}
+  unassigned.forEach(function(o) { unassignedIdSet[o.orderId || o.sapOrderNo] = true })
+  unassignedFromInvalid.forEach(function(o) {
+    var key = o.orderId || o.sapOrderNo
+    if (!unassignedIdSet[key]) {
+      unassignedIdSet[key] = true
+      unassigned.push(o)
+    }
   })
 
   // ── [Fix2+3] 미배치 오더에 정확한 사유 태깅 ────────────────────
