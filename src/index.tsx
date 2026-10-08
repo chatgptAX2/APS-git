@@ -3051,6 +3051,46 @@ app.patch('/klean-aps-api/sim-sessions/:code/confirm', async (c) => {
   return c.json({ success: true, simCode: code, confirmedCombos: ids.length })
 })
 
+// 세션 확정 취소 (shUnconfirm 호출 시 — CONFIRMED → UNCONFIRMED)
+// 세션을 삭제하지 않고 UNCONFIRMED 상태로 변경하여 이력을 보존하고,
+// 포함된 오더 번호 목록을 반환하여 프론트엔드에서 _confirmedOrderIds 복원에 사용
+app.patch('/klean-aps-api/sim-sessions/:code/unconfirm', async (c) => {
+  const code   = c.req.param('code')
+  const header = simHeaders.find(h => h.simCode === code)
+  if (!header) return c.json({ success: false, message: '세션 없음' }, 404)
+  if (header.status === 'SENT')
+    return c.json({ success: false, message: 'SAP 전송 완료된 세션은 확정취소 할 수 없습니다.' }, 400)
+  if (header.status === 'UNCONFIRMED')
+    return c.json({ success: false, message: '이미 확정취소된 세션입니다.' }, 400)
+
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const now  = new Date()
+  const ts   = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+
+  // 상태 변경 및 취소 이력 기록
+  header.status          = 'UNCONFIRMED'
+  header.unconfirmedAt   = ts
+  header.unconfirmedBy   = '사용자'  // 추후 실 사용자 정보로 교체
+
+  // 해당 세션 디테일의 모든 orderNos 수집 (미배치 복원용)
+  const sessionDetails = simDetails.filter(d => d.simCode === code)
+  const allOrderNos: string[] = []
+  sessionDetails.forEach(d => {
+    let nos: string[] = []
+    try { nos = JSON.parse(d.orderNos || '[]') } catch(_) {}
+    nos.forEach(no => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
+  })
+
+  return c.json({
+    success      : true,
+    simCode      : code,
+    unconfirmedAt: ts,
+    orderNos     : allOrderNos,   // 프론트엔드 _confirmedOrderIds 복원용
+    message      : '확정취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
+  })
+})
+
 // 세션 전송완료 (shSendOrder 호출 시 — SENT)
 app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
   const code   = c.req.param('code')
@@ -8324,6 +8364,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <select id="sh-filter-status" class="inp" onchange="applySimHistoryFilter()">
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
+            <option value="UNCONFIRMED">확정취소</option>
             <option value="SENT">SAP전송</option>
           </select>
         </div>
@@ -8396,6 +8437,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button onclick="closeSimHistoryDetail()" style="margin-left:10px;padding:2px 8px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
             <i class="fas fa-times"></i>
           </button>
+        </div>
+        <div id="sh-unconf-banner" style="display:none;align-items:center;gap:8px;padding:8px 14px;background:#2d1a00;border-bottom:1px solid #f59e0b44;font-size:12px;color:#f59e0b;">
+          <i class="fas fa-undo"></i>
+          <span>이 세션은 확정 취소되었습니다. 포함된 오더는 미배치 상태로 복원되어 재시뮬레이션에 사용 가능합니다.</span>
+          <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">취소일시: <span id="sh-unconf-at"></span></span>
         </div>
         <div style="overflow-x:auto;max-height:400px;overflow-y:auto;">
           <table class="data-table">
@@ -10231,6 +10277,8 @@ function renderSimHistoryTable(list) {
     // 상태 뱃지
     const statusBadge = h.status === 'SENT'
       ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
+      : h.status === 'UNCONFIRMED'
+      ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
       : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
     // 호기/평량 표시
@@ -10288,7 +10336,7 @@ async function loadSimHistoryDetail(simCode) {
     _shCurrentCode = simCode
     _shCurrentSess = header
 
-    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT: 둘 다 X
+    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT/UNCONFIRMED: 둘 다 X
     const unconfBtn = document.getElementById('sh-btn-unconfirm')
     const orderBtn  = document.getElementById('sh-btn-order')
     const isConfirmed = header.status === 'CONFIRMED'
@@ -10299,6 +10347,18 @@ async function loadSimHistoryDetail(simCode) {
     if (codeEl) codeEl.textContent = simCode
     if (badge)  badge.textContent  = details.length + ' 건'
     panel.style.display = 'block'
+
+    // UNCONFIRMED 상태 안내 배너 갱신
+    var unconfBanner = document.getElementById('sh-unconf-banner')
+    if (unconfBanner) {
+      if (header.status === 'UNCONFIRMED') {
+        unconfBanner.style.display = 'flex'
+        var unconfAtEl = document.getElementById('sh-unconf-at')
+        if (unconfAtEl) unconfAtEl.textContent = header.unconfirmedAt || ''
+      } else {
+        unconfBanner.style.display = 'none'
+      }
+    }
 
     // 디테일 패널로 스크롤
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -10326,6 +10386,8 @@ async function loadSimHistoryDetail(simCode) {
       // 상태 뱃지
       const statusBadge = d.status === 'SENT'
         ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
+        : d.status === 'UNCONFIRMED'
+        ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
         : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
       // Loss 색상
@@ -10401,17 +10463,31 @@ async function shUnconfirm() {
   if (!_shCurrentSess || _shCurrentSess.status !== 'CONFIRMED') {
     toast('CONFIRMED 상태인 세션만 확정취소 할 수 있습니다.', 'info'); return
   }
-  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까? 취소 후에는 해당 세션이 삭제됩니다.')) return
+  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까? 취소하면 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
-    // 세션 삭제 API (CONFIRMED → 삭제 허용)
-    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + _shCurrentCode, { method: 'DELETE' })
+    // 세션 상태를 UNCONFIRMED로 변경 (삭제하지 않고 이력 보존)
+    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + _shCurrentCode + '/unconfirm', { method: 'PATCH' })
     const json = await res.json()
     if (!json.success) throw new Error(json.message || 'API 오류')
 
-    toast('[' + _shCurrentCode + '] 확정취소 완료. 세션이 삭제되었습니다.', 'ok')
-    closeSimHistoryDetail()
-    await loadSimHistory()   // 목록 새로고침
+    // ── 핵심: 해당 세션의 오더들을 _confirmedOrderIds에서 제거 → 미배치 복원 ──
+    if (json.orderNos && json.orderNos.length) {
+      removeConfirmedOrderIds(json.orderNos)
+    }
+
+    // 로컬 _shCurrentSess 상태도 즉시 갱신
+    _shCurrentSess.status        = 'UNCONFIRMED'
+    _shCurrentSess.unconfirmedAt = json.unconfirmedAt || ''
+
+    // 확정취소 버튼 비활성화 (이미 취소됨)
+    var unconfBtn = document.getElementById('sh-btn-unconfirm')
+    var orderBtn  = document.getElementById('sh-btn-order')
+    if (unconfBtn) unconfBtn.disabled = true
+    if (orderBtn)  orderBtn.disabled  = true
+
+    toast('[' + _shCurrentCode + '] 확정취소 완료. 오더 ' + (json.orderNos ? json.orderNos.length : 0) + '건이 미배치로 복원되었습니다.', 'ok')
+    await loadSimHistory()   // 목록 새로고침 (상태 배지 갱신)
   } catch(e) {
     alertModal('오류', '확정취소 실패: ' + e.message)
   }
@@ -22272,6 +22348,20 @@ function clearConfirmedOrderIds() {
   localStorage.removeItem('klean-aps-confirmed-order-ids')
   updateConfirmedIdsStatus()
   toast('확정 오더 목록이 초기화되었습니다.', 'ok')
+}
+
+// 특정 오더 ID들을 _confirmedOrderIds에서 제거 (확정 취소 시 미배치 복원용)
+function removeConfirmedOrderIds(orderNos) {
+  if (!orderNos || !orderNos.length) return
+  orderNos.forEach(function(id) { _confirmedOrderIds.delete(id) })
+  // localStorage 갱신
+  var arr = Array.from(_confirmedOrderIds)
+  if (arr.length > 0) {
+    localStorage.setItem('klean-aps-confirmed-order-ids', JSON.stringify(arr))
+  } else {
+    localStorage.removeItem('klean-aps-confirmed-order-ids')
+  }
+  updateConfirmedIdsStatus()
 }
 
 // 확정 오더 상태 UI 갱신
