@@ -19115,10 +19115,28 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // N배폭으로 달성 가능한 최대폭 = pw * maxPok + mimi * (maxPok-1)
       var maxNpok = Math.min(mxPok, Math.floor((mxW + mimi_) / (pw + mimi_)))
       var bestDoubleW = pw * maxNpok + mimi_ * (maxNpok - 1)
-      // 여러 오더 조합으로 달성 가능한 최대폭도 계산
+      // 여러 오더 조합으로 달성 가능한 최대폭 계산 (배폭 가능성 포함)
+      // ─ 기본: topN 오더들을 1폭 그대로 합산
       var sortedWidths = grpWidths.slice().sort(function(a,b){return b-a})
       var topN = sortedWidths.slice(0, mxPok)
       var bestTotal = topN.reduce(function(s, w, i) { return s + w + (i > 0 ? mimi_ : 0) }, 0)
+      // ─ 배폭 고려: topN 내 오더 하나를 N배폭으로 대체했을 때의 최대 합산
+      // thresh889 미만 오더는 배폭 가능 → 배폭 적용 시 최대폭으로 대체
+      var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+      for (var _di = 0; _di < topN.length; _di++) {
+        var _dw = topN[_di]
+        if (_dw >= thresh889_) continue   // N배폭 불가 기준 이상 → 배폭 불가
+        var _maxN = Math.min(mxPok, Math.floor((mxW + mimi_) / (_dw + mimi_)))
+        if (_maxN < 2) continue
+        var _dWidthW = _dw * _maxN + mimi_ * (_maxN - 1)
+        // 이 오더를 배폭으로 대체하고 나머지는 1폭으로 채운 슬롯 수
+        // 배폭 오더 1개가 _maxN 슬롯을 차지 → 남은 슬롯 = mxPok - _maxN
+        var _slotsLeft = mxPok - _maxN
+        var _restWidths = topN.filter(function(_, j){ return j !== _di }).slice(0, _slotsLeft)
+        var _restSum = _restWidths.reduce(function(s, w, i){ return s + w + (i > 0 ? mimi_ : 0) }, 0)
+        var _candidate = _dWidthW + (_restSum > 0 ? mimi_ + _restSum : 0)
+        if (_candidate > bestTotal) bestTotal = _candidate
+      }
       var bestPossible = Math.max(bestDoubleW, bestTotal)
       if (bestPossible < mnW) {
         o._unassignedReason = '그룹 내 최소지폭(' + mnW + 'mm) 달성불가' +
