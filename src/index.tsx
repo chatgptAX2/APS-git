@@ -16888,6 +16888,8 @@ var _mcDoubleWidthN  = 0           // 수기조합 배폭 배수 (0=없음, 2/3/
 var _mcOrderDwidthMap = {}         // 항목별 배폭 배수: key=idx, value=N(1~4, 1=1배=배폭없음)
 var _mcOrderMimiMap = {}           // 항목별 미미값: key=idx, value=mm수치 (기본값: getConstraints().mimi)
 var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미배치 / 'assigned'=배치된 오더
+var _snapUnassigned = null         // 모달 열릴 때 simUnassigned 스냅샷 (취소 시 원복용)
+var _snapCombos = null             // 모달 열릴 때 simCombos 스냅샷 (취소 시 원복용)
 
 /* ══════════════════════════════════════════
    시뮬레이션 — 제약조건 세트 & exc그룹 연동
@@ -21409,6 +21411,12 @@ function openManualComboModal(comboId, preSelected) {
   var modal = document.getElementById('manual-combo-modal')
   if (!modal) return
 
+  // ── 편집 시작 스냅샷: 취소 시 원복을 위해 현재 simUnassigned / simCombos 상태 저장 ──
+  _snapUnassigned = simUnassigned ? simUnassigned.slice() : []
+  _snapCombos = simCombos ? simCombos.map(function(cb) {
+    return Object.assign({}, cb, { orders: cb.orders ? cb.orders.slice() : [] })
+  }) : []
+
   // 편집 vs 신규 레이블
   var title = document.getElementById('manual-combo-modal-title')
   var saveLabel = document.getElementById('mc-save-label')
@@ -21483,12 +21491,28 @@ function openManualComboModal(comboId, preSelected) {
 function closeManualComboModal() {
   var modal = document.getElementById('manual-combo-modal')
   if (modal) modal.style.display = 'none'
+
+  // 취소 원복: 모달 열 때 저장한 스냅샷으로 simUnassigned / simCombos 복원
+  if (_snapUnassigned !== null) {
+    simUnassigned = _snapUnassigned.slice()
+    _snapUnassigned = null
+  }
+  if (_snapCombos !== null) {
+    simCombos = _snapCombos.slice()
+    _snapCombos = null
+  }
+
   _editComboId = null
   _editComboOrders = []
   _mcDoubleWidthN = 0
   _mcOrderDwidthMap = {}
   _mcOrderMimiMap = {}
   _mcTab = 'unassigned'
+
+  // 취소 후 미배치 패널 UI 동기화
+  renderSimUnassigned(simUnassigned)
+  var unassignedPanel = document.getElementById('sim-unassigned-panel')
+  if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
 }
 
 // 수기조합 모달 — 탭 전환
@@ -21762,6 +21786,10 @@ function mcAddOrder(orderId) {
   }
   if (!o) return
 
+  // ── 미배치 목록에서 즉시 제거 (선택된 오더는 미배치에서 빠져야 함) ──
+  var addUid = o.sapOrderNo || o.orderId
+  simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== addUid })
+
   var newIdx = _editComboOrders.length
   _editComboOrders.push(o)
   _mcOrderDwidthMap[newIdx] = 1
@@ -21769,17 +21797,19 @@ function mcAddOrder(orderId) {
 
   renderMcAvailable()
   renderMcSelected()
-  // 타 조합 해소가 있었으면 조합 카드도 갱신
+  // 타 조합 해소 또는 미배치 추가가 있었으면 조합 카드 + 미배치 패널 갱신
   if (ownerCombo) {
     renderSimResult(simCombos, simUnassigned, true)
-    renderSimUnassigned(simUnassigned)
-    var unassignedPanel = document.getElementById('sim-unassigned-panel')
-    if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
   }
+  renderSimUnassigned(simUnassigned)
+  var unassignedPanel = document.getElementById('sim-unassigned-panel')
+  if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
 }
 
 // 오더 제거 (Selected에서 제거)
 function mcRemoveOrder(idx) {
+  var removed = _editComboOrders[idx]
+
   _editComboOrders.splice(idx, 1)
   // dwidthMap 재정렬: 제거된 idx 이후 항목들을 앞으로 당김
   var newMap = {}
@@ -21797,6 +21827,21 @@ function mcRemoveOrder(idx) {
   })
   _mcOrderDwidthMap = newMap
   _mcOrderMimiMap = newMimiMap
+
+  // ── 제외된 오더를 즉시 미배치로 복원 ──────────────────────────────
+  if (removed) {
+    var uid = removed.sapOrderNo || removed.orderId
+    var alreadyIn = simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })
+    if (!alreadyIn) {
+      removed._unassignedReason = '수기 조합에서 제거'
+      simUnassigned.push(removed)
+    }
+    // 미배치 패널 즉시 갱신
+    renderSimUnassigned(simUnassigned)
+    var unassignedPanel = document.getElementById('sim-unassigned-panel')
+    if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
+  }
+
   renderMcAvailable()
   renderMcSelected()
 }
@@ -22142,6 +22187,10 @@ function saveManualCombo() {
 
   // 연쇄 해소로 조합이 중간에 빠졌을 경우 comboId 재정렬
   simCombos.forEach(function(c, i) { c.comboId = i + 1 })
+
+  // 저장 성공 → 스냅샷 클리어 (closeManualComboModal의 원복 방지)
+  _snapUnassigned = null
+  _snapCombos = null
 
   closeManualComboModal()
   renderSimResult(simCombos, simUnassigned, true)
