@@ -20624,9 +20624,10 @@ function _buildComboCardHtml(combo) {
       } catch(e) { return null }
     })()
     var widthBars
-    if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
+    if (!combo._isManual && _nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
       // N폭 배폭 조합: 각 지폭 + 미미 표시 + 그룹 뱃지
       // _isDWidthMixed(DWIDTH-BFD 혼폭): 배폭proxy+일반오더 혼합이므로 일반 경로(else)로 처리
+      // 수기조합(_isManual)은 _nwInfo 무시 — _orderDwidthMap 기반으로 else 분기에서 처리
       var _mimi = _nwInfo.mimi != null ? _nwInfo.mimi : 30
       var _bars = _nwInfo.widths.map(function(w, idx) {
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--badge-dwidth-bg);border:1px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);">'+
@@ -20678,18 +20679,21 @@ function _buildComboCardHtml(combo) {
             '<span style="font-size:9px;opacity:.7;margin-left:2px;">점보</span>'+
           '</span>'
         }
-        var dwInfoBar = enrichDoubleWidthInfo(o, _mach)
-        if (dwInfoBar._isDoubleWidth) {
-          // 배폭 오더: N폭 배폭과 동일한 인라인 chip 스타일 — 450mm×2 +30
-          var _dw_jumbo  = dwInfoBar._jumboWidth  || (pw * 2 + _mimi4bar)
-          var _dw_mimi   = dwInfoBar._jumboWidth  ? (dwInfoBar._jumboWidth - pw * 2) : _mimi4bar
-          var _dw_len    = dwInfoBar._prodLength
-          // chip 자체: 450mm ×2 +30 (인라인, N폭 배폭 chip과 동일 스타일)
-          return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--badge-dwidth-bg);border:1px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);white-space:nowrap;">'+
-            pw.toLocaleString()+'mm'+
-            '<sup style="font-size:10px;font-weight:700;">×2</sup>'+
-            '<span style="font-size:11px;font-weight:600;opacity:.85;margin-left:3px;">+'+_dw_mimi+'</span>'+
-          '</span>'
+        // 수기조합(manualDn=1)은 enrichDoubleWidthInfo 호출 차단 — 입력한 배폭 설정만 신뢰
+        if (!combo._isManual) {
+          var dwInfoBar = enrichDoubleWidthInfo(o, _mach)
+          if (dwInfoBar._isDoubleWidth) {
+            // 배폭 오더: N폭 배폭과 동일한 인라인 chip 스타일 — 450mm×2 +30
+            var _dw_jumbo  = dwInfoBar._jumboWidth  || (pw * 2 + _mimi4bar)
+            var _dw_mimi   = dwInfoBar._jumboWidth  ? (dwInfoBar._jumboWidth - pw * 2) : _mimi4bar
+            var _dw_len    = dwInfoBar._prodLength
+            // chip 자체: 450mm ×2 +30 (인라인, N폭 배폭 chip과 동일 스타일)
+            return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--badge-dwidth-bg);border:1px solid var(--badge-dwidth-brd);border-radius:6px;font-size:13px;font-weight:800;color:var(--badge-dwidth-txt);white-space:nowrap;">'+
+              pw.toLocaleString()+'mm'+
+              '<sup style="font-size:10px;font-weight:700;">×2</sup>'+
+              '<span style="font-size:11px;font-weight:600;opacity:.85;margin-left:3px;">+'+_dw_mimi+'</span>'+
+            '</span>'
+          }
         }
         return '<span style="display:inline-block;padding:5px 12px;margin:2px;background:var(--bg-input);border:1.5px solid var(--border);border-radius:6px;font-size:14px;font-weight:800;color:var(--text-main);">'+
           pw.toLocaleString()+'mm</span>'
@@ -21103,8 +21107,9 @@ function _buildComboCardHtml(combo) {
                 } catch(e) { return null }
               })()
 
-              if (_nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
+              if (!combo._isManual && _nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
                 // N폭 배폭 조합 (validateNWidthGroup 통과)
+                // 수기조합(_isManual)은 _nwInfo 무시 — 최하단 else(_orderDwidthMap 기반) 분기로
                 _wcJumbo = _nwInfo.jumboWidth
                 _wcLen   = _wcCalcLen  // 콤보 전체 생산길이 (nWidth로 나누지 않은 값)
                 _wcNw    = _nwInfo.nWidth
@@ -21174,7 +21179,9 @@ function _buildComboCardHtml(combo) {
                   _wcLen   = _wcCalcLen
                   _wcNw    = _manualDn
                   _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
-                } else {
+                } else if (!combo._isManual) {
+                  // 비수기조합(자동 시뮬 조합)만 enrichDoubleWidthInfo 호출
+                  // 수기조합은 _orderDwidthMap을 신뢰 → enrichDoubleWidthInfo 차단
                   var dwInfo = enrichDoubleWidthInfo(o, _machinesCache || [])
                   if (dwInfo._isDoubleWidth) {
                     // 단독 2배폭
@@ -21189,6 +21196,12 @@ function _buildComboCardHtml(combo) {
                     _wcNw    = 0
                     _wcBg    = ''
                   }
+                } else {
+                  // 수기조합 × 1폭 — enrichDoubleWidthInfo 호출 없이 원폭 그대로
+                  _wcJumbo = origPw
+                  _wcLen   = _wcCalcLen
+                  _wcNw    = 0
+                  _wcBg    = ''
                 }
               }
 
