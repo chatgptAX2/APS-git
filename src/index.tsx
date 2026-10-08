@@ -19109,34 +19109,55 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ④ 협폭(noProdLimit 이하): 단독 N배폭으로 생산 가능하므로 미배치 처리 안 함
     // (470mm × 2 = 940mm+미미 점보롤 단독 생산 가능)
 
-    // ⑤ [Fix3] 그룹 내 최소지폭 달성 불가 판별 (배폭 고려)
+    // ⑤ [Fix4] 그룹 내 최소지폭 달성 불가 판별 (다중 배폭 완전탐색)
     // 단독 오더도 N배폭으로 minW 달성 가능한지 확인
     if (mnW > 0) {
-      // N배폭으로 달성 가능한 최대폭 = pw * maxPok + mimi * (maxPok-1)
+      var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+      // 단독 N배폭으로 달성 가능한 최대폭
       var maxNpok = Math.min(mxPok, Math.floor((mxW + mimi_) / (pw + mimi_)))
-      var bestDoubleW = pw * maxNpok + mimi_ * (maxNpok - 1)
-      // 여러 오더 조합으로 달성 가능한 최대폭 계산 (배폭 가능성 포함)
-      // ─ 기본: topN 오더들을 1폭 그대로 합산
+      var bestDoubleW = pw < thresh889_ ? pw * maxNpok + mimi_ * (maxNpok - 1) : pw
+      // 그룹 내 오더들을 조합할 때 달성 가능한 최대폭:
+      // ─ topN: 내림차순 정렬 후 상위 mxPok개 원본 지폭
+      // ─ 각 오더별 가능한 배폭 배수(1~maxN)를 완전탐색(최대 4개 × 최대 4배 = 256 케이스)
+      // ─ widthSum 기준: effectiveWidths 단순 합산 (오더간 미미 없음) — renderMcPreview와 동일
       var sortedWidths = grpWidths.slice().sort(function(a,b){return b-a})
       var topN = sortedWidths.slice(0, mxPok)
-      var bestTotal = topN.reduce(function(s, w, i) { return s + w + (i > 0 ? mimi_ : 0) }, 0)
-      // ─ 배폭 고려: topN 내 오더 하나를 N배폭으로 대체했을 때의 최대 합산
-      // thresh889 미만 오더는 배폭 가능 → 배폭 적용 시 최대폭으로 대체
-      var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
-      for (var _di = 0; _di < topN.length; _di++) {
-        var _dw = topN[_di]
-        if (_dw >= thresh889_) continue   // N배폭 불가 기준 이상 → 배폭 불가
-        var _maxN = Math.min(mxPok, Math.floor((mxW + mimi_) / (_dw + mimi_)))
-        if (_maxN < 2) continue
-        var _dWidthW = _dw * _maxN + mimi_ * (_maxN - 1)
-        // 이 오더를 배폭으로 대체하고 나머지는 1폭으로 채운 슬롯 수
-        // 배폭 오더 1개가 _maxN 슬롯을 차지 → 남은 슬롯 = mxPok - _maxN
-        var _slotsLeft = mxPok - _maxN
-        var _restWidths = topN.filter(function(_, j){ return j !== _di }).slice(0, _slotsLeft)
-        var _restSum = _restWidths.reduce(function(s, w, i){ return s + w + (i > 0 ? mimi_ : 0) }, 0)
-        var _candidate = _dWidthW + (_restSum > 0 ? mimi_ + _restSum : 0)
-        if (_candidate > bestTotal) bestTotal = _candidate
-      }
+      // 기본: 1폭 그대로 합산 (미미 없음 — effectiveWidth 단순합산 기준)
+      var bestTotal = topN.reduce(function(s, w) { return s + w }, 0)
+      // 다중 배폭 완전탐색: topN 각 오더에 배폭 배수(1~maxN_i) 조합
+      // topN.length ≤ 4이므로 최대 4^4 = 256 케이스 탐색
+      var _tLen = topN.length
+      // 각 오더별 최대 배폭 배수 사전 계산
+      var _maxNArr = topN.map(function(w) {
+        if (w >= thresh889_) return 1  // N배폭 불가 기준 이상
+        return Math.min(mxPok, Math.floor((mxW + mimi_) / (w + mimi_)))
+      })
+      // 재귀 완전탐색: 각 오더에 배폭 배수(1~maxN_i)를 독립 할당
+      // [슬롯 개념] 배폭 오더(×N)는 점보롤 1개 = 슬롯 1개 → 슬롯 수 = topN.length
+      // topN.length ≤ mxPok 이 이미 보장되므로 슬롯 수 추가 체크 불필요
+      ;(function() {
+        var dn = [1, 1, 1, 1]  // 각 오더의 현재 배폭 배수 (초기값 1)
+        var nOrders = _tLen
+        function tryNext(idx) {
+          if (idx >= nOrders) {
+            // effectiveWidths 단순 합산 (오더간 미미 없음 — renderMcPreview widthSum 기준)
+            var totalW = 0
+            var overflow = false
+            for (var k = 0; k < nOrders; k++) {
+              var _ew = dn[k] >= 2 ? (topN[k] * dn[k] + mimi_ * (dn[k]-1)) : topN[k]
+              if (_ew > mxW) { overflow = true; break }  // 단일 배폭롤이 최대폭 초과
+              totalW += _ew
+            }
+            if (!overflow && totalW > bestTotal) bestTotal = totalW
+            return
+          }
+          for (dn[idx] = 1; dn[idx] <= _maxNArr[idx]; dn[idx]++) {
+            tryNext(idx + 1)
+          }
+          dn[idx] = 1
+        }
+        tryNext(0)
+      })()
       var bestPossible = Math.max(bestDoubleW, bestTotal)
       if (bestPossible < mnW) {
         o._unassignedReason = '그룹 내 최소지폭(' + mnW + 'mm) 달성불가' +
