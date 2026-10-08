@@ -21698,18 +21698,87 @@ function renderMcSelected() {
 // orderId는 숫자형이지만 dataset에서 읽으면 문자열이므로 Number()로 변환
 function mcAddOrder(orderId) {
   var oid = Number(orderId)
-  var src = simUnassigned ? simUnassigned.slice() : []
+
+  // ── 타 조합 소속 여부 확인 ─────────────────────────────────────
+  // 추가하려는 오더가 현재 편집 중인 조합이 아닌 다른 조합에 배치돼 있는지 검사
+  var ownerCombo = null
   simCombos.forEach(function(cb) {
-    if (cb.comboId !== _editComboId && cb.orders) cb.orders.forEach(function(o) { src.push(o) })
+    if (cb.comboId !== _editComboId && cb.orders) {
+      cb.orders.forEach(function(o) {
+        if (o.orderId === oid) ownerCombo = cb
+      })
+    }
   })
-  var o = src.find(function(x) { return x.orderId === oid })
+
+  if (ownerCombo) {
+    // 연쇄 해소 대상: 원래 조합의 나머지 오더들(추가 대상 오더 제외)
+    var cascadeOrders = ownerCombo.orders.filter(function(o) { return o.orderId !== oid })
+    var targetOrder   = ownerCombo.orders.find(function(o) { return o.orderId === oid })
+
+    var addOrderItem = targetOrder || { orderId: oid }
+    var addOrderNo   = addOrderItem.sapOrderNo || String(oid)
+    var addOrderItem2 = addOrderItem
+    var addItemNo    = addOrderItem2.itemNo || addOrderItem2.orderItem || ''
+    var addLabel     = addOrderNo + (addItemNo ? '/' + addItemNo : '')
+
+    var cascadeCount = cascadeOrders.length
+    var msg = '선택한 오더(' + addLabel + ')가 기존 조합(#' + ownerCombo.comboId + ')에 배치되어 있습니다.\n\n'
+      + '해당 조합이 해소되고'
+      + (cascadeCount > 0
+          ? ' 함께 배치된 오더 ' + cascadeCount + '건이 미배치로 변경됩니다.'
+          : ' 해당 조합은 삭제됩니다.')
+      + '\n\n진행하시겠습니까?'
+
+    if (!confirm(msg)) return  // 취소 시 아무 변경 없음
+
+    // ── 연쇄 처리: 원래 조합 해소 ──────────────────────────────
+    // 1) 나머지 오더 미배치로 복원
+    cascadeOrders.forEach(function(o) {
+      var uid = o.sapOrderNo || o.orderId
+      if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+        o._unassignedReason = '조합 #' + ownerCombo.comboId + ' 해소 (수기 조합 편입)'
+        simUnassigned.push(o)
+      }
+    })
+    // 2) 원래 조합 목록에서 제거 (해소)
+    var ownerIdx = simCombos.findIndex(function(c) { return c.comboId === ownerCombo.comboId })
+    if (ownerIdx >= 0) simCombos.splice(ownerIdx, 1)
+
+    // 캐시 무효화
+    _simResultCache.loss = null
+    _simResultCache.productivity = null
+  }
+
+  // ── 공통: 오더 추가 ────────────────────────────────────────────
+  var allSrc = simUnassigned ? simUnassigned.slice() : []
+  simCombos.forEach(function(cb) {
+    if (cb.comboId !== _editComboId && cb.orders) cb.orders.forEach(function(o) { allSrc.push(o) })
+  })
+  var o = allSrc.find(function(x) { return x.orderId === oid })
+  // ownerCombo 해소 후엔 simUnassigned에서 찾아야 함
+  if (!o) {
+    o = simUnassigned.find(function(x) { return x.orderId === oid })
+  }
+  if (!o && ownerCombo) {
+    // 원래 조합에서 직접 꺼냄 (이미 삭제됐지만 ownerCombo 참조로 접근)
+    o = ownerCombo.orders.find(function(x) { return x.orderId === oid })
+  }
   if (!o) return
+
   var newIdx = _editComboOrders.length
   _editComboOrders.push(o)
-  _mcOrderDwidthMap[newIdx] = 1  // 기본값: 1배(배폭 없음)
-  _mcOrderMimiMap[newIdx] = (getConstraints().mimi || 30)  // 기본값: 제약조건 미미값
+  _mcOrderDwidthMap[newIdx] = 1
+  _mcOrderMimiMap[newIdx] = (getConstraints().mimi || 30)
+
   renderMcAvailable()
   renderMcSelected()
+  // 타 조합 해소가 있었으면 조합 카드도 갱신
+  if (ownerCombo) {
+    renderSimResult(simCombos, simUnassigned, true)
+    renderSimUnassigned(simUnassigned)
+    var unassignedPanel = document.getElementById('sim-unassigned-panel')
+    if (unassignedPanel) unassignedPanel.style.display = simUnassigned.length ? 'block' : 'none'
+  }
 }
 
 // 오더 제거 (Selected에서 제거)
@@ -21955,9 +22024,32 @@ function saveManualCombo() {
     if (idx < 0) { alertModal('오류', '수정할 조합을 찾을 수 없습니다.'); return }
     var combo = simCombos[idx]
 
+    // ── [방어] 새 조합에 포함된 오더 중 타 조합에 아직 남아있는 것 검사 ──
+    // mcAddOrder에서 이미 연쇄 해소했어도, 혹시 남은 중복 배치가 있으면 여기서 최종 정리
+    var newIds = orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    newIds.forEach(function(id) {
+      simCombos.forEach(function(cb) {
+        if (cb.comboId === _editComboId) return  // 현재 편집 중인 조합은 건너뜀
+        if (!cb.orders) return
+        var found = cb.orders.some(function(o) { return (o.sapOrderNo || o.orderId) === id })
+        if (!found) return
+        // 중복 발견 → 해당 타 조합의 나머지 오더 미배치 복원 후 조합 해소
+        cb.orders.forEach(function(o) {
+          var uid = o.sapOrderNo || o.orderId
+          if (uid === id) return  // 현재 이동 대상 오더는 미배치 복원 불필요
+          if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+            o._unassignedReason = '조합 #' + cb.comboId + ' 해소 (저장 시 정합성 보정)'
+            simUnassigned.push(o)
+          }
+        })
+        cb._dissolvedByEdit = true  // 해소 마킹
+      })
+      // 해소 마킹된 조합 제거
+      simCombos = simCombos.filter(function(cb) { return !cb._dissolvedByEdit })
+    })
+
     // 수정 전 이 조합에 있던 오더 중 새로 빠진 오더를 미배치로 복원
     var prevIds = combo.orders.map(function(o) { return o.sapOrderNo || o.orderId })
-    var newIds  = orders.map(function(o) { return o.sapOrderNo || o.orderId })
     prevIds.forEach(function(id) {
       if (newIds.indexOf(id) < 0) {
         // 이전 조합에 있었지만 새 조합엔 없음 → 미배치 복원
@@ -22017,6 +22109,27 @@ function saveManualCombo() {
     }
     simCombos.push(newCombo)
 
+    // ── [방어] 신규 조합에 포함된 오더 중 타 조합에 아직 남아있는 것 최종 정리 ──
+    var newOrdIds = orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    newOrdIds.forEach(function(id) {
+      simCombos.forEach(function(cb) {
+        if (cb.comboId === newComboId) return  // 방금 추가한 조합은 건너뜀
+        if (!cb.orders) return
+        var found = cb.orders.some(function(o) { return (o.sapOrderNo || o.orderId) === id })
+        if (!found) return
+        cb.orders.forEach(function(o) {
+          var uid = o.sapOrderNo || o.orderId
+          if (uid === id) return
+          if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+            o._unassignedReason = '조합 #' + cb.comboId + ' 해소 (신규 수기 조합 편입)'
+            simUnassigned.push(o)
+          }
+        })
+        cb._dissolvedByEdit = true
+      })
+      simCombos = simCombos.filter(function(cb) { return !cb._dissolvedByEdit })
+    })
+
     // 선택된 오더를 미배치에서 제거
     orders.forEach(function(o) {
       var id = o.sapOrderNo || o.orderId
@@ -22029,6 +22142,9 @@ function saveManualCombo() {
   // 두 탭 캐시 모두 무효화
   _simResultCache.loss = null
   _simResultCache.productivity = null
+
+  // 연쇄 해소로 조합이 중간에 빠졌을 경우 comboId 재정렬
+  simCombos.forEach(function(c, i) { c.comboId = i + 1 })
 
   closeManualComboModal()
   renderSimResult(simCombos, simUnassigned, true)
