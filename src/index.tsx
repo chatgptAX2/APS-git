@@ -21722,12 +21722,9 @@ function mcAddOrder(orderId) {
     var addLabel     = addOrderNo + (addItemNo ? '/' + addItemNo : '')
 
     var cascadeCount = cascadeOrders.length
-    var msg = '선택한 오더(' + addLabel + ')가 기존 조합(#' + ownerCombo.comboId + ')에 배치되어 있습니다.\n\n'
-      + '해당 조합이 해소되고'
-      + (cascadeCount > 0
-          ? ' 함께 배치된 오더 ' + cascadeCount + '건이 미배치로 변경됩니다.'
-          : ' 해당 조합은 삭제됩니다.')
-      + '\n\n진행하시겠습니까?'
+    var msgLine1 = '선택한 오더(' + addLabel + ')가 기존 조합(#' + ownerCombo.comboId + ')에 배치되어 있습니다.'
+    var msgLine2 = '해당 조합이 해소되고' + (cascadeCount > 0 ? ' 함께 배치된 오더 ' + cascadeCount + '건이 미배치로 변경됩니다.' : ' 해당 조합은 삭제됩니다.')
+    var msg = msgLine1 + ' ' + msgLine2 + ' 진행하시겠습니까?'
 
     if (!confirm(msg)) return  // 취소 시 아무 변경 없음
 
