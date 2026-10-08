@@ -22058,10 +22058,8 @@ function renderMcPreview() {
   var minW = machineNo === '2' ? (cc.m2Min || 2400) : (cc.m3Min || 3300)
 
   // ── widthSum 계산 및 유효성 판정 ─────────────────────────────────
-  // 배폭(dn≥2) 오더: 독립 점보롤 → 혼폭 합산 대상 아님. 원본 폭(pw)을 합산에 포함.
-  // 단, 해당 점보롤이 maxW를 초과하는지 개별 검사.
-  // dn=1 오더: 원본 폭 그대로 혼폭 합산
-  var widthSum = widths.reduce(function(s, w) { return s + w }, 0)
+  // 모든 라인의 effectiveWidth 합산: 배폭 dn≥2 → (pw×N + mimi×(N-1)), dn=1 → pw
+  var widthSum = effectiveWidths.reduce(function(s, w) { return s + w }, 0)
 
   // 배폭 오더 중 maxW 초과하는 항목 검사
   var dwidthOverflow = effectiveWidths.some(function(ew, idx) {
@@ -22159,9 +22157,8 @@ function saveManualCombo() {
     var orderMimi = (_mcOrderMimiMap[idx] != null) ? _mcOrderMimiMap[idx] : mimi
     return dn >= 2 ? (w * dn + orderMimi * (dn - 1)) : w
   })
-  // widthSum: 배폭 오더는 독립 점보롤이므로 원본 폭(pw) 기준으로 혼폭 합산
-  // (배폭 오더의 점보롤 폭 유효성은 별도 체크)
-  var widthSum= widths.reduce(function(s,w) { return s+w }, 0)
+  // widthSum: 모든 라인의 effectiveWidth 합산 (배폭 dn≥2 → pw×N + mimi×(N-1), dn=1 → pw)
+  var widthSum= effectiveWidths.reduce(function(s,w) { return s+w }, 0)
   var totalTon= orders.reduce(function(s,o) { return s + (o.orderQtyTon || 0) }, 0)
   var machineNo = orders[0]._machineNoResolved || orders[0].machineNo || ''
   var basisWeight = orders[0].basisWeight || 0
