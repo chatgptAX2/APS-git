@@ -18904,59 +18904,39 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         if (_machinesCache[_pbMi].machineNo === _pbMachineNo) { _pbMObj = _machinesCache[_pbMi]; break }
       }
 
-      var _pbProxyIdx = -1  // 채택된 proxy 오더 인덱스
+      var _pbProxyIdx = -1  // 채택된 proxy 오더 인덱스 (≥0이면 "전체 proxy 변환" 실행)
 
-      for (var _pci = 0; _pci < _pbSorted.length; _pci++) {
-        var _pcOrd = _pbSorted[_pci]
-        var _pcPw  = _pcOrd._pw || _pcOrd.paperWidth || 0
-
-        // tryDouble/mustDouble 조건 체크
-        var _pcMustDouble = (_pcPw < _pbThresh545)
-        var _pcTryDouble  = !_pcMustDouble && (_pcPw < _pbThresh889) && ((_pcPw * 2 + _pbMimi) <= _pbMaxW)
-        if (!_pcMustDouble && !_pcTryDouble) continue  // 배폭 불가 오더 → 스킵
-
-        var _pcProxyPw = _pcPw * 2 + _pbMimi
-        if (_pcProxyPw > _pbMaxW) continue  // proxy 폭이 maxW 초과 → 스킵
-
-        // proxy 1개 + 나머지 원본 pw 합산 → minW 달성 가능한지 시뮬레이션
-        // 슬롯 수: proxy=1슬롯 + 나머지 최대 (_pbMaxPok-1)슬롯
-        // ── [수정 G-R4] 나머지 오더 중 maxPok-1개 선택 시 maxW 초과 방지
-        // 큰 것부터 greedy로 넣되 합산이 maxW를 넘지 않는 최대합을 구함
-        var _pcOthersPws = []
-        for (var _poi = 0; _poi < _pbSorted.length; _poi++) {
-          if (_poi === _pci) continue
-          _pcOthersPws.push(_pbSorted[_poi]._pw || _pbSorted[_poi].paperWidth || 0)
+      // ── [수정 G-R7] proxy 채택 조건: 배폭 가능한 모든 오더를 proxy로 변환했을 때
+      // maxPok 이내에서 minW 달성 가능한지 시뮬레이션
+      // 기존: 1개만 proxy + 나머지 원본 → 다중 배폭 필요한 케이스 미처리
+      var _pbAllProxyPws = []  // 배폭 가능한 오더의 proxyPw 목록
+      var _pbNonProxyPws = []  // 배폭 불가 오더의 원본 pw 목록
+      for (var _pci2 = 0; _pci2 < _pbSorted.length; _pci2++) {
+        var _pcOrd2 = _pbSorted[_pci2]
+        var _pcPw2  = _pcOrd2._pw || _pcOrd2.paperWidth || 0
+        var _pcMust2 = (_pcPw2 < _pbThresh545)
+        var _pcTry2  = !_pcMust2 && (_pcPw2 < _pbThresh889) && ((_pcPw2 * 2 + _pbMimi) <= _pbMaxW)
+        if ((_pcMust2 || _pcTry2) && (_pcPw2 * 2 + _pbMimi) <= _pbMaxW) {
+          _pbAllProxyPws.push(_pcPw2 * 2 + _pbMimi)
+        } else {
+          _pbNonProxyPws.push(_pcPw2)
         }
-        // _pbSorted가 내림차순이므로 _pcOthersPws도 내림차순 — greedy로 maxPok-1개까지 추가
-        var _pcMaxOthers = _pbMaxPok - 1  // proxy가 1슬롯 차지하므로 나머지 슬롯 수
-        var _pcOthersSum = 0
-        var _pcOthersCnt = 0
-        for (var _poj = 0; _poj < _pcOthersPws.length && _pcOthersCnt < _pcMaxOthers; _poj++) {
-          // maxW 초과하면 이 오더는 건너뜀 (더 작은 오더로 계속 시도)
-          if (_pcProxyPw + _pcOthersSum + _pcOthersPws[_poj] > _pbMaxW) continue
-          _pcOthersSum += _pcOthersPws[_poj]
-          _pcOthersCnt++
-        }
-        var _pcTotal = _pcProxyPw + _pcOthersSum  // proxy + 선택된 others 합산
-        var _pcSlots = 1 + _pcOthersCnt           // proxy 1슬롯 + 나머지 슬롯
-
-        // 슬롯 초과 시 스킵 (maxPok 이하여야 함)
-        if (_pcSlots > _pbMaxPok) continue
-
-        // maxW 초과 시 스킵
-        if (_pcTotal > _pbMaxW) continue
-
-        // ── minW 달성 가능성 체크 ─────────────────────────────────
-        // 슬롯이 꽉 찬 경우(=_pcSlots===maxPok): totalW가 minW 이상이어야 함
-        // 슬롯이 남은 경우: 현재 오더 외 추가 오더가 없으므로(pendingBelowMin = 이미 모든 오더 포함)
-        //   실제 달성 가능한 최대 totalW = _pcTotal (더 추가될 오더 없음)
-        //   → _pcTotal < minW 이면 이 proxy로도 minW 달성 불가 → 스킵
-        if (_pbMinW > 0 && _pcTotal < _pbMinW) continue
-
-        // 이 proxy로 minW 달성 가능 → 채택
-        _pbProxyIdx = _pci
-        console.log('[DEBUG G-R] proxy채택 pKey='+pKey+' idx='+_pci+' pw='+_pcPw+' proxyPw='+_pcProxyPw+' othersSum='+_pcOthersSum+' total='+_pcTotal+' slots='+_pcSlots)
-        break
+      }
+      // proxy+nonProxy 합쳐서 내림차순 정렬, 상위 maxPok개 greedy로 maxW 이내 합산
+      var _pbCandidatePws = _pbAllProxyPws.concat(_pbNonProxyPws)
+      _pbCandidatePws.sort(function(a, b) { return b - a })
+      var _pbSimSum = 0, _pbSimCnt = 0
+      for (var _psi = 0; _psi < _pbCandidatePws.length && _pbSimCnt < _pbMaxPok; _psi++) {
+        if (_pbSimSum + _pbCandidatePws[_psi] > _pbMaxW) continue
+        _pbSimSum += _pbCandidatePws[_psi]
+        _pbSimCnt++
+      }
+      // 배폭 가능한 오더가 1개 이상 있고, 시뮬 합산이 minW 이상이면 proxy 변환 진행
+      if (_pbAllProxyPws.length > 0 && _pbSimSum >= _pbMinW) {
+        _pbProxyIdx = 0  // 값 자체는 사용 안 함, ≥0 여부만 판단
+        console.log('[DEBUG G-R] proxy채택(multi) pKey='+pKey+' proxyPws=['+_pbAllProxyPws.join(',')+'] nonProxy=['+_pbNonProxyPws.join(',')+'] simSum='+_pbSimSum)
+      } else {
+        console.log('[DEBUG G-R] proxy불가 pKey='+pKey+' proxyPws=['+_pbAllProxyPws.join(',')+'] simSum='+_pbSimSum+'<minW='+_pbMinW)
       }
 
       if (_pbProxyIdx >= 0) {
