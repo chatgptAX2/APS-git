@@ -19067,31 +19067,63 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       rBuckets.forEach(function(bkt) {
         var totalW3  = bkt.rawWidth
 
+        // ── [수정 G-2] repackPass proxy 펼치기 ──────────────────────────
+        // 수정 G에서 만든 proxy(_isDWidthProxy)가 rBuckets에 포함된 경우,
+        // buckets→combos 변환(line ~18587)과 동일하게 실제 오더로 펼쳐서 combo에 저장
+        var rExpandedOrders  = []
+        var rHasDWidthProxy  = false
+        var rEmbeddedBkts    = []
+        bkt.orders.forEach(function(o) {
+          if (o._isDWidthProxy && o._dwidthBkt) {
+            rHasDWidthProxy = true
+            rEmbeddedBkts.push(o._dwidthBkt)
+            o._dwidthBkt.orders.forEach(function(realO) { rExpandedOrders.push(realO) })
+          } else {
+            rExpandedOrders.push(o)
+          }
+        })
+        var rFinalOrders = rHasDWidthProxy ? rExpandedOrders : bkt.orders
+
+        // pokCount: proxy의 실제 nWidth 반영
+        var rPokCount = 0
+        bkt.orders.forEach(function(o) {
+          rPokCount += (o._isDWidthProxy && o._dwidthBkt) ? (o._dwidthBkt._nWidth || 1) : 1
+        })
+
         // repackPass에서도 minW 미달 버킷은 belowMinWidth 경고 표시 (더 이상 격리 불가 — 최후 보루)
         var below3   = minW2 > 0 && totalW3 < minW2
         var loss3    = Math.max(0, maxW2 - totalW3)
         var lossR3   = maxW2 > 0 ? loss3 / maxW2 * 100 : 0
-        var totTon3  = bkt.orders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
-        var isSN3    = bkt.orders.length === 1 && bkt.orders[0]._pw < (c.noprodLimit || 625)
+        var totTon3  = rFinalOrders.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0)
+        var isSN3    = !rHasDWidthProxy && bkt.orders.length === 1 && bkt.orders[0]._pw < (c.noprodLimit || 625)
         var isZL3    = (loss3 === 0) && !below3
+
+        // DWIDTH-BFD 혼폭 콤보 메타 (proxy가 있을 때)
+        var rDwidthNWidth  = rHasDWidthProxy && rEmbeddedBkts.length > 0 ? rEmbeddedBkts[0]._nWidth  : undefined
+        var rDwidthProdLen = rHasDWidthProxy && rEmbeddedBkts.length > 0 ? rEmbeddedBkts[0]._prodLen : undefined
+
         newCombos.push({
-          comboId       : 0,
-          machineNo     : machNo,
-          paperTypeCode : ptCode2,
-          basisWeight   : bw2,
-          paperLength   : pl2,
-          orders        : bkt.orders.slice(),
-          widthSum      : totalW3,
-          maxWidth      : maxW2,
-          minWidth      : minW2,
-          loss          : loss3,
-          lossRate      : lossR3.toFixed(1),
-          totalTon      : totTon3.toFixed(3),
-          pokCount      : bkt.orders.length,
-          isSingleNarrow: isSN3,
-          belowMinWidth : below3,
-          isZeroLoss    : isZL3,
-          algoTag       : isZL3 ? 'ZERO-LOSS' : 'REPACK'
+          comboId          : 0,
+          machineNo        : machNo,
+          paperTypeCode    : ptCode2,
+          basisWeight      : bw2,
+          paperLength      : pl2,
+          orders           : rFinalOrders.slice(),
+          widthSum         : totalW3,
+          maxWidth         : maxW2,
+          minWidth         : minW2,
+          loss             : loss3,
+          lossRate         : lossR3.toFixed(1),
+          totalTon         : totTon3.toFixed(3),
+          pokCount         : rPokCount,
+          isSingleNarrow   : isSN3,
+          belowMinWidth    : below3,
+          isZeroLoss       : isZL3,
+          algoTag          : isZL3 ? 'ZERO-LOSS' : 'REPACK',
+          _isDWidthMixed   : rHasDWidthProxy || undefined,
+          _dwidthBkts      : rHasDWidthProxy ? rEmbeddedBkts : undefined,
+          _nWidth          : rDwidthNWidth,
+          _prodLen         : rDwidthProdLen
         })
       })
     })
