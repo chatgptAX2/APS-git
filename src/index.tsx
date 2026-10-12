@@ -18921,7 +18921,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var _pcMaxOthers = _pbMaxPok - 1  // proxy가 1슬롯 차지하므로 나머지 슬롯 수
         var _pcOthersSum = 0
         var _pcOthersCnt = 0
-        for (var _poj = 0; _poj < _pcOthersPws.length && _poj < _pcMaxOthers; _poj++) {
+        for (var _poj = 0; _poj < _pcOthersPws.length && _pcOthersCnt < _pcMaxOthers; _poj++) {
           // maxW 초과하면 이 오더는 건너뜀 (더 작은 오더로 계속 시도)
           if (_pcProxyPw + _pcOthersSum + _pcOthersPws[_poj] > _pbMaxW) continue
           _pcOthersSum += _pcOthersPws[_poj]
