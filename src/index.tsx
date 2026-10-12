@@ -19004,6 +19004,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ── [수정 G-R8] repackPool BFD 직전: poorIdx 경로 오더에도 proxy 변환 적용 ──────
     // pendingBelowMin 경로(G-R7)는 이미 proxy 변환 완료
     // poorIdx 경로 오더는 원본 pw 그대로 repackPool에 들어오므로 여기서 추가 처리
+    console.log('[G-R8] v3 START keys='+Object.keys(repackPool).join('|')+' pendingKeys='+Object.keys(pendingBelowMin).join('|')+' poorLen='+poorIdx.length)
     var _grMimi    = c.mimi != null ? c.mimi : 30
     var _grT545    = c.thresh545 != null ? c.thresh545 : 545
     var _grT889    = c.thresh889 != null ? c.thresh889 : 899
