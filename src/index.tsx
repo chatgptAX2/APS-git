@@ -2347,11 +2347,6 @@ const jumboOrders: any[] = []
 // │  jumboOrderNo : 생성된 점보롤 오더번호 (SENT 후)
 // └─────────────────────────────────────────────────────────────
 // ============================================================
-let simSessionSeq  = 1
-let simDetailSeq   = 1
-const simHeaders:  any[] = []
-const simDetails:  any[] = []
-
 // 날짜별 시뮬레이션 코드 카운터  { 'YYYY-MM-DD': number }
 const _simCodeCounter: Record<string, number> = {}
 
@@ -2929,191 +2924,332 @@ app.get('/klean-aps-api/rfc-logs', async (c) => {
 })
 
 // ============================================================
-// 시뮬레이션 세션 API
+// 시뮬레이션 세션 API  ─ D1 DB 영속화 버전
 // ============================================================
 
+// ── 공통 헬퍼 ──────────────────────────────────────────────
+function _nowTs(): string {
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const now  = new Date()
+  return now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
+         pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+}
+
+// DB 행 → 프론트엔드 camelCase 헤더 변환
+function _dbRowToHeader(row: any): any {
+  return {
+    simId           : row.id,
+    simCode         : row.sim_code,
+    status          : row.status,
+    plant           : row.plant           || '',
+    machineNo       : row.machine_no      || '',
+    basisWeight     : row.basis_weight    || 0,
+    targetOrders    : row.target_orders   || 0,
+    excludedOrders  : row.excluded_orders || 0,
+    combosTotal     : row.combos_total    || 0,
+    confirmedCombos : row.confirmed_combos|| 0,
+    sentCombos      : row.sent_combos     || 0,
+    operator        : row.operator        || '사용자',
+    constraintSetId : row.constraint_set_id   || 1,
+    constraintSetName:row.constraint_set_name || '기본 제약조건',
+    createdAt       : row.created_at,
+    confirmedAt     : row.confirmed_at,
+    sentAt          : row.sent_at,
+    unconfirmedAt   : row.unconfirmed_at,
+    unconfirmedBy   : row.unconfirmed_by  || '',
+  }
+}
+
+// DB 행 → 프론트엔드 camelCase 디테일 변환
+function _dbRowToDetail(row: any): any {
+  return {
+    detailId      : row.id,
+    simCode       : row.sim_code,
+    comboId       : row.combo_id,
+    seqNo         : row.seq_no,
+    machineNo     : row.machine_no     || '',
+    basisWeight   : row.basis_weight   || 0,
+    pokCount      : row.pok_count      || 0,
+    jumboWidth    : row.jumbo_width    || 0,
+    widths        : row.widths         || '[]',
+    totalTon      : row.total_ton      || 0,
+    lossRate      : row.loss_rate      || 0,
+    orderCount    : row.order_count    || 0,
+    orderNos      : row.order_nos      || '[]',
+    status        : row.status         || 'CONFIRMED',
+    jumboOrderNo  : row.jumbo_order_no || '',
+    confirmedAt   : row.confirmed_at,
+    algoTag       : row.algo_tag       || '',
+    paperTypeCode : row.paper_type_code|| '',
+    paperLength   : row.paper_length   || 0,
+    orderDetails  : row.order_details  || '[]',
+  }
+}
+
 // 전체 세션 목록 (헤더만, 최신순)
-app.get('/klean-aps-api/sim-sessions', (c) => {
-  return c.json({
-    success: true,
-    data   : [...simHeaders].reverse(),
-    total  : simHeaders.length,
-  })
+app.get('/klean-aps-api/sim-sessions', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT * FROM aps_sim_sessions ORDER BY id DESC'
+    ).all()
+    const data = (rows.results || []).map(_dbRowToHeader)
+    return c.json({ success: true, data, total: data.length })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
 // 특정 세션 상세 (헤더 + 디테일)
-app.get('/klean-aps-api/sim-sessions/:code', (c) => {
-  const code   = c.req.param('code')
-  const header = simHeaders.find(h => h.simCode === code)
-  if (!header) return c.json({ success: false, message: '세션 없음' }, 404)
-  const details = simDetails.filter(d => d.simCode === code)
-  return c.json({ success: true, header, details })
-})
-
-// 세션 삭제 (DRAFT 상태만 허용)
-app.delete('/klean-aps-api/sim-sessions/:code', (c) => {
+app.get('/klean-aps-api/sim-sessions/:code', async (c) => {
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   const code = c.req.param('code')
-  const idx  = simHeaders.findIndex(h => h.simCode === code)
-  if (idx === -1) return c.json({ success: false, message: '세션 없음' }, 404)
-  if (simHeaders[idx].status === 'SENT')
-    return c.json({ success: false, message: 'SAP 전송 완료된 세션은 삭제할 수 없습니다.' }, 400)
-  simHeaders.splice(idx, 1)
-  const before = simDetails.length
-  for (let i = simDetails.length - 1; i >= 0; i--) {
-    if (simDetails[i].simCode === code) simDetails.splice(i, 1)
+  try {
+    const hRow = await db.prepare(
+      'SELECT * FROM aps_sim_sessions WHERE sim_code = ?'
+    ).bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+    const dRows = await db.prepare(
+      'SELECT * FROM aps_sim_session_details WHERE sim_code = ? ORDER BY seq_no'
+    ).bind(code).all()
+    return c.json({
+      success : true,
+      header  : _dbRowToHeader(hRow),
+      details : (dRows.results || []).map(_dbRowToDetail),
+    })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
   }
-  return c.json({ success: true, message: '세션 삭제 완료', deletedDetails: before - simDetails.length })
 })
 
-// 세션 생성 (simGenerate 호출 시 — DRAFT)
-// 세션 생성 — 확정 시점에만 호출되므로 status는 바로 CONFIRMED
-// combos: 확정된 조합만 전달받음
+// 세션 삭제 (SENT 상태 제외)
+app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('code')
+  try {
+    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+    if ((hRow as any).status === 'SENT')
+      return c.json({ success: false, message: 'SAP 전송 완료된 세션은 삭제할 수 없습니다.' }, 400)
+    await db.batch([
+      db.prepare('DELETE FROM aps_sim_session_details WHERE sim_code = ?').bind(code),
+      db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code),
+    ])
+    return c.json({ success: true, message: '세션 삭제 완료' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
+})
+
+// 세션 생성 + 확정 (simConfirm 호출 시 — 확정 조합만 전달받아 DB 저장)
 app.post('/klean-aps-api/sim-sessions', async (c) => {
-  const body    = await c.req.json()
-  const simCode = generateSimCode()
-  const pad2    = (n: number) => String(n).padStart(2, '0')
-  const now     = new Date()
-  const ts = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
-             pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body    = await c.req.json()
+    const simCode = generateSimCode()
+    const ts      = _nowTs()
+    const confirmedCount = (body.combos || []).length
 
-  const confirmedCount = (body.combos || []).length
+    // ① aps_sim_sessions INSERT
+    await db.prepare(`
+      INSERT INTO aps_sim_sessions
+        (sim_code, status, plant, machine_no, basis_weight,
+         target_orders, excluded_orders, combos_total, confirmed_combos, sent_combos,
+         operator, constraint_set_id, constraint_set_name,
+         created_at, confirmed_at)
+      VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?, ?,?)
+    `).bind(
+      simCode, 'CONFIRMED',
+      body.plant || '', body.machineNo || '', body.basisWeight || 0,
+      body.targetOrders || 0, body.excludedOrders || 0,
+      body.combosTotal || confirmedCount, confirmedCount, 0,
+      '사용자', body.constraintSetId || 1, body.constraintSetName || '기본 제약조건',
+      ts, ts,
+    ).run()
 
-  const header: any = {
-    simId           : simSessionSeq++,
-    simCode,
-    status          : 'CONFIRMED',            // 확정 시점 생성이므로 즉시 CONFIRMED
-    plant           : body.plant        || '',
-    machineNo       : body.machineNo    || '',
-    basisWeight     : body.basisWeight  || 0,
-    targetOrders    : body.targetOrders || 0,
-    excludedOrders  : body.excludedOrders || 0,
-    combosTotal     : body.combosTotal  || confirmedCount,  // 전체 생성 조합 수
-    confirmedCombos : confirmedCount,          // 확정된 조합 수
-    sentCombos      : 0,
-    createdAt       : ts,
-    confirmedAt     : ts,                      // 생성=확정 동시이므로 동일 시각
-    sentAt          : null,
-    operator        : '사용자',
-    constraintSetId  : body.constraintSetId   || 1,
-    constraintSetName: body.constraintSetName || '기본 제약조건',
-  }
-  simHeaders.push(header)
-
-  // 디테일 rows — 확정된 조합만 저장, 모두 CONFIRMED 상태
-  const detailRows: any[] = (body.combos || []).map((combo: any, idx: number) => {
-    const c_: any = {
-      detailId    : simDetailSeq++,
-      simCode,
-      comboId     : combo.comboId,
-      seqNo       : idx + 1,
-      machineNo   : combo.machineNo,
-      basisWeight : combo.basisWeight,
-      pokCount    : combo.pokCount,
-      jumboWidth  : combo.jumboWidth
-                    || combo.orders?.reduce((s: number, o: any) => s + o.paperWidth, 0)
-                    || 0,
-      widths      : JSON.stringify(combo.orders?.map((o: any) => o.paperWidth) || []),
-      totalTon    : combo.totalTon,
-      lossRate    : combo.lossRate,
-      orderCount  : combo.orders?.length || 0,
-      orderNos    : JSON.stringify(combo.orders?.map((o: any) => (o.sapOrderNo && o.sapItemNo ? o.sapOrderNo + '|' + o.sapItemNo : o.sapOrderNo || o.orderId || '')) || []),
-      status      : 'CONFIRMED',
-      jumboOrderNo: null,
-      confirmedAt : ts,
+    // ② aps_sim_session_details batch INSERT
+    const combos: any[] = body.combos || []
+    if (combos.length > 0) {
+      const stmts = combos.map((combo: any, idx: number) => {
+        const jumboWidth = combo.jumboWidth
+          || (combo.orders || []).reduce((s: number, o: any) => s + (o.paperWidth || 0), 0)
+          || 0
+        const widths     = JSON.stringify((combo.orders || []).map((o: any) => o.paperWidth))
+        const orderNos   = JSON.stringify(
+          (combo.orders || []).map((o: any) =>
+            (o.sapOrderNo && o.sapItemNo)
+              ? o.sapOrderNo + '|' + o.sapItemNo
+              : o.sapOrderNo || o.orderId || ''
+          )
+        )
+        // order_details: 각 오더의 주요 정보 JSON 저장
+        const orderDetails = JSON.stringify(
+          (combo.orders || []).map((o: any) => ({
+            orderId      : o.orderId      || '',
+            sapOrderNo   : o.sapOrderNo   || '',
+            sapItemNo    : o.sapItemNo    || '',
+            paperWidth   : o.paperWidth   || 0,
+            basisWeight  : o.basisWeight  || 0,
+            paperTypeCode: o.paperTypeCode|| '',
+            paperTypeName: o.paperTypeName|| '',
+            doubleWidth  : o.doubleWidth  || false,
+            isMimi       : o.isMimi       || false,
+          }))
+        )
+        return db.prepare(`
+          INSERT INTO aps_sim_session_details
+            (sim_code, combo_id, seq_no, machine_no, basis_weight,
+             pok_count, jumbo_width, widths, total_ton, loss_rate,
+             order_count, order_nos, status, confirmed_at,
+             algo_tag, paper_type_code, order_details, jumbo_order_no)
+          VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?)
+        `).bind(
+          simCode, String(combo.comboId), idx + 1,
+          combo.machineNo || '', combo.basisWeight || 0,
+          combo.pokCount || 0, jumboWidth, widths,
+          combo.totalTon || 0, combo.lossRate || 0,
+          combo.orders?.length || 0, orderNos, 'CONFIRMED', ts,
+          combo.algoTag || '', combo.paperTypeCode || '', orderDetails, '',
+        )
+      })
+      await db.batch(stmts)
     }
-    simDetails.push(c_)
-    return c_
-  })
 
-  return c.json({ success: true, simCode, header, details: detailRows })
+    // 응답용 헤더 및 디테일 재조회
+    const hRow  = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(simCode).first()
+    const dRows = await db.prepare('SELECT * FROM aps_sim_session_details WHERE sim_code = ? ORDER BY seq_no').bind(simCode).all()
+    return c.json({
+      success : true,
+      simCode,
+      header  : _dbRowToHeader(hRow),
+      details : (dRows.results || []).map(_dbRowToDetail),
+    })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
-// 세션 확정 (simConfirm 호출 시 — CONFIRMED)
+// 세션 확정 (PATCH confirm — POST로 생성 후 별도 확정 시나리오용, 현재는 비사용)
 app.patch('/klean-aps-api/sim-sessions/:code/confirm', async (c) => {
-  const code   = c.req.param('code')
-  const header = simHeaders.find(h => h.simCode === code)
-  if (!header) return c.json({ success: false, message: '세션 없음' }, 404)
-  const body   = await c.req.json()                       // { confirmedComboIds: number[] }
-  const ids: number[] = body.confirmedComboIds || []
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('code')
+  try {
+    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+    const body = await c.req.json()
+    const ids: string[] = (body.confirmedComboIds || []).map(String)
+    const ts   = _nowTs()
 
-  const pad2 = (n: number) => String(n).padStart(2, '0')
-  const now  = new Date()
-  header.confirmedAt     = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
-                           pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
-  header.status          = 'CONFIRMED'
-  header.confirmedCombos = ids.length
+    await db.prepare(`
+      UPDATE aps_sim_sessions
+      SET status = 'CONFIRMED', confirmed_at = ?, confirmed_combos = ?
+      WHERE sim_code = ?
+    `).bind(ts, ids.length, code).run()
 
-  // 디테일 상태 갱신
-  simDetails.filter(d => d.simCode === code).forEach(d => {
-    d.status = ids.includes(d.comboId) ? 'CONFIRMED' : 'GENERATED'
-  })
+    // 디테일 상태 갱신
+    const dRows = await db.prepare('SELECT id, combo_id FROM aps_sim_session_details WHERE sim_code = ?').bind(code).all()
+    const stmts = (dRows.results || []).map((d: any) => {
+      const st = ids.includes(String(d.combo_id)) ? 'CONFIRMED' : 'GENERATED'
+      return db.prepare('UPDATE aps_sim_session_details SET status = ? WHERE id = ?').bind(st, d.id)
+    })
+    if (stmts.length) await db.batch(stmts)
 
-  return c.json({ success: true, simCode: code, confirmedCombos: ids.length })
+    return c.json({ success: true, simCode: code, confirmedCombos: ids.length })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
-// 세션 확정 취소 (shUnconfirm 호출 시 — CONFIRMED → UNCONFIRMED)
-// 세션을 삭제하지 않고 UNCONFIRMED 상태로 변경하여 이력을 보존하고,
-// 포함된 오더 번호 목록을 반환하여 프론트엔드에서 _confirmedOrderIds 복원에 사용
+// 세션 확정 취소 (shUnconfirm 호출 시 — CONFIRMED → CANCELLED, 이력 보존)
+// 포함된 오더 번호 목록을 반환 → 프론트엔드 _confirmedOrderIds 복원에 사용
 app.patch('/klean-aps-api/sim-sessions/:code/unconfirm', async (c) => {
-  const code   = c.req.param('code')
-  const header = simHeaders.find(h => h.simCode === code)
-  if (!header) return c.json({ success: false, message: '세션 없음' }, 404)
-  if (header.status === 'SENT')
-    return c.json({ success: false, message: 'SAP 전송 완료된 세션은 확정취소 할 수 없습니다.' }, 400)
-  if (header.status === 'UNCONFIRMED')
-    return c.json({ success: false, message: '이미 확정취소된 세션입니다.' }, 400)
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('code')
+  try {
+    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+    const st = (hRow as any).status
+    if (st === 'SENT')
+      return c.json({ success: false, message: 'SAP 전송 완료된 세션은 확정취소 할 수 없습니다.' }, 400)
+    if (st === 'CANCELLED' || st === 'UNCONFIRMED')
+      return c.json({ success: false, message: '이미 확정취소된 세션입니다.' }, 400)
 
-  const pad2 = (n: number) => String(n).padStart(2, '0')
-  const now  = new Date()
-  const ts   = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
-               pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    const ts = _nowTs()
 
-  // 상태 변경 및 취소 이력 기록
-  header.status          = 'UNCONFIRMED'
-  header.unconfirmedAt   = ts
-  header.unconfirmedBy   = '사용자'  // 추후 실 사용자 정보로 교체
+    // ① 세션 상태 → CANCELLED (이력 보존, 레코드 유지)
+    await db.prepare(`
+      UPDATE aps_sim_sessions
+      SET status = 'CANCELLED', unconfirmed_at = ?, unconfirmed_by = '사용자'
+      WHERE sim_code = ?
+    `).bind(ts, code).run()
 
-  // 해당 세션 디테일의 모든 orderNos 수집 (미배치 복원용)
-  // orderNos는 'sapOrderNo|sapItemNo' 복합키 형태로 저장됨
-  const sessionDetails = simDetails.filter(d => d.simCode === code)
-  const allOrderNos: string[] = []
-  sessionDetails.forEach(d => {
-    let nos: string[] = []
-    try { nos = JSON.parse(d.orderNos || '[]') } catch(_) {}
-    nos.forEach(no => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
-  })
+    // ② 디테일 상태도 CANCELLED 로 변경
+    await db.prepare(`
+      UPDATE aps_sim_session_details SET status = 'CANCELLED' WHERE sim_code = ?
+    `).bind(code).run()
 
-  return c.json({
-    success      : true,
-    simCode      : code,
-    unconfirmedAt: ts,
-    orderNos     : allOrderNos,   // 프론트엔드 _confirmedOrderIds 복원용
-    message      : '확정취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
-  })
+    // ③ 포함된 오더 번호 수집 (미배치 복원용)
+    const dRows = await db.prepare(
+      'SELECT order_nos FROM aps_sim_session_details WHERE sim_code = ?'
+    ).bind(code).all()
+    const allOrderNos: string[] = []
+    ;(dRows.results || []).forEach((d: any) => {
+      let nos: string[] = []
+      try { nos = JSON.parse(d.order_nos || '[]') } catch(_) {}
+      nos.forEach((no: string) => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
+    })
+
+    return c.json({
+      success      : true,
+      simCode      : code,
+      unconfirmedAt: ts,
+      orderNos     : allOrderNos,
+      message      : '확정취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
+    })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
 // 세션 전송완료 (shSendOrder 호출 시 — SENT)
 app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
-  const code   = c.req.param('code')
-  const header = simHeaders.find(h => h.simCode === code)
-  if (!header) return c.json({ success: false, message: '세션 없음' }, 404)
-  const body   = await c.req.json()    // { sentItems: [{ comboId, jumboOrderNo }] }
-  const items: { comboId: number; jumboOrderNo: string }[] = body.sentItems || []
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('code')
+  try {
+    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+    const body  = await c.req.json()
+    const items: { comboId: string | number; jumboOrderNo: string }[] = body.sentItems || []
+    const ts    = _nowTs()
 
-  const pad2 = (n: number) => String(n).padStart(2, '0')
-  const now  = new Date()
-  header.sentAt     = now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
-                      pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
-  header.status     = 'SENT'
-  header.sentCombos = items.length
+    await db.prepare(`
+      UPDATE aps_sim_sessions
+      SET status = 'SENT', sent_at = ?, sent_combos = ?
+      WHERE sim_code = ?
+    `).bind(ts, items.length, code).run()
 
-  // 디테일에 점보롤 오더번호 연결
-  items.forEach(item => {
-    const d = simDetails.find(d => d.simCode === code && d.comboId === item.comboId)
-    if (d) { d.status = 'SENT'; d.jumboOrderNo = item.jumboOrderNo }
-  })
+    if (items.length > 0) {
+      const stmts = items.map(item =>
+        db.prepare(`
+          UPDATE aps_sim_session_details
+          SET status = 'SENT', jumbo_order_no = ?
+          WHERE sim_code = ? AND combo_id = ?
+        `).bind(item.jumboOrderNo, code, String(item.comboId))
+      )
+      await db.batch(stmts)
+    }
 
-  return c.json({ success: true, simCode: code, sentCombos: items.length })
+    return c.json({ success: true, simCode: code, sentCombos: items.length })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
 // ============================================================
@@ -7599,9 +7735,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <button class="sim-action-btn sab-confirm"   id="btn-sim-confirm"   onclick="simConfirm()"   disabled>
           <i class="fas fa-check-double"></i> 확정
         </button>
-        <button class="sim-action-btn sab-unconfirm" id="btn-sim-unconfirm" onclick="simUnconfirm()" disabled>
-          <i class="fas fa-undo-alt"></i> 확정취소
-        </button>
         <div style="width:1px;height:24px;background:var(--border);margin:0 2px;flex-shrink:0;"></div>
         <button id="btn-register-pattern" onclick="simRegisterPatterns()" disabled
           style="padding:5px 11px;border-radius:7px;border:1px solid #7c3aed;background:rgba(124,58,237,.1);color:#a78bfa;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;opacity:.5;"
@@ -7793,20 +7926,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">예외 분리 규정 그룹</label>
             <div id="sim-exc-groups-wrap" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-height:28px;">
               <span id="sim-exc-groups-empty" style="font-size:11px;color:var(--text-faint);font-style:italic;">등록된 규정 없음</span>
-            </div>
-          </div>
-
-          <div style="width:1px;height:44px;background:var(--border);flex-shrink:0;margin:0 2px;"></div>
-
-          <!-- 확정 오더 처리 -->
-          <div style="display:flex;flex-direction:column;gap:3px;">
-            <label style="font-size:10px;font-weight:700;color:var(--text-faint);text-transform:uppercase;letter-spacing:.04em;">확정 오더 처리</label>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span id="confirmed-ids-status" style="font-size:11px;color:var(--text-faint);white-space:nowrap;">확정된 오더: 0건</span>
-              <button onclick="clearConfirmedOrderIds()" id="btn-clear-confirmed"
-                style="display:none;padding:3px 9px;font-size:11px;font-weight:700;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;white-space:nowrap;">
-                <i class="fas fa-undo"></i> 초기화
-              </button>
             </div>
           </div>
 
@@ -8360,7 +8479,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <select id="sh-filter-status" class="inp" onchange="applySimHistoryFilter()">
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
-            <option value="UNCONFIRMED">확정취소</option>
+            <option value="CANCELLED">확정취소</option>
             <option value="SENT">SAP전송</option>
           </select>
         </div>
@@ -10273,7 +10392,7 @@ function renderSimHistoryTable(list) {
     // 상태 뱃지
     const statusBadge = h.status === 'SENT'
       ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
-      : h.status === 'UNCONFIRMED'
+      : (h.status === 'CANCELLED' || h.status === 'UNCONFIRMED')
       ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
       : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
@@ -10332,7 +10451,7 @@ async function loadSimHistoryDetail(simCode) {
     _shCurrentCode = simCode
     _shCurrentSess = header
 
-    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT/UNCONFIRMED: 둘 다 X
+    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT/CANCELLED: 둘 다 X
     const unconfBtn = document.getElementById('sh-btn-unconfirm')
     const orderBtn  = document.getElementById('sh-btn-order')
     const isConfirmed = header.status === 'CONFIRMED'
@@ -10344,10 +10463,10 @@ async function loadSimHistoryDetail(simCode) {
     if (badge)  badge.textContent  = details.length + ' 건'
     panel.style.display = 'block'
 
-    // UNCONFIRMED 상태 안내 배너 갱신
+    // CANCELLED 상태 안내 배너 갱신 (구 UNCONFIRMED 포함)
     var unconfBanner = document.getElementById('sh-unconf-banner')
     if (unconfBanner) {
-      if (header.status === 'UNCONFIRMED') {
+      if (header.status === 'CANCELLED' || header.status === 'UNCONFIRMED') {
         unconfBanner.style.display = 'flex'
         var unconfAtEl = document.getElementById('sh-unconf-at')
         if (unconfAtEl) unconfAtEl.textContent = header.unconfirmedAt || ''
@@ -10382,7 +10501,7 @@ async function loadSimHistoryDetail(simCode) {
       // 상태 뱃지
       const statusBadge = d.status === 'SENT'
         ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
-        : d.status === 'UNCONFIRMED'
+        : (d.status === 'CANCELLED' || d.status === 'UNCONFIRMED')
         ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
         : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
@@ -10438,7 +10557,14 @@ function applySimHistoryFilter() {
   const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
 
   let filtered = _shAllSessions
-  if (status)  filtered = filtered.filter(s => s.status === status)
+  if (status) {
+    // CANCELLED 선택 시 구 UNCONFIRMED도 포함 (하위 호환)
+    if (status === 'CANCELLED') {
+      filtered = filtered.filter(s => s.status === 'CANCELLED' || s.status === 'UNCONFIRMED')
+    } else {
+      filtered = filtered.filter(s => s.status === status)
+    }
+  }
   if (machine) filtered = filtered.filter(s => s.machineNo === machine)
   if (code)    filtered = filtered.filter(s => s.simCode.toLowerCase().includes(code))
   if (date)    filtered = filtered.filter(s => (s.confirmedAt || '').startsWith(date))
@@ -10462,7 +10588,7 @@ async function shUnconfirm() {
   if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까? 취소하면 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
-    // 세션 상태를 UNCONFIRMED로 변경 (삭제하지 않고 이력 보존)
+    // 세션 상태를 CANCELLED로 변경 (삭제하지 않고 이력 보존)
     const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + _shCurrentCode + '/unconfirm', { method: 'PATCH' })
     const json = await res.json()
     if (!json.success) throw new Error(json.message || 'API 오류')
@@ -10473,7 +10599,7 @@ async function shUnconfirm() {
     }
 
     // 로컬 _shCurrentSess 상태도 즉시 갱신
-    _shCurrentSess.status        = 'UNCONFIRMED'
+    _shCurrentSess.status        = 'CANCELLED'
     _shCurrentSess.unconfirmedAt = json.unconfirmedAt || ''
 
     // 확정취소 버튼 비활성화 (이미 취소됨)
@@ -17221,7 +17347,6 @@ function setSimState(state) {
   simState = state
   const genBtn     = document.getElementById('btn-sim-generate')
   const confBtn    = document.getElementById('btn-sim-confirm')
-  const unconfBtn  = document.getElementById('btn-sim-unconfirm')
   const patBtn     = document.getElementById('btn-register-pattern')
   const badge      = document.getElementById('sim-state-badge')
   const statusText = document.getElementById('sim-status-text')
@@ -17231,24 +17356,21 @@ function setSimState(state) {
   if (state === 'idle') {
     setBtn(genBtn,    true)
     setBtn(confBtn,   false)
-    setBtn(unconfBtn, false)
     if(patBtn) { patBtn.disabled = true; patBtn.style.opacity = '.5' }
     if(badge) badge.innerHTML=''
     if(statusText) statusText.innerHTML='조회 조건을 설정하고 <b>생성</b> 버튼을 눌러 시뮬레이션을 시작하세요.'
   } else if (state === 'generated') {
     setBtn(genBtn,    true)
     setBtn(confBtn,   true)
-    setBtn(unconfBtn, false)
     if(patBtn) { patBtn.disabled = true; patBtn.style.opacity = '.5' }
     if(badge) badge.innerHTML='<span class="badge b-open" style="font-size:11px;"><i class="fas fa-edit"></i> 생성됨</span>'
     if(statusText) statusText.innerHTML='조합 결과를 검토 후 <b>확정</b> 버튼을 눌러주세요.'
   } else if (state === 'confirmed') {
     setBtn(genBtn,    false)
     setBtn(confBtn,   false)
-    setBtn(unconfBtn, true)
     if(patBtn) { patBtn.disabled = false; patBtn.style.opacity = '1' }
-    if(badge) badge.innerHTML='<span class="badge b-assigned" style="font-size:11px;"><i class="fas fa-lock"></i> 확정됨</span>'
-    if(statusText) statusText.innerHTML='시뮬레이션이 <b>확정</b>되었습니다. <b>지폭조합 조회</b>에서 생산오더를 생성하세요.'
+    if(badge) badge.innerHTML='<span class="badge b-assigned" style="font-size:11px;"><i class="fas fa-lock"></i> 확정됨 (DB 저장)</span>'
+    if(statusText) statusText.innerHTML='시뮬레이션이 <b>DB에 확정 저장</b>되었습니다. <b>[지폭조합 조회]</b>에서 확인하거나 생산오더를 생성하세요.'
     // confirmed 상태: 드롭다운·체크박스 disabled
     var csSel = document.getElementById('sim-cset-select')
     if (csSel) csSel.disabled = true
