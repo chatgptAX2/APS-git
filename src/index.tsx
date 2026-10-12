@@ -3006,6 +3006,27 @@ app.get('/klean-aps-api/sim-sessions', async (c) => {
   }
 })
 
+// DB에서 현재 확정된 모든 오더 ID 목록 반환 (localStorage 동기화용)
+// "확정 세션에 포함된 order_nos"를 전부 수집해서 반환
+app.get('/klean-aps-api/sim-sessions/confirmed-order-nos', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT order_nos FROM aps_sim_session_details'
+    ).all()
+    const allIds: string[] = []
+    ;(rows.results || []).forEach((d: any) => {
+      let nos: string[] = []
+      try { nos = JSON.parse(d.order_nos || '[]') } catch(_) {}
+      nos.forEach((no: string) => { if (no && !allIds.includes(no)) allIds.push(no) })
+    })
+    return c.json({ success: true, orderNos: allIds, total: allIds.length })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
+})
+
 // 특정 세션 상세 (헤더 + 디테일)
 app.get('/klean-aps-api/sim-sessions/:code', async (c) => {
   const db   = (c.env as any)?.DB as D1Database
@@ -17179,8 +17200,26 @@ async function loadSimulation() {
   const codeEl = document.getElementById('sim-session-code')
   if (codeEl) { codeEl.textContent = ''; codeEl.style.display = 'none' }
 
-  // 확정 오더 ID 로드 및 UI 갱신
-  loadConfirmedOrderIds()
+  // ── 확정 오더 ID를 DB 기준으로 동기화 (localStorage 단독 의존 제거) ──
+  // DB에 확정 세션이 없으면 localStorage도 초기화 → 오더가 잠기는 문제 방지
+  try {
+    var syncRes = await fetch(API + '/klean-aps-api/sim-sessions/confirmed-order-nos')
+    var syncJson = await syncRes.json()
+    if (syncJson.success) {
+      // DB 기준으로 완전 교체 (추가/삭제 모두 반영)
+      _confirmedOrderIds.clear()
+      ;(syncJson.orderNos || []).forEach(function(id) { _confirmedOrderIds.add(id) })
+      // localStorage 덮어쓰기
+      if (_confirmedOrderIds.size > 0) {
+        localStorage.setItem('klean-aps-confirmed-order-ids', JSON.stringify(Array.from(_confirmedOrderIds)))
+      } else {
+        localStorage.removeItem('klean-aps-confirmed-order-ids')
+      }
+    }
+  } catch(e) {
+    // 동기화 실패 시 기존 localStorage 값 사용 (하위 호환)
+    loadConfirmedOrderIds()
+  }
   updateConfirmedIdsStatus()
 
   // 제약조건 세트 드롭다운 초기화
