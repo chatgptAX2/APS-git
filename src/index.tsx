@@ -17829,9 +17829,19 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           var jumboW  = mustDouble ? evalPw : (pw * actualN + mimi * (actualN - 1))
           var prodLen = calcProdLen(mustDouble ? dwidthN : actualN)
 
-          jumboTaken.forEach(function(o) {
-            dwidthIds[o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))] = true
-          })
+          // ── [G-R10] tryDouble 오더는 dwidthIds 등록 제외 ──────────────────────
+          // mustDouble 오더만 sorted에서 제거. tryDouble 오더는 원본(1폭)이 sorted에 남아
+          // BFD에서 1폭으로도 참여 가능하게 함.
+          // 이유: tryDouble 720mm → proxy 1470mm 2개 생성 시 595+595+1470+1470=4130 > maxW
+          //       → 유효 조합 없음. 원본 720mm 1폭이 BFD에도 있어야
+          //         595+595+720+1470=3380 조합 탐색 가능
+          if (mustDouble) {
+            jumboTaken.forEach(function(o) {
+              dwidthIds[o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))] = true
+            })
+          }
+          // tryDouble 오더: dwidthIds에 등록 안 함 → sorted에 원본 유지
+          // (proxy도 추가되므로 BFD에서 proxy/원본 양쪽 선택 가능)
 
           dwidthLocked.push({
             orders    : jumboTaken,
@@ -17841,7 +17851,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             _setCount : setCount,
             _jumboW   : jumboW,
             _prodLen  : prodLen,
-            _isDWidth : true
+            _isDWidth : true,
+            _isTryDouble : tryDouble  // tryDouble proxy 여부 기록 (충돌 감지용)
           })
         }
 
@@ -18254,6 +18265,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       while (rem2.length > 0) {
         var bestCombo1 = null  // { idxArr, rawWidth, totalW, loss, cnt }
 
+        // ── [G-R10] rem2를 _pw 내림차순 정렬 ────────────────────────────────
+        // 가지치기(start 이후 상위 pw 합산)가 올바르게 동작하려면
+        // rem2[start..] 가 내림차순이어야 함. 정렬 안 하면 proxy(1470mm)가 뒤에 있을 때
+        // 가지치기가 오발동 → 595+595+720+1470 조합 탐색 경로 조기 차단 버그 발생.
+        rem2.sort(function(a, b) { return (b._pw || 0) - (a._pw || 0) })
+
         // 현재 조합에 포함된 오더를 별도 배열로 관리 → checkConstraints 인자로 직접 전달
         var _curOrdStack = []
         ;(function _s1(idxArr, start, rawW, cnt) {
@@ -18262,9 +18279,16 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             var loss1 = maxW - totW
             if (totW >= (minW || 0) && totW <= maxW) {
               // fourPokMin 조건: maxPok 채웠을 때 모든 폭이 fourPokMin 이상
+              // proxy 오더는 내부 실제 폭(원본 pw)으로 체크
               var _fpOk1 = true
               if (_fp1 > 0 && cnt === maxPok) {
-                _fpOk1 = _curOrdStack.every(function(o) { return (o._pw || 0) >= _fp1 })
+                _fpOk1 = _curOrdStack.every(function(o) {
+                  if (o._isDWidthProxy && o._dwidthBkt && o._dwidthBkt.orders) {
+                    // proxy: 내부 실제 오더들의 폭이 모두 fp1 이상인지 체크
+                    return o._dwidthBkt.orders.every(function(ro) { return (ro._pw || ro.paperWidth || 0) >= _fp1 })
+                  }
+                  return (o._pw || 0) >= _fp1
+                })
               }
               if (_fpOk1) {
                 if (!bestCombo1
@@ -18276,7 +18300,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             }
             if (cnt >= maxPok) return
           }
-          // 가지치기: 남은 상위 pw 합산으로도 minW 달성 불가 시 조기 종료 (checkConstraints 없이 빠른 체크)
+          // 가지치기: rem2[start..] 가 내림차순 정렬됐으므로 상위 (maxPok-cnt)개 합산이 올바른 상한값
           if ((minW || 0) > 0) {
             var _remSum = 0, _remCnt2 = 0
             for (var _ri1 = start; _ri1 < rem2.length && _remCnt2 < (maxPok - cnt); _ri1++) {
@@ -18559,8 +18583,26 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     })()
 
     // ── 배폭 버킷 → combos 변환 (0단계 결과) ───────────────────
+    // ── [G-R10] BFD 버킷에서 tryDouble 원본이 1폭으로 배정된 경우
+    //    해당 오더의 proxy(dwidthLocked)는 combos에 추가하지 않음 (중복 방지)
+    //    원본이 BFD 버킷에 1폭으로 사용됐으면 배폭은 취소
+    var _bfdAssignedIds = {}
+    buckets.forEach(function(bkt) {
+      bkt.orders.forEach(function(o) {
+        if (!o._isDWidthProxy) {
+          _bfdAssignedIds[o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))] = true
+        }
+      })
+    })
     dwidthLocked.forEach(function(bkt) {
       if (!bkt.orders.length) return
+      // tryDouble proxy이고, 내부 원본 오더가 BFD 버킷에 1폭으로 배정됐으면 skip
+      if (bkt._isTryDouble) {
+        var _tdConflict = bkt.orders.some(function(o) {
+          return _bfdAssignedIds[o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))]
+        })
+        if (_tdConflict) return  // 원본이 BFD 1폭으로 처리됨 → 배폭 combo 추가 안 함
+      }
       var totalW   = bkt._jumboW   // 점보롤 지폭
       var loss     = Math.max(0, maxW - totalW)
       var lossRate = maxW > 0 ? (loss / maxW * 100) : 0
@@ -19184,6 +19226,11 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var _fp2 = fp2  // fourPokMin 캡처
 
         while (remaining.length > 0) {
+          // ── [G-R10] 매 반복마다 _pw 내림차순 재정렬 ─────────────────────────────
+          // 가지치기(start 이후 상위 pw 합산)가 올바르게 동작하려면 remaining이
+          // 내림차순 정렬돼 있어야 함. splice 후 순서가 깨지므로 매번 재정렬.
+          remaining.sort(function(a, b) { return (b._pw || 0) - (a._pw || 0) })
+
           // 남은 오더들로 minW≤sum≤maxW 를 만족하는 최적 조합 완전탐색
           // 1순위: loss(maxW-sum) 최소, 2순위: 폭수(cnt) 최대
           var bestCombo = null  // { idxArr, sum, loss, cnt }
@@ -19193,9 +19240,16 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               var loss = maxW2 - cur
               if (cur >= (minW2 || 0) && cur <= maxW2) {
                 // fourPokMin 조건: maxPok개 채웠을 때 모든 폭이 fp2 이상이어야 함
+                // proxy 오더는 내부 실제 폭으로 체크
                 var _fpOk = true
                 if (_fp2 > 0 && cnt === maxPok2) {
-                  _fpOk = idxArr.every(function(i) { return (remaining[i]._pw || 0) >= _fp2 })
+                  _fpOk = idxArr.every(function(i) {
+                    var _ro = remaining[i]
+                    if (_ro._isDWidthProxy && _ro._dwidthBkt && _ro._dwidthBkt.orders) {
+                      return _ro._dwidthBkt.orders.every(function(ro) { return (ro._pw || ro.paperWidth || 0) >= _fp2 })
+                    }
+                    return (_ro._pw || 0) >= _fp2
+                  })
                 }
                 if (_fpOk) {
                   if (!bestCombo
@@ -19207,7 +19261,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               }
               if (cnt >= maxPok2) return  // 더 추가 불가
             }
-            // 가지치기: 남은 원소 상위 합산으로도 minW 달성 불가
+            // 가지치기: remaining[start..] 이 내림차순 정렬돼 있으므로 상위 (maxPok-cnt)개 합산이 정확
             if ((minW2 || 0) > 0) {
               var _remain = 0
               for (var _ri3 = start; _ri3 < remaining.length && (_ri3 - start) < (maxPok2 - cnt); _ri3++) _remain += (remaining[_ri3]._pw || 0)
