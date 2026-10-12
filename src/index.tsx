@@ -19047,9 +19047,24 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           if (newPok2 === maxPok2) {
             if (newTotal < minW2) return false
           } else {
+            // ── [수정 G-R2] bestCase: 남은 슬롯을 현재 미배정 오더 중 큰 것부터 채운 합산으로 계산
+            // 기존 maxPerSlot2=maxW 방식은 지나치게 낙관적 → minW 미달 버킷이 만들어지는 원인
             var slotsLeft2 = maxPok2 - newPok2
-            var maxPerSlot2 = maxW2  // 슬롯당 최대 = maxW (상한)
-            if (newTotal + slotsLeft2 * maxPerSlot2 < minW2) return false
+            // 현재 버킷에 없고 order도 아닌 오더들의 pw를 내림차순으로 수집
+            var _bktIds2 = {}
+            bkt.orders.forEach(function(o) { _bktIds2[o.orderId || o.sapOrderNo] = true })
+            var _ordId2 = order.orderId || order.sapOrderNo
+            var _restPws2 = []
+            orders2.forEach(function(o) {
+              var oid = o.orderId || o.sapOrderNo
+              if (!_bktIds2[oid] && oid !== _ordId2) _restPws2.push(o._pw || 0)
+            })
+            _restPws2.sort(function(a, b) { return b - a })
+            var _bestAdd2 = 0
+            for (var _ri2 = 0; _ri2 < slotsLeft2 && _ri2 < _restPws2.length; _ri2++) {
+              _bestAdd2 += _restPws2[_ri2]
+            }
+            if (newTotal + _bestAdd2 < minW2) return false
           }
         }
         if (fp2 > 0 && newPok2 === maxPok2) {
