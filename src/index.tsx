@@ -19016,6 +19016,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var minW2   = pool.minW
       var maxPok2 = pool.maxPok
       var fp2     = pool.fourPokMin
+      // ── [DEBUG G-TRACE] repackPool 진입 로그 ──────────────────
+      console.log('[TRACE] repackPool key='+key+' orders='+orders2.length+' maxPok='+maxPok2+' minW='+minW2+' maxW='+maxW2+' pws=['+orders2.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
       var keyParts2 = key.split('_')
       var machNo    = keyParts2[0]
       var ptCode2   = keyParts2[1]
@@ -19041,13 +19043,13 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var curRealPok = bkt.orders.reduce(function(s, o) { return s + realPokOf(o) }, 0)
         var addRealPok = realPokOf(order)
         var newRealPok = curRealPok + addRealPok
-        if (newRealPok > maxPok2) return false
-        var newPok2  = newRealPok  // 실제 폭수 기준
+        if (newRealPok > maxPok2) { console.log('[TRACE] canFit2 REJECT pokOver newRealPok='+newRealPok+'>maxPok='+maxPok2+' bktW='+bkt.rawWidth+' ordPw='+Math.round(order._pw||0)); return false }
+        var newPok2  = newRealPok
         var newTotal = bkt.rawWidth + order._pw
-        if (newTotal > maxW2) return false
+        if (newTotal > maxW2) { console.log('[TRACE] canFit2 REJECT maxW newTotal='+Math.round(newTotal)+'>maxW='+maxW2); return false }
         if (minW2 > 0) {
           if (newPok2 === maxPok2) {
-            if (newTotal < minW2) return false
+            if (newTotal < minW2) { console.log('[TRACE] canFit2 REJECT minW(full) newTotal='+Math.round(newTotal)+'<minW='+minW2); return false }
           } else {
             // ── [수정 G-R2] bestCase: 남은 슬롯을 현재 미배정 오더 중 큰 것부터 채운 합산으로 계산
             // 기존 maxPerSlot2=maxW 방식은 지나치게 낙관적 → minW 미달 버킷이 만들어지는 원인
@@ -19066,7 +19068,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             for (var _ri2 = 0; _ri2 < slotsLeft2 && _ri2 < _restPws2.length; _ri2++) {
               _bestAdd2 += _restPws2[_ri2]
             }
-            if (newTotal + _bestAdd2 < minW2) return false
+            if (newTotal + _bestAdd2 < minW2) { console.log('[TRACE] canFit2 REJECT bestCase newTotal='+Math.round(newTotal)+'+bestAdd='+Math.round(_bestAdd2)+'='+Math.round(newTotal+_bestAdd2)+'<minW='+minW2+' slotsLeft='+slotsLeft2+' restPws=['+_restPws2.slice(0,4).map(Math.round).join(',')+']'); return false }
           }
         }
         if (fp2 > 0 && newPok2 === maxPok2) {
@@ -19111,6 +19113,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           if (tot2 === maxW2) bkt2.locked = true
         } else {
           rBuckets.push({ orders: [order], rawWidth: order._pw, locked: false })
+          // ── [DEBUG G-TRACE] 새 버킷 생성 로그 ──────────────
+          console.log('[TRACE] newBkt pw='+Math.round(order._pw||0)+' isProxy='+!!order._isDWidthProxy+' rBuckets.len='+rBuckets.length)
         }
       })
 
