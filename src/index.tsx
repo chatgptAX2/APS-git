@@ -19032,9 +19032,11 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var rBuckets = []
 
       function canFit2(bkt, order) {
-        // proxy(_isDWidthProxy)는 nWidth 폭 수를 차지함 — 실제 폭수(realPok) 기준으로 체크
+        // [수정 G-R3] repackPool BFD 슬롯 계산: proxy(N배폭)는 1슬롯으로 처리
+        // 사용자 정의: "N배폭 생산은 후공정 컷팅 조건일 뿐, 기계 슬롯은 1개"
+        // combo 생성 단계(line ~17916)의 realPokOf는 기존(nWidth) 유지 — repackPool BFD 전용
         function realPokOf(o) {
-          return (o._isDWidthProxy && o._dwidthBkt) ? (o._dwidthBkt._nWidth || 1) : 1
+          return 1  // proxy 포함 모든 오더: 1슬롯 (N배폭도 기계 슬롯 1개)
         }
         var curRealPok = bkt.orders.reduce(function(s, o) { return s + realPokOf(o) }, 0)
         var addRealPok = realPokOf(order)
