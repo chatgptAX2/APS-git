@@ -18909,15 +18909,23 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         if (_pcProxyPw > _pbMaxW) continue  // proxy 폭이 maxW 초과 → 스킵
 
         // proxy 1개 + 나머지 원본 pw 합산 → minW 달성 가능한지 시뮬레이션
-        // 슬롯 수: _pbMaxPok (proxy=1슬롯, 나머지 원본=각 1슬롯)
-        var _pcOthersSum = 0
-        var _pcOthersCnt = 0
+        // 슬롯 수: proxy=1슬롯 + 나머지 최대 (_pbMaxPok-1)슬롯
+        // ── [수정 G-R4] 나머지 오더를 전체 합산하지 않고 maxPok-1개만 (큰 것부터) 합산
+        // 기존: 나머지 전체 합산 → 오더 많으면 항상 maxW 초과 → proxy 후보 전부 스킵 → 조합 0
+        var _pcOthersPws = []
         for (var _poi = 0; _poi < _pbSorted.length; _poi++) {
           if (_poi === _pci) continue
-          _pcOthersSum += (_pbSorted[_poi]._pw || _pbSorted[_poi].paperWidth || 0)
+          _pcOthersPws.push(_pbSorted[_poi]._pw || _pbSorted[_poi].paperWidth || 0)
+        }
+        // 이미 _pbSorted가 내림차순이므로 앞에서 (maxPok-1)개만 취함
+        var _pcMaxOthers = _pbMaxPok - 1  // proxy가 1슬롯 차지하므로 나머지 슬롯 수
+        var _pcOthersSum = 0
+        var _pcOthersCnt = 0
+        for (var _poj = 0; _poj < _pcOthersPws.length && _poj < _pcMaxOthers; _poj++) {
+          _pcOthersSum += _pcOthersPws[_poj]
           _pcOthersCnt++
         }
-        var _pcTotal = _pcProxyPw + _pcOthersSum  // proxy + 나머지 원본 폭 합산
+        var _pcTotal = _pcProxyPw + _pcOthersSum  // proxy + 상위 (maxPok-1)개 합산
         var _pcSlots = 1 + _pcOthersCnt           // proxy 1슬롯 + 나머지 슬롯
 
         // 슬롯 초과 시 스킵 (maxPok 이하여야 함)
