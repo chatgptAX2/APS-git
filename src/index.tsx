@@ -19009,12 +19009,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     var _grT889    = c.thresh889 != null ? c.thresh889 : 899
     Object.keys(repackPool).forEach(function(rpKey) {
       var rpPool = repackPool[rpKey]
+      // ── [G-R8 진입 로그] 항상 출력
+      console.log('[G-R8] v2 enter key='+rpKey+' poolMinW='+rpPool.minW+' orders='+rpPool.orders.length+' hasProxy='+rpPool.orders.some(function(o){return !!o._isDWidthProxy}))
       // 이미 proxy가 1개 이상 있으면 pendingBelowMin 처리 완료 → 건너뜀
       if (rpPool.orders.some(function(o) { return !!o._isDWidthProxy })) return
       var rpMaxW   = rpPool.maxW
       var rpMinW   = rpPool.minW || 0
       var rpMaxPok = rpPool.maxPok
-      if (rpMinW <= 0) return  // minW 제약 없으면 proxy 불필요
+      console.log('[G-R8] v2 key='+rpKey+' rpMinW='+rpMinW+' rpMaxW='+rpMaxW+' rpMaxPok='+rpMaxPok)
+      if (rpMinW <= 0) { console.log('[G-R8] v2 SKIP rpMinW=0'); return }  // minW 제약 없으면 proxy 불필요
 
       // 원본 pw 상위 maxPok개 합산이 이미 minW 이상이면 proxy 불필요
       var rpSorted = rpPool.orders.slice().sort(function(a, b) {
