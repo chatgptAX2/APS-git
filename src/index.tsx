@@ -10511,7 +10511,7 @@ async function shUnconfirm() {
   if (!_shCurrentSess || _shCurrentSess.status !== 'CONFIRMED') {
     toast('CONFIRMED 상태인 세션만 확정취소 할 수 있습니다.', 'info'); return
   }
-  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까?\n\n확정 취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
+  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까?\\n\\n확정 취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
     // DELETE → DB 레코드 삭제 + orderNos 반환
