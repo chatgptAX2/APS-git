@@ -18950,64 +18950,60 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       }
 
       if (_pbProxyIdx >= 0) {
-        // proxy 생성
-        console.log('[DEBUG G-R] proxy생성 pKey='+pKey+' proxyIdx='+_pbProxyIdx)
-        var _pbPcOrd  = _pbSorted[_pbProxyIdx]
-        var _pbPcPw   = _pbPcOrd._pw || _pbPcOrd.paperWidth || 0
-        var _pbPcJumboW = _pbPcPw * 2 + _pbMimi
-
-        // prodLen 계산
-        var _pbPcProdLen = null
-        if (_pbMObj) {
-          var _pbPcIsRoll = !!_pbPcOrd._isRoll
-          if (_pbPcIsRoll) {
-            var _pbPcCoreInch = _pbPcOrd.coreInch || null
-            var _pbPcRl = getRollLengthLimit(_pbPcCoreInch || 12, _pbBw, _pbMObj)
-            if (_pbPcRl) _pbPcProdLen = _pbPcRl.maxLen
-          } else {
-            var _pbPcIsMilrol = (_pbPcOrd.orderTypeCode === 'ZPLM' || _pbPcOrd.orderTypeCode === 'ZPOM')
-            var _pbPcSl = getSheetLimit(_pbMObj, _pbBw)
-            if (_pbPcSl) {
-              var _pbPcBaseLen = (_pbPcIsMilrol && _pbPcSl.milrolLen != null) ? _pbPcSl.milrolLen : _pbPcSl.maxLen
-              _pbPcProdLen = Math.floor(_pbPcBaseLen / 2)
+        // ── [수정 G-R5] 1개만 proxy → 배폭 가능한 모든 오더를 각각 proxy로 변환
+        // 이유: 450+480+720 처럼 3개 모두 배폭이어야 minW 달성 가능한 경우 대응
+        // proxy 생성 헬퍼
+        function _makePbProxy(ord) {
+          var pw = ord._pw || ord.paperWidth || 0
+          var jumboW = pw * 2 + _pbMimi
+          var prodLen = null
+          if (_pbMObj) {
+            var isRoll = !!ord._isRoll
+            if (isRoll) {
+              var rl = getRollLengthLimit(ord.coreInch || 12, _pbBw, _pbMObj)
+              if (rl) prodLen = rl.maxLen
+            } else {
+              var isMilrol = (ord.orderTypeCode === 'ZPLM' || ord.orderTypeCode === 'ZPOM')
+              var sl = getSheetLimit(_pbMObj, _pbBw)
+              if (sl) {
+                var baseLen = (isMilrol && sl.milrolLen != null) ? sl.milrolLen : sl.maxLen
+                prodLen = Math.floor(baseLen / 2)
+              }
+            }
+            if (prodLen && _pbMObj) {
+              var jl = getLengthLimit(_pbMObj, _pbBw)
+              if (jl && jl.maxLen && prodLen > jl.maxLen) prodLen = jl.maxLen
             }
           }
-          if (_pbPcProdLen && _pbMObj) {
-            var _pbPcJl = getLengthLimit(_pbMObj, _pbBw)
-            if (_pbPcJl && _pbPcJl.maxLen && _pbPcProdLen > _pbPcJl.maxLen) _pbPcProdLen = _pbPcJl.maxLen
+          var dwidthBkt = {
+            orders: [ord], rawWidth: jumboW, locked: true,
+            _nWidth: 2, _setCount: 1, _jumboW: jumboW, _prodLen: prodLen, _isDWidth: true
+          }
+          return {
+            _isDWidthProxy: true, _dwidthBkt: dwidthBkt,
+            _pw: jumboW, paperWidth: jumboW,
+            basisWeight: ord.basisWeight, paperTypeCode: ord.paperTypeCode || '',
+            machineNo: _pbMachineNo,
+            _pl: ord._pl || ord.paperLength || 0,
+            _isRoll: ord._isRoll || false,
+            _machineNoResolved: _pbMachineNo,
+            sapOrderNo: '_dw_' + ord.sapOrderNo,
+            orderId: '_dw_' + (ord.orderId || ord.sapOrderNo)
           }
         }
-
-        var _pbPcDwidthBkt = {
-          orders   : [_pbPcOrd],
-          rawWidth : _pbPcJumboW,
-          locked   : true,
-          _nWidth  : 2,
-          _setCount: 1,
-          _jumboW  : _pbPcJumboW,
-          _prodLen : _pbPcProdLen,
-          _isDWidth: true
-        }
-        var _pbPcProxy = {
-          _isDWidthProxy    : true,
-          _dwidthBkt        : _pbPcDwidthBkt,
-          _pw               : _pbPcJumboW,
-          paperWidth        : _pbPcJumboW,
-          basisWeight       : _pbPcOrd.basisWeight,
-          paperTypeCode     : _pbPcOrd.paperTypeCode || '',
-          machineNo         : _pbMachineNo,
-          _pl               : _pbPcOrd._pl || _pbPcOrd.paperLength || 0,
-          _isRoll           : _pbPcOrd._isRoll || false,
-          _machineNoResolved: _pbMachineNo,
-          sapOrderNo        : '_dw_' + _pbPcOrd.sapOrderNo,
-          orderId           : '_dw_' + (_pbPcOrd.orderId || _pbPcOrd.sapOrderNo)
-        }
-
-        // proxy 먼저 추가, 나머지 원본 오더 추가 (proxy 대상 오더 제외)
-        repackPool[pKey].orders.push(_pbPcProxy)
+        // 배폭 가능한 오더는 proxy로, 불가한 오더는 원본으로 repackPool에 추가
         for (var _pri = 0; _pri < _pbSorted.length; _pri++) {
-          if (_pri !== _pbProxyIdx) repackPool[pKey].orders.push(_pbSorted[_pri])
+          var _priOrd = _pbSorted[_pri]
+          var _priPw  = _priOrd._pw || _priOrd.paperWidth || 0
+          var _priMustDouble = (_priPw < _pbThresh545)
+          var _priTryDouble  = !_priMustDouble && (_priPw < _pbThresh889) && ((_priPw * 2 + _pbMimi) <= _pbMaxW)
+          if ((_priMustDouble || _priTryDouble) && (_priPw * 2 + _pbMimi) <= _pbMaxW) {
+            repackPool[pKey].orders.push(_makePbProxy(_priOrd))
+          } else {
+            repackPool[pKey].orders.push(_priOrd)
+          }
         }
+        console.log('[DEBUG G-R] proxy변환완료 pKey='+pKey+' pool=['+repackPool[pKey].orders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
       } else {
         // proxy 변환으로도 minW 달성 불가 → 원본 그대로 (belowMinWidth 표시됨)
         console.log('[DEBUG G-R] proxy불가-원본그대로 pKey='+pKey+' pws=['+pb.orders.map(function(o){return o._pw||o.paperWidth||0}).join(',')+']')
