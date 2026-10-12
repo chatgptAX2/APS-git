@@ -19007,8 +19007,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var rBuckets = []
 
       function canFit2(bkt, order) {
-        if (bkt.orders.length >= maxPok2) return false
-        var newPok2  = bkt.orders.length + 1
+        // proxy(_isDWidthProxy)는 nWidth 폭 수를 차지함 — 실제 폭수(realPok) 기준으로 체크
+        function realPokOf(o) {
+          return (o._isDWidthProxy && o._dwidthBkt) ? (o._dwidthBkt._nWidth || 1) : 1
+        }
+        var curRealPok = bkt.orders.reduce(function(s, o) { return s + realPokOf(o) }, 0)
+        var addRealPok = realPokOf(order)
+        var newRealPok = curRealPok + addRealPok
+        if (newRealPok > maxPok2) return false
+        var newPok2  = newRealPok  // 실제 폭수 기준
         var newTotal = bkt.rawWidth + order._pw
         if (newTotal > maxW2) return false
         if (minW2 > 0) {
@@ -19021,6 +19028,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
         }
         if (fp2 > 0 && newPok2 === maxPok2) {
+          // proxy는 jumboW(_pw)로 fp2 체크 — proxy 내부 원본 pw는 이미 배폭 처리됨
           var allW2 = bkt.orders.map(function(o) { return o._pw }).concat([order._pw])
           if (allW2.some(function(w) { return w < fp2 })) return false
         }
