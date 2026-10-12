@@ -18870,6 +18870,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var _pbRawSum = pb.orders.reduce(function(s, o) { return s + (o._pw || o.paperWidth || 0) }, 0)
       var _pbCanByRaw = (_pbMinW <= 0) || (_pbRawSum >= _pbMinW && _pbRawSum <= _pbMaxW)
 
+      // ── [DEBUG G-R] pendingBelowMin 진입 로그 ──
+      console.log('[DEBUG G-R] pKey='+pKey+' orders='+pb.orders.length+' rawSum='+_pbRawSum+' minW='+_pbMinW+' maxW='+_pbMaxW+' maxPok='+_pbMaxPok+' canByRaw='+_pbCanByRaw+' pws=['+pb.orders.map(function(o){return o._pw||o.paperWidth||0}).join(',')+']')
+
       if (_pbCanByRaw) {
         // 원본 pw만으로 충분 → 그대로 추가
         pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
@@ -18920,17 +18923,25 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // 슬롯 초과 시 스킵 (maxPok 이하여야 함)
         if (_pcSlots > _pbMaxPok) continue
 
-        // minW ≤ total ≤ maxW 범위 체크 (슬롯이 꽉 찬 경우에만 minW 체크)
+        // maxW 초과 시 스킵
         if (_pcTotal > _pbMaxW) continue
-        if (_pcSlots === _pbMaxPok && _pbMinW > 0 && _pcTotal < _pbMinW) continue
+
+        // ── minW 달성 가능성 체크 ─────────────────────────────────
+        // 슬롯이 꽉 찬 경우(=_pcSlots===maxPok): totalW가 minW 이상이어야 함
+        // 슬롯이 남은 경우: 현재 오더 외 추가 오더가 없으므로(pendingBelowMin = 이미 모든 오더 포함)
+        //   실제 달성 가능한 최대 totalW = _pcTotal (더 추가될 오더 없음)
+        //   → _pcTotal < minW 이면 이 proxy로도 minW 달성 불가 → 스킵
+        if (_pbMinW > 0 && _pcTotal < _pbMinW) continue
 
         // 이 proxy로 minW 달성 가능 → 채택
         _pbProxyIdx = _pci
+        console.log('[DEBUG G-R] proxy채택 pKey='+pKey+' idx='+_pci+' pw='+_pcPw+' proxyPw='+_pcProxyPw+' othersSum='+_pcOthersSum+' total='+_pcTotal+' slots='+_pcSlots)
         break
       }
 
       if (_pbProxyIdx >= 0) {
         // proxy 생성
+        console.log('[DEBUG G-R] proxy생성 pKey='+pKey+' proxyIdx='+_pbProxyIdx)
         var _pbPcOrd  = _pbSorted[_pbProxyIdx]
         var _pbPcPw   = _pbPcOrd._pw || _pbPcOrd.paperWidth || 0
         var _pbPcJumboW = _pbPcPw * 2 + _pbMimi
@@ -18989,6 +19000,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         }
       } else {
         // proxy 변환으로도 minW 달성 불가 → 원본 그대로 (belowMinWidth 표시됨)
+        console.log('[DEBUG G-R] proxy불가-원본그대로 pKey='+pKey+' pws=['+pb.orders.map(function(o){return o._pw||o.paperWidth||0}).join(',')+']')
         pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
       }
     })
