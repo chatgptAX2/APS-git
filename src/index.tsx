@@ -18917,17 +18917,24 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           _pbNonProxyPws.push(_pcPw2)
         }
       }
-      // proxy+nonProxy 합쳐서 내림차순 정렬, 상위 maxPok개 greedy로 maxW 이내 합산
+      // ── [수정 G-R9] pendingBelowMin 경로도 subset-sum 탐색으로 교체 ──────────────
+      // greedy는 930+990+1470=3390 같은 최적 조합을 놓침 (G-R8과 동일한 문제)
       var _pbCandidatePws = _pbAllProxyPws.concat(_pbNonProxyPws)
       _pbCandidatePws.sort(function(a, b) { return b - a })
-      var _pbSimSum = 0, _pbSimCnt = 0
-      for (var _psi = 0; _psi < _pbCandidatePws.length && _pbSimCnt < _pbMaxPok; _psi++) {
-        if (_pbSimSum + _pbCandidatePws[_psi] > _pbMaxW) continue
-        _pbSimSum += _pbCandidatePws[_psi]
-        _pbSimCnt++
-      }
-      // 배폭 가능한 오더가 1개 이상 있고, 시뮬 합산이 minW 이상이면 proxy 변환 진행
-      if (_pbAllProxyPws.length > 0 && _pbSimSum >= _pbMinW) {
+      var _pbSimSum = 0
+      var _pbFound = false
+      ;(function _pbSearch(idx, cnt, cur) {
+        if (_pbFound) return
+        if (cnt > 0 && cur >= _pbMinW && cur <= _pbMaxW) { _pbFound = true; _pbSimSum = cur; return }
+        if (idx >= _pbCandidatePws.length || cnt >= _pbMaxPok) return
+        var remain = 0
+        for (var _ri = idx; _ri < _pbCandidatePws.length && (_ri - idx) < (_pbMaxPok - cnt); _ri++) remain += _pbCandidatePws[_ri]
+        if (cur + remain < _pbMinW) return
+        _pbSearch(idx + 1, cnt + 1, cur + _pbCandidatePws[idx])
+        _pbSearch(idx + 1, cnt,     cur)
+      })(0, 0, 0)
+      // 배폭 가능한 오더가 1개 이상 있고, subset-sum으로 minW 달성 가능하면 proxy 변환 진행
+      if (_pbAllProxyPws.length > 0 && _pbFound) {
         _pbProxyIdx = 0  // 값 자체는 사용 안 함, ≥0 여부만 판단
         console.log('[DEBUG G-R] proxy채택(multi) pKey='+pKey+' proxyPws=['+_pbAllProxyPws.join(',')+'] nonProxy=['+_pbNonProxyPws.join(',')+'] simSum='+_pbSimSum)
       } else {
@@ -19040,17 +19047,29 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       }
       if (rpProxyPws.length === 0) return  // 배폭 가능 오더 없음
 
-      // greedy 시뮬로 minW 달성 가능한지 확인
+      // ── [수정 G-R9] greedy → subset-sum 탐색으로 교체 ──────────────────────────────
+      // greedy(큰 값 우선)는 930+990+1470=3390 같은 최적 조합을 놓침
+      // (1470+1220=2690 후 나머지가 maxW 초과로 skip → simSum<minW로 오판)
+      // → maxPok개 이하 조합 중 minW≤sum≤maxW 를 만족하는 조합이 존재하면 proxy 채택
       var rpCandidates = rpProxyPws.concat(rpNonProxyPws)
       rpCandidates.sort(function(a, b) { return b - a })
-      var rpSimSum = 0, rpSimCnt = 0
-      for (var _rsi = 0; _rsi < rpCandidates.length && rpSimCnt < rpMaxPok; _rsi++) {
-        if (rpSimSum + rpCandidates[_rsi] > rpMaxW) continue
-        rpSimSum += rpCandidates[_rsi]
-        rpSimCnt++
-      }
-      if (rpSimSum < rpMinW) {
-        console.log('[DEBUG G-R8] proxy불가(poorPool) key='+rpKey+' proxyPws=['+rpProxyPws.join(',')+'] simSum='+rpSimSum+'<minW='+rpMinW)
+      var rpSimSum = 0
+      // subset-sum: rpMaxPok개 이하 원소 조합에서 minW≤sum≤maxW 존재 여부 탐색
+      // 오더 수가 최대 ~10개이고 maxPok≤4이므로 완전탐색 비용 무시 가능
+      var _rpFound = false
+      ;(function _rpSearch(idx, cnt, cur) {
+        if (_rpFound) return
+        if (cnt > 0 && cur >= rpMinW && cur <= rpMaxW) { _rpFound = true; rpSimSum = cur; return }
+        if (idx >= rpCandidates.length || cnt >= rpMaxPok) return
+        // 남은 최대값(상위 원소 합산)으로도 minW 달성 불가 시 조기 종료
+        var remain = 0
+        for (var _ri = idx; _ri < rpCandidates.length && (_ri - idx) < (rpMaxPok - cnt); _ri++) remain += rpCandidates[_ri]
+        if (cur + remain < rpMinW) return
+        _rpSearch(idx + 1, cnt + 1, cur + rpCandidates[idx])  // 포함
+        _rpSearch(idx + 1, cnt,     cur)                       // 제외
+      })(0, 0, 0)
+      if (!_rpFound) {
+        console.log('[DEBUG G-R8] proxy불가(poorPool) key='+rpKey+' proxyPws=['+rpProxyPws.join(',')+'] candidates=['+rpCandidates.join(',')+']')
         return
       }
       console.log('[DEBUG G-R8] proxy채택(poorPool) key='+rpKey+' proxyPws=['+rpProxyPws.join(',')+'] nonProxy=['+rpNonProxyPws.join(',')+'] simSum='+rpSimSum)
@@ -19137,92 +19156,64 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
       orders2.sort(function(a, b) { return b._pw - a._pw })
 
+      // ── [수정 G-R9] repackPool 버킷 생성: subset-sum 기반 최적 조합 탐색 ───────────
+      // BFD(greedy)는 930+990+1470=3390 같은 최적 조합을 놓침
+      // (1470을 먼저 배정하면 이후 1220과 묶여 2690이 되고 나머지가 maxW 초과로 배정 불가)
+      // → maxPok개 이하 원소의 모든 조합을 탐색하여 minW≤sum≤maxW 인 최적 버킷을 찾는 방식으로 교체
+      // 오더 수 최대 ~12개 × maxPok≤4 → 조합 수 최대 C(12,4)=495 → 완전탐색 비용 무시 가능
       var rBuckets = []
+      ;(function _buildBuckets() {
+        var remaining = orders2.slice()  // 아직 배정되지 않은 오더
 
-      function canFit2(bkt, order) {
-        // [수정 G-R3] repackPool BFD 슬롯 계산: proxy(N배폭)는 1슬롯으로 처리
-        // 사용자 정의: "N배폭 생산은 후공정 컷팅 조건일 뿐, 기계 슬롯은 1개"
-        // combo 생성 단계(line ~17916)의 realPokOf는 기존(nWidth) 유지 — repackPool BFD 전용
-        function realPokOf(o) {
-          return 1  // proxy 포함 모든 오더: 1슬롯 (N배폭도 기계 슬롯 1개)
-        }
-        var curRealPok = bkt.orders.reduce(function(s, o) { return s + realPokOf(o) }, 0)
-        var addRealPok = realPokOf(order)
-        var newRealPok = curRealPok + addRealPok
-        if (newRealPok > maxPok2) { console.log('[TRACE] canFit2 REJECT pokOver newRealPok='+newRealPok+'>maxPok='+maxPok2+' bktW='+bkt.rawWidth+' ordPw='+Math.round(order._pw||0)); return false }
-        var newPok2  = newRealPok
-        var newTotal = bkt.rawWidth + order._pw
-        if (newTotal > maxW2) { console.log('[TRACE] canFit2 REJECT maxW newTotal='+Math.round(newTotal)+'>maxW='+maxW2); return false }
-        if (minW2 > 0) {
-          if (newPok2 === maxPok2) {
-            if (newTotal < minW2) { console.log('[TRACE] canFit2 REJECT minW(full) newTotal='+Math.round(newTotal)+'<minW='+minW2); return false }
+        while (remaining.length > 0) {
+          // 남은 오더들로 minW≤sum≤maxW 를 만족하는 최적 조합 탐색
+          // 목표: loss(maxW-sum) 최소화, 같으면 폭수(cnt) 최대화
+          var bestCombo = null  // { idxArr, sum, loss, cnt }
+
+          ;(function _searchBkt(idxArr, start, cur, cnt) {
+            if (cnt > 0) {
+              var loss = maxW2 - cur
+              if (cur >= minW2 && cur <= maxW2) {
+                // minW≤sum≤maxW 만족
+                if (!bestCombo
+                  || loss < bestCombo.loss
+                  || (loss === bestCombo.loss && cnt > bestCombo.cnt)) {
+                  bestCombo = { idxArr: idxArr.slice(), sum: cur, loss: loss, cnt: cnt }
+                }
+              }
+              if (cnt >= maxPok2) return  // 더 추가 불가
+            }
+            // 가지치기: 남은 원소를 모두 더해도 minW 달성 불가
+            var remain = 0
+            for (var _ri3 = start; _ri3 < remaining.length && (_ri3 - start) < (maxPok2 - cnt); _ri3++) remain += (remaining[_ri3]._pw || 0)
+            if (cur + remain < minW2) return
+            for (var _si = start; _si < remaining.length; _si++) {
+              var _sw = remaining[_si]._pw || 0
+              if (cur + _sw > maxW2) continue  // maxW 초과 skip
+              idxArr.push(_si)
+              _searchBkt(idxArr, _si + 1, cur + _sw, cnt + 1)
+              idxArr.pop()
+            }
+          })([], 0, 0, 0)
+
+          if (bestCombo) {
+            // bestCombo.idxArr 인덱스에 해당하는 오더들로 버킷 생성
+            var bktOrders = bestCombo.idxArr.map(function(i) { return remaining[i] })
+            rBuckets.push({ orders: bktOrders, rawWidth: bestCombo.sum, locked: false })
+            console.log('[TRACE] newBkt(subsetSum) sum='+bestCombo.sum+' cnt='+bestCombo.cnt+' loss='+bestCombo.loss+' pws=['+bktOrders.map(function(o){return Math.round(o._pw||0)}).join(',')+']')
+            // 배정된 오더 제거 (뒤에서부터)
+            var sortedIdx = bestCombo.idxArr.slice().sort(function(a,b){return b-a})
+            sortedIdx.forEach(function(i) { remaining.splice(i, 1) })
           } else {
-            // ── [수정 G-R2] bestCase: 남은 슬롯을 현재 미배정 오더 중 큰 것부터 채운 합산으로 계산
-            // 기존 maxPerSlot2=maxW 방식은 지나치게 낙관적 → minW 미달 버킷이 만들어지는 원인
-            var slotsLeft2 = maxPok2 - newPok2
-            // 현재 버킷에 없고 order도 아닌 오더들의 pw를 내림차순으로 수집
-            var _bktIds2 = {}
-            bkt.orders.forEach(function(o) { _bktIds2[o.orderId || o.sapOrderNo] = true })
-            var _ordId2 = order.orderId || order.sapOrderNo
-            var _restPws2 = []
-            orders2.forEach(function(o) {
-              var oid = o.orderId || o.sapOrderNo
-              if (!_bktIds2[oid] && oid !== _ordId2) _restPws2.push(o._pw || 0)
+            // 어떤 조합도 minW≤sum≤maxW 불만족 → 남은 오더들을 각각 단일 버킷으로 처리
+            remaining.forEach(function(o) {
+              rBuckets.push({ orders: [o], rawWidth: o._pw || 0, locked: false })
+              console.log('[TRACE] newBkt(single/fallback) pw='+Math.round(o._pw||0)+' isProxy='+!!o._isDWidthProxy)
             })
-            _restPws2.sort(function(a, b) { return b - a })
-            var _bestAdd2 = 0
-            for (var _ri2 = 0; _ri2 < slotsLeft2 && _ri2 < _restPws2.length; _ri2++) {
-              _bestAdd2 += _restPws2[_ri2]
-            }
-            if (newTotal + _bestAdd2 < minW2) { console.log('[TRACE] canFit2 REJECT bestCase newTotal='+Math.round(newTotal)+'+bestAdd='+Math.round(_bestAdd2)+'='+Math.round(newTotal+_bestAdd2)+'<minW='+minW2+' slotsLeft='+slotsLeft2+' restPws=['+_restPws2.slice(0,4).map(Math.round).join(',')+']'); return false }
+            remaining = []
           }
         }
-        if (fp2 > 0 && newPok2 === maxPok2) {
-          // proxy는 jumboW(_pw)로 fp2 체크 — proxy 내부 원본 pw는 이미 배폭 처리됨
-          var allW2 = bkt.orders.map(function(o) { return o._pw }).concat([order._pw])
-          if (allW2.some(function(w) { return w < fp2 })) return false
-        }
-        return true
-      }
-
-      orders2.forEach(function(order) {
-        // repackPool 내 재조합도 mode 분기
-        // [로스율 우선] Exact Fit → Loss 최소
-        // [생산성 우선] Exact Fit → 폭수 많은 버킷 → Loss 최소
-        var bestBi = -1, bestLoss3 = Infinity, bestIsExact3 = false, bestPok3 = -1
-        rBuckets.forEach(function(bkt, bi) {
-          if (bkt.locked) return
-          if (!canFit2(bkt, order)) return
-          var newTotal = bkt.rawWidth + order._pw
-          var loss3 = maxW2 - newTotal
-          var isExact3 = (loss3 === 0)
-          var curPok3 = bkt.orders.length
-          if (isExact3 && !bestIsExact3) {
-            bestIsExact3 = true; bestLoss3 = 0; bestPok3 = curPok3; bestBi = bi
-          } else if (isExact3 && bestIsExact3) {
-            if (curPok3 > bestPok3) { bestPok3 = curPok3; bestBi = bi }
-          } else if (!isExact3 && !bestIsExact3) {
-            if (_mode === 'loss') {
-              if (loss3 < bestLoss3) { bestLoss3 = loss3; bestPok3 = curPok3; bestBi = bi }
-              else if (loss3 === bestLoss3 && curPok3 > bestPok3) { bestPok3 = curPok3; bestBi = bi }
-            } else {
-              if (curPok3 > bestPok3) { bestPok3 = curPok3; bestLoss3 = loss3; bestBi = bi }
-              else if (curPok3 === bestPok3 && loss3 < bestLoss3) { bestLoss3 = loss3; bestBi = bi }
-            }
-          }
-        })
-        if (bestBi >= 0) {
-          rBuckets[bestBi].orders.push(order)
-          rBuckets[bestBi].rawWidth += order._pw
-          var bkt2 = rBuckets[bestBi]
-          var tot2 = bkt2.rawWidth
-          if (tot2 === maxW2) bkt2.locked = true
-        } else {
-          rBuckets.push({ orders: [order], rawWidth: order._pw, locked: false })
-          // ── [DEBUG G-TRACE] 새 버킷 생성 로그 ──────────────
-          console.log('[TRACE] newBkt pw='+Math.round(order._pw||0)+' isProxy='+!!order._isDWidthProxy+' rBuckets.len='+rBuckets.length)
-        }
-      })
+      })()
 
       rBuckets.forEach(function(bkt) {
         var totalW3  = bkt.rawWidth
