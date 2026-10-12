@@ -19001,6 +19001,117 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       }
     })
 
+    // ── [수정 G-R8] repackPool BFD 직전: poorIdx 경로 오더에도 proxy 변환 적용 ──────
+    // pendingBelowMin 경로(G-R7)는 이미 proxy 변환 완료
+    // poorIdx 경로 오더는 원본 pw 그대로 repackPool에 들어오므로 여기서 추가 처리
+    var _grMimi    = c.mimi != null ? c.mimi : 30
+    var _grT545    = c.thresh545 != null ? c.thresh545 : 545
+    var _grT889    = c.thresh889 != null ? c.thresh889 : 899
+    Object.keys(repackPool).forEach(function(rpKey) {
+      var rpPool = repackPool[rpKey]
+      // 이미 proxy가 1개 이상 있으면 pendingBelowMin 처리 완료 → 건너뜀
+      if (rpPool.orders.some(function(o) { return !!o._isDWidthProxy })) return
+      var rpMaxW   = rpPool.maxW
+      var rpMinW   = rpPool.minW || 0
+      var rpMaxPok = rpPool.maxPok
+      if (rpMinW <= 0) return  // minW 제약 없으면 proxy 불필요
+
+      // 원본 pw 상위 maxPok개 합산이 이미 minW 이상이면 proxy 불필요
+      var rpSorted = rpPool.orders.slice().sort(function(a, b) {
+        return (b._pw || b.paperWidth || 0) - (a._pw || a.paperWidth || 0)
+      })
+      var rpTopSum = 0
+      for (var _rti = 0; _rti < rpSorted.length && _rti < rpMaxPok; _rti++) {
+        rpTopSum += (rpSorted[_rti]._pw || rpSorted[_rti].paperWidth || 0)
+      }
+      if (rpTopSum >= rpMinW && rpTopSum <= rpMaxW) return  // 원본만으로 달성 가능
+
+      // proxy 시뮬: 배폭 가능한 오더 → proxyPw, 불가 → 원본 pw
+      var rpProxyPws = [], rpNonProxyPws = []
+      for (var _rpi = 0; _rpi < rpSorted.length; _rpi++) {
+        var _rpOrd = rpSorted[_rpi]
+        var _rpPw  = _rpOrd._pw || _rpOrd.paperWidth || 0
+        var _rpMust = (_rpPw < _grT545)
+        var _rpTry  = !_rpMust && (_rpPw < _grT889) && ((_rpPw * 2 + _grMimi) <= rpMaxW)
+        if ((_rpMust || _rpTry) && (_rpPw * 2 + _grMimi) <= rpMaxW) {
+          rpProxyPws.push(_rpPw * 2 + _grMimi)
+        } else {
+          rpNonProxyPws.push(_rpPw)
+        }
+      }
+      if (rpProxyPws.length === 0) return  // 배폭 가능 오더 없음
+
+      // greedy 시뮬로 minW 달성 가능한지 확인
+      var rpCandidates = rpProxyPws.concat(rpNonProxyPws)
+      rpCandidates.sort(function(a, b) { return b - a })
+      var rpSimSum = 0, rpSimCnt = 0
+      for (var _rsi = 0; _rsi < rpCandidates.length && rpSimCnt < rpMaxPok; _rsi++) {
+        if (rpSimSum + rpCandidates[_rsi] > rpMaxW) continue
+        rpSimSum += rpCandidates[_rsi]
+        rpSimCnt++
+      }
+      if (rpSimSum < rpMinW) {
+        console.log('[DEBUG G-R8] proxy불가(poorPool) key='+rpKey+' proxyPws=['+rpProxyPws.join(',')+'] simSum='+rpSimSum+'<minW='+rpMinW)
+        return
+      }
+      console.log('[DEBUG G-R8] proxy채택(poorPool) key='+rpKey+' proxyPws=['+rpProxyPws.join(',')+'] nonProxy=['+rpNonProxyPws.join(',')+'] simSum='+rpSimSum)
+
+      // proxy 변환 실행: 기존 orders 교체
+      var rpKeyParts  = rpKey.split('_')
+      var rpMachineNo = rpKeyParts[0]
+      var rpBw        = Number(rpKeyParts[2])
+      var rpMObj      = null
+      for (var _rmi = 0; _rmi < (_machinesCache || []).length; _rmi++) {
+        if (_machinesCache[_rmi].machineNo === rpMachineNo) { rpMObj = _machinesCache[_rmi]; break }
+      }
+      var rpNewOrders = []
+      for (var _rnoi = 0; _rnoi < rpSorted.length; _rnoi++) {
+        var _rnoOrd = rpSorted[_rnoi]
+        var _rnoPw  = _rnoOrd._pw || _rnoOrd.paperWidth || 0
+        var _rnoMust = (_rnoPw < _grT545)
+        var _rnoTry  = !_rnoMust && (_rnoPw < _grT889) && ((_rnoPw * 2 + _grMimi) <= rpMaxW)
+        if ((_rnoMust || _rnoTry) && (_rnoPw * 2 + _grMimi) <= rpMaxW) {
+          // proxy 생성
+          var rpJumboW = _rnoPw * 2 + _grMimi
+          var rpProdLen = null
+          if (rpMObj) {
+            var rpIsRoll = !!_rnoOrd._isRoll
+            if (rpIsRoll) {
+              var rpRl = getRollLengthLimit(_rnoOrd.coreInch || 12, rpBw, rpMObj)
+              if (rpRl) rpProdLen = rpRl.maxLen
+            } else {
+              var rpIsMilrol = (_rnoOrd.orderTypeCode === 'ZPLM' || _rnoOrd.orderTypeCode === 'ZPOM')
+              var rpSl = getSheetLimit(rpMObj, rpBw)
+              if (rpSl) {
+                var rpBaseLen = (rpIsMilrol && rpSl.milrolLen != null) ? rpSl.milrolLen : rpSl.maxLen
+                rpProdLen = Math.floor(rpBaseLen / 2)
+              }
+            }
+            if (rpProdLen && rpMObj) {
+              var rpJl = getLengthLimit(rpMObj, rpBw)
+              if (rpJl && rpJl.maxLen && rpProdLen > rpJl.maxLen) rpProdLen = rpJl.maxLen
+            }
+          }
+          rpNewOrders.push({
+            _isDWidthProxy: true,
+            _dwidthBkt: { orders: [_rnoOrd], rawWidth: rpJumboW, locked: true, _nWidth: 2, _setCount: 1, _jumboW: rpJumboW, _prodLen: rpProdLen, _isDWidth: true },
+            _pw: rpJumboW, paperWidth: rpJumboW,
+            basisWeight: _rnoOrd.basisWeight, paperTypeCode: _rnoOrd.paperTypeCode || '',
+            machineNo: rpMachineNo,
+            _pl: _rnoOrd._pl || _rnoOrd.paperLength || 0,
+            _isRoll: _rnoOrd._isRoll || false,
+            _machineNoResolved: rpMachineNo,
+            sapOrderNo: '_dw_' + _rnoOrd.sapOrderNo,
+            orderId: '_dw_' + (_rnoOrd.orderId || _rnoOrd.sapOrderNo)
+          })
+        } else {
+          rpNewOrders.push(_rnoOrd)
+        }
+      }
+      rpPool.orders = rpNewOrders
+      console.log('[DEBUG G-R8] proxy변환완료(poorPool) key='+rpKey+' pool=['+rpPool.orders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
+    })
+
     // repackPool 내 오더들을 BFD + Exact Fit 우선으로 재조합
     var newCombos = []
     Object.keys(repackPool).forEach(function(key) {
