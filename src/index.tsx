@@ -4471,15 +4471,10 @@ declare const __BUILD_TS__: string
 const _BUILD_TS: string = typeof __BUILD_TS__ !== 'undefined' ? __BUILD_TS__ : Date.now().toString(36)
 
 app.get('*', (c) => {
-  // no-cache: 브라우저가 캐시를 저장하되, 사용 전 반드시 서버에 ETag 검증 요청
-  // (no-store는 캐시 자체를 금지 → ETag/304가 동작하지 않아 매번 전체 다운로드)
-  c.header('Cache-Control', 'no-cache')
-  c.header('ETag', `"${_BUILD_TS}"`)
-  const ifNoneMatch = c.req.header('If-None-Match')
-  if (ifNoneMatch && ifNoneMatch === `"${_BUILD_TS}"`) {
-    // 콘텐츠 변경 없음 → 캐시된 버전 사용 (전체 다운로드 없이 즉시 표시)
-    return c.body(null, 304)
-  }
+  // no-store: 캐시 완전 비활성화 — 매 요청마다 Worker에서 새 응답 반환
+  // ETag/304 제거: 배포 파이프라인에서 BUILD_TS가 고정되면 브라우저가 구버전을 계속 쓰는 문제 방지
+  c.header('Cache-Control', 'no-store, no-cache, must-revalidate')
+  c.header('Pragma', 'no-cache')
   return c.html(mainHtml)
 })
 
