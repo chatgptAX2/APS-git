@@ -18847,14 +18847,150 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     })
 
     // pendingBelowMin 오더들도 repackPool에 병합
-    // BFD 1차에서 minW 미달로 격리된 원본 오더들을 repackPool에 추가해 재조합 시도
-    // ※ 오더는 원본 pw 그대로 추가 — 배폭 처리는 BFD 1차(buildDoubleWidthBuckets)에서만 수행
+    // ── [수정 G-R] pendingBelowMin 배폭 재처리 (재구현) ──────────────────────
+    // BFD 1차에서 minW 미달로 격리된 원본 오더들을 재처리:
+    //   • 원본 pw 합계가 이미 minW 달성 가능하면 → 원본 그대로 추가
+    //   • 원본 pw만으로 minW 달성 불가 시 → pw 내림차순으로 오더 1개씩 proxy 변환 시도
+    //     proxy 1개 + 나머지 원본 합산이 minW ≤ total ≤ maxW 달성 가능하면 해당 proxy 채택
+    //     달성 불가면 다음 오더 시도 → 모두 불가면 원본 그대로 추가 (belowMinWidth 표시됨)
     Object.keys(pendingBelowMin).forEach(function(pKey) {
       var pb = pendingBelowMin[pKey]
       if (!repackPool[pKey]) {
         repackPool[pKey] = { orders: [], maxW: pb.maxW, minW: pb.minW, maxPok: pb.maxPok, fourPokMin: pb.fourPokMin, pl: pb.pl }
       }
-      pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
+
+      var _pbMaxW       = pb.maxW
+      var _pbMinW       = pb.minW
+      var _pbMaxPok     = pb.maxPok
+      var _pbMimi       = c.mimi != null ? c.mimi : 30
+      var _pbThresh545  = c.thresh545 != null ? c.thresh545 : 545
+      var _pbThresh889  = c.thresh889 != null ? c.thresh889 : 899
+
+      // 원본 합산 폭으로 minW 달성 가능 여부 체크
+      var _pbRawSum = pb.orders.reduce(function(s, o) { return s + (o._pw || o.paperWidth || 0) }, 0)
+      var _pbCanByRaw = (_pbMinW <= 0) || (_pbRawSum >= _pbMinW && _pbRawSum <= _pbMaxW)
+
+      if (_pbCanByRaw) {
+        // 원본 pw만으로 충분 → 그대로 추가
+        pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
+        return
+      }
+
+      // 원본 pw로 minW 달성 불가 → proxy 변환 시도
+      // pw 내림차순 정렬 후 하나씩 proxy 후보로 선택
+      var _pbSorted = pb.orders.slice().sort(function(a, b) {
+        return (b._pw || b.paperWidth || 0) - (a._pw || a.paperWidth || 0)
+      })
+
+      // 기계 객체 조회 (prodLen 계산용)
+      var _pbMObj = null
+      var _pbKeyParts  = pKey.split('_')
+      var _pbMachineNo = _pbKeyParts[0]
+      var _pbBw        = Number(_pbKeyParts[2])
+      for (var _pbMi = 0; _pbMi < (_machinesCache || []).length; _pbMi++) {
+        if (_machinesCache[_pbMi].machineNo === _pbMachineNo) { _pbMObj = _machinesCache[_pbMi]; break }
+      }
+
+      var _pbProxyIdx = -1  // 채택된 proxy 오더 인덱스
+
+      for (var _pci = 0; _pci < _pbSorted.length; _pci++) {
+        var _pcOrd = _pbSorted[_pci]
+        var _pcPw  = _pcOrd._pw || _pcOrd.paperWidth || 0
+
+        // tryDouble/mustDouble 조건 체크
+        var _pcMustDouble = (_pcPw < _pbThresh545)
+        var _pcTryDouble  = !_pcMustDouble && (_pcPw < _pbThresh889) && ((_pcPw * 2 + _pbMimi) <= _pbMaxW)
+        if (!_pcMustDouble && !_pcTryDouble) continue  // 배폭 불가 오더 → 스킵
+
+        var _pcProxyPw = _pcPw * 2 + _pbMimi
+        if (_pcProxyPw > _pbMaxW) continue  // proxy 폭이 maxW 초과 → 스킵
+
+        // proxy 1개 + 나머지 원본 pw 합산 → minW 달성 가능한지 시뮬레이션
+        // 슬롯 수: _pbMaxPok (proxy=1슬롯, 나머지 원본=각 1슬롯)
+        var _pcOthersSum = 0
+        var _pcOthersCnt = 0
+        for (var _poi = 0; _poi < _pbSorted.length; _poi++) {
+          if (_poi === _pci) continue
+          _pcOthersSum += (_pbSorted[_poi]._pw || _pbSorted[_poi].paperWidth || 0)
+          _pcOthersCnt++
+        }
+        var _pcTotal = _pcProxyPw + _pcOthersSum  // proxy + 나머지 원본 폭 합산
+        var _pcSlots = 1 + _pcOthersCnt           // proxy 1슬롯 + 나머지 슬롯
+
+        // 슬롯 초과 시 스킵 (maxPok 이하여야 함)
+        if (_pcSlots > _pbMaxPok) continue
+
+        // minW ≤ total ≤ maxW 범위 체크 (슬롯이 꽉 찬 경우에만 minW 체크)
+        if (_pcTotal > _pbMaxW) continue
+        if (_pcSlots === _pbMaxPok && _pbMinW > 0 && _pcTotal < _pbMinW) continue
+
+        // 이 proxy로 minW 달성 가능 → 채택
+        _pbProxyIdx = _pci
+        break
+      }
+
+      if (_pbProxyIdx >= 0) {
+        // proxy 생성
+        var _pbPcOrd  = _pbSorted[_pbProxyIdx]
+        var _pbPcPw   = _pbPcOrd._pw || _pbPcOrd.paperWidth || 0
+        var _pbPcJumboW = _pbPcPw * 2 + _pbMimi
+
+        // prodLen 계산
+        var _pbPcProdLen = null
+        if (_pbMObj) {
+          var _pbPcIsRoll = !!_pbPcOrd._isRoll
+          if (_pbPcIsRoll) {
+            var _pbPcCoreInch = _pbPcOrd.coreInch || null
+            var _pbPcRl = getRollLengthLimit(_pbPcCoreInch || 12, _pbBw, _pbMObj)
+            if (_pbPcRl) _pbPcProdLen = _pbPcRl.maxLen
+          } else {
+            var _pbPcIsMilrol = (_pbPcOrd.orderTypeCode === 'ZPLM' || _pbPcOrd.orderTypeCode === 'ZPOM')
+            var _pbPcSl = getSheetLimit(_pbMObj, _pbBw)
+            if (_pbPcSl) {
+              var _pbPcBaseLen = (_pbPcIsMilrol && _pbPcSl.milrolLen != null) ? _pbPcSl.milrolLen : _pbPcSl.maxLen
+              _pbPcProdLen = Math.floor(_pbPcBaseLen / 2)
+            }
+          }
+          if (_pbPcProdLen && _pbMObj) {
+            var _pbPcJl = getLengthLimit(_pbMObj, _pbBw)
+            if (_pbPcJl && _pbPcJl.maxLen && _pbPcProdLen > _pbPcJl.maxLen) _pbPcProdLen = _pbPcJl.maxLen
+          }
+        }
+
+        var _pbPcDwidthBkt = {
+          orders   : [_pbPcOrd],
+          rawWidth : _pbPcJumboW,
+          locked   : true,
+          _nWidth  : 2,
+          _setCount: 1,
+          _jumboW  : _pbPcJumboW,
+          _prodLen : _pbPcProdLen,
+          _isDWidth: true
+        }
+        var _pbPcProxy = {
+          _isDWidthProxy    : true,
+          _dwidthBkt        : _pbPcDwidthBkt,
+          _pw               : _pbPcJumboW,
+          paperWidth        : _pbPcJumboW,
+          basisWeight       : _pbPcOrd.basisWeight,
+          paperTypeCode     : _pbPcOrd.paperTypeCode || '',
+          machineNo         : _pbMachineNo,
+          _pl               : _pbPcOrd._pl || _pbPcOrd.paperLength || 0,
+          _isRoll           : _pbPcOrd._isRoll || false,
+          _machineNoResolved: _pbMachineNo,
+          sapOrderNo        : '_dw_' + _pbPcOrd.sapOrderNo,
+          orderId           : '_dw_' + (_pbPcOrd.orderId || _pbPcOrd.sapOrderNo)
+        }
+
+        // proxy 먼저 추가, 나머지 원본 오더 추가 (proxy 대상 오더 제외)
+        repackPool[pKey].orders.push(_pbPcProxy)
+        for (var _pri = 0; _pri < _pbSorted.length; _pri++) {
+          if (_pri !== _pbProxyIdx) repackPool[pKey].orders.push(_pbSorted[_pri])
+        }
+      } else {
+        // proxy 변환으로도 minW 달성 불가 → 원본 그대로 (belowMinWidth 표시됨)
+        pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
+      }
     })
 
     // repackPool 내 오더들을 BFD + Exact Fit 우선으로 재조합
