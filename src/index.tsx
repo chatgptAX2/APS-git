@@ -2924,7 +2924,11 @@ app.get('/klean-aps-api/rfc-logs', async (c) => {
 })
 
 // ============================================================
-// 시뮬레이션 세션 API  ─ D1 DB 영속화 버전
+// 시뮬레이션 세션 API  ─ D1 DB 영속화 버전 (삭제 방식)
+// 설계 원칙:
+//   • DB 레코드 존재 = 확정 상태  (status 컬럼 미사용)
+//   • 확정 취소     = DELETE (레코드 삭제 + orderNos 반환)
+//   • SAP 전송 완료 = details.sent_at IS NOT NULL 으로 판단
 // ============================================================
 
 // ── 공통 헬퍼 ──────────────────────────────────────────────
@@ -2936,11 +2940,13 @@ function _nowTs(): string {
 }
 
 // DB 행 → 프론트엔드 camelCase 헤더 변환
+// status: sent_combos > 0 이면 'SENT', 아니면 'CONFIRMED' (레코드 존재 = 확정)
 function _dbRowToHeader(row: any): any {
+  const sentCombos = row.sent_combos || 0
   return {
     simId           : row.id,
     simCode         : row.sim_code,
-    status          : row.status,
+    status          : sentCombos > 0 ? 'SENT' : 'CONFIRMED',
     plant           : row.plant           || '',
     machineNo       : row.machine_no      || '',
     basisWeight     : row.basis_weight    || 0,
@@ -2948,19 +2954,18 @@ function _dbRowToHeader(row: any): any {
     excludedOrders  : row.excluded_orders || 0,
     combosTotal     : row.combos_total    || 0,
     confirmedCombos : row.confirmed_combos|| 0,
-    sentCombos      : row.sent_combos     || 0,
+    sentCombos,
     operator        : row.operator        || '사용자',
     constraintSetId : row.constraint_set_id   || 1,
     constraintSetName:row.constraint_set_name || '기본 제약조건',
     createdAt       : row.created_at,
     confirmedAt     : row.confirmed_at,
     sentAt          : row.sent_at,
-    unconfirmedAt   : row.unconfirmed_at,
-    unconfirmedBy   : row.unconfirmed_by  || '',
   }
 }
 
 // DB 행 → 프론트엔드 camelCase 디테일 변환
+// status: sent_at IS NOT NULL이면 'SENT', 아니면 'CONFIRMED'
 function _dbRowToDetail(row: any): any {
   return {
     detailId      : row.id,
@@ -2976,7 +2981,7 @@ function _dbRowToDetail(row: any): any {
     lossRate      : row.loss_rate      || 0,
     orderCount    : row.order_count    || 0,
     orderNos      : row.order_nos      || '[]',
-    status        : row.status         || 'CONFIRMED',
+    status        : row.sent_at        ? 'SENT' : 'CONFIRMED',
     jumboOrderNo  : row.jumbo_order_no || '',
     confirmedAt   : row.confirmed_at,
     algoTag       : row.algo_tag       || '',
@@ -3024,27 +3029,50 @@ app.get('/klean-aps-api/sim-sessions/:code', async (c) => {
   }
 })
 
-// 세션 삭제 (SENT 상태 제외)
+// 확정 취소 = 세션 전체 DELETE + 포함 오더번호 반환 (미배치 복원용)
+// SAP 전송 완료(sent_combos > 0)된 세션은 삭제 불가
 app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
   const db   = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   const code = c.req.param('code')
   try {
-    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
+    const hRow = await db.prepare(
+      'SELECT * FROM aps_sim_sessions WHERE sim_code = ?'
+    ).bind(code).first()
     if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
-    if ((hRow as any).status === 'SENT')
-      return c.json({ success: false, message: 'SAP 전송 완료된 세션은 삭제할 수 없습니다.' }, 400)
+    if ((hRow as any).sent_combos > 0)
+      return c.json({ success: false, message: 'SAP 전송 완료된 세션은 확정 취소할 수 없습니다.' }, 400)
+
+    // ① 포함된 오더 번호 수집 (삭제 전에 먼저 조회 — 미배치 복원용)
+    const dRows = await db.prepare(
+      'SELECT order_nos FROM aps_sim_session_details WHERE sim_code = ?'
+    ).bind(code).all()
+    const allOrderNos: string[] = []
+    ;(dRows.results || []).forEach((d: any) => {
+      let nos: string[] = []
+      try { nos = JSON.parse(d.order_nos || '[]') } catch(_) {}
+      nos.forEach((no: string) => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
+    })
+
+    // ② 레코드 삭제 (디테일 → 헤더 순서로 batch)
     await db.batch([
       db.prepare('DELETE FROM aps_sim_session_details WHERE sim_code = ?').bind(code),
       db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code),
     ])
-    return c.json({ success: true, message: '세션 삭제 완료' })
+
+    return c.json({
+      success  : true,
+      simCode  : code,
+      orderNos : allOrderNos,   // 프론트엔드 _confirmedOrderIds 복원용
+      message  : '확정 취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
+    })
   } catch(e: any) {
     return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
   }
 })
 
 // 세션 생성 + 확정 (simConfirm 호출 시 — 확정 조합만 전달받아 DB 저장)
+// status 컬럼은 레거시로 남아있지만 'CONFIRMED' 고정값만 입력
 app.post('/klean-aps-api/sim-sessions', async (c) => {
   const db   = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -3078,8 +3106,8 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
         const jumboWidth = combo.jumboWidth
           || (combo.orders || []).reduce((s: number, o: any) => s + (o.paperWidth || 0), 0)
           || 0
-        const widths     = JSON.stringify((combo.orders || []).map((o: any) => o.paperWidth))
-        const orderNos   = JSON.stringify(
+        const widths   = JSON.stringify((combo.orders || []).map((o: any) => o.paperWidth))
+        const orderNos = JSON.stringify(
           (combo.orders || []).map((o: any) =>
             (o.sapOrderNo && o.sapItemNo)
               ? o.sapOrderNo + '|' + o.sapItemNo
@@ -3133,91 +3161,8 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
   }
 })
 
-// 세션 확정 (PATCH confirm — POST로 생성 후 별도 확정 시나리오용, 현재는 비사용)
-app.patch('/klean-aps-api/sim-sessions/:code/confirm', async (c) => {
-  const db   = (c.env as any)?.DB as D1Database
-  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
-  const code = c.req.param('code')
-  try {
-    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
-    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
-    const body = await c.req.json()
-    const ids: string[] = (body.confirmedComboIds || []).map(String)
-    const ts   = _nowTs()
-
-    await db.prepare(`
-      UPDATE aps_sim_sessions
-      SET status = 'CONFIRMED', confirmed_at = ?, confirmed_combos = ?
-      WHERE sim_code = ?
-    `).bind(ts, ids.length, code).run()
-
-    // 디테일 상태 갱신
-    const dRows = await db.prepare('SELECT id, combo_id FROM aps_sim_session_details WHERE sim_code = ?').bind(code).all()
-    const stmts = (dRows.results || []).map((d: any) => {
-      const st = ids.includes(String(d.combo_id)) ? 'CONFIRMED' : 'GENERATED'
-      return db.prepare('UPDATE aps_sim_session_details SET status = ? WHERE id = ?').bind(st, d.id)
-    })
-    if (stmts.length) await db.batch(stmts)
-
-    return c.json({ success: true, simCode: code, confirmedCombos: ids.length })
-  } catch(e: any) {
-    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
-  }
-})
-
-// 세션 확정 취소 (shUnconfirm 호출 시 — CONFIRMED → CANCELLED, 이력 보존)
-// 포함된 오더 번호 목록을 반환 → 프론트엔드 _confirmedOrderIds 복원에 사용
-app.patch('/klean-aps-api/sim-sessions/:code/unconfirm', async (c) => {
-  const db   = (c.env as any)?.DB as D1Database
-  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
-  const code = c.req.param('code')
-  try {
-    const hRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code = ?').bind(code).first()
-    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
-    const st = (hRow as any).status
-    if (st === 'SENT')
-      return c.json({ success: false, message: 'SAP 전송 완료된 세션은 확정취소 할 수 없습니다.' }, 400)
-    if (st === 'CANCELLED' || st === 'UNCONFIRMED')
-      return c.json({ success: false, message: '이미 확정취소된 세션입니다.' }, 400)
-
-    const ts = _nowTs()
-
-    // ① 세션 상태 → CANCELLED (이력 보존, 레코드 유지)
-    await db.prepare(`
-      UPDATE aps_sim_sessions
-      SET status = 'CANCELLED', unconfirmed_at = ?, unconfirmed_by = '사용자'
-      WHERE sim_code = ?
-    `).bind(ts, code).run()
-
-    // ② 디테일 상태도 CANCELLED 로 변경
-    await db.prepare(`
-      UPDATE aps_sim_session_details SET status = 'CANCELLED' WHERE sim_code = ?
-    `).bind(code).run()
-
-    // ③ 포함된 오더 번호 수집 (미배치 복원용)
-    const dRows = await db.prepare(
-      'SELECT order_nos FROM aps_sim_session_details WHERE sim_code = ?'
-    ).bind(code).all()
-    const allOrderNos: string[] = []
-    ;(dRows.results || []).forEach((d: any) => {
-      let nos: string[] = []
-      try { nos = JSON.parse(d.order_nos || '[]') } catch(_) {}
-      nos.forEach((no: string) => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
-    })
-
-    return c.json({
-      success      : true,
-      simCode      : code,
-      unconfirmedAt: ts,
-      orderNos     : allOrderNos,
-      message      : '확정취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
-    })
-  } catch(e: any) {
-    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
-  }
-})
-
-// 세션 전송완료 (shSendOrder 호출 시 — SENT)
+// 세션 전송완료 (shSendOrder 호출 시)
+// details.sent_at 기록 + sessions.sent_combos/sent_at 갱신
 app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
   const db   = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -3231,7 +3176,7 @@ app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
 
     await db.prepare(`
       UPDATE aps_sim_sessions
-      SET status = 'SENT', sent_at = ?, sent_combos = ?
+      SET sent_at = ?, sent_combos = ?
       WHERE sim_code = ?
     `).bind(ts, items.length, code).run()
 
@@ -3239,9 +3184,9 @@ app.patch('/klean-aps-api/sim-sessions/:code/send', async (c) => {
       const stmts = items.map(item =>
         db.prepare(`
           UPDATE aps_sim_session_details
-          SET status = 'SENT', jumbo_order_no = ?
+          SET jumbo_order_no = ?, sent_at = ?
           WHERE sim_code = ? AND combo_id = ?
-        `).bind(item.jumboOrderNo, code, String(item.comboId))
+        `).bind(item.jumboOrderNo, ts, code, String(item.comboId))
       )
       await db.batch(stmts)
     }
@@ -8479,7 +8424,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <select id="sh-filter-status" class="inp" onchange="applySimHistoryFilter()">
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
-            <option value="CANCELLED">확정취소</option>
             <option value="SENT">SAP전송</option>
           </select>
         </div>
@@ -10389,11 +10333,9 @@ function renderSimHistoryTable(list) {
   }
 
   tbody.innerHTML = list.map((h, idx) => {
-    // 상태 뱃지
+    // 상태 뱃지 — DB 레코드 존재 = 확정 상태, SENT = SAP 전송 완료
     const statusBadge = h.status === 'SENT'
       ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
-      : (h.status === 'CANCELLED' || h.status === 'UNCONFIRMED')
-      ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
       : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
     // 호기/평량 표시
@@ -10451,11 +10393,10 @@ async function loadSimHistoryDetail(simCode) {
     _shCurrentCode = simCode
     _shCurrentSess = header
 
-    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT/CANCELLED: 둘 다 X
+    // 버튼 활성화 — CONFIRMED: 확정취소 O / 오더생성 O  |  SENT: 확정취소 X (전송완료)
     const unconfBtn = document.getElementById('sh-btn-unconfirm')
     const orderBtn  = document.getElementById('sh-btn-order')
     const isConfirmed = header.status === 'CONFIRMED'
-    const isSent      = header.status === 'SENT'
     if (unconfBtn) unconfBtn.disabled = !isConfirmed
     if (orderBtn)  orderBtn.disabled  = !isConfirmed
 
@@ -10463,17 +10404,9 @@ async function loadSimHistoryDetail(simCode) {
     if (badge)  badge.textContent  = details.length + ' 건'
     panel.style.display = 'block'
 
-    // CANCELLED 상태 안내 배너 갱신 (구 UNCONFIRMED 포함)
+    // 삭제 방식: DB에 레코드 존재 = 확정 상태이므로 배너 불필요 — 항상 숨김
     var unconfBanner = document.getElementById('sh-unconf-banner')
-    if (unconfBanner) {
-      if (header.status === 'CANCELLED' || header.status === 'UNCONFIRMED') {
-        unconfBanner.style.display = 'flex'
-        var unconfAtEl = document.getElementById('sh-unconf-at')
-        if (unconfAtEl) unconfAtEl.textContent = header.unconfirmedAt || ''
-      } else {
-        unconfBanner.style.display = 'none'
-      }
-    }
+    if (unconfBanner) unconfBanner.style.display = 'none'
 
     // 디테일 패널로 스크롤
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -10498,11 +10431,9 @@ async function loadSimHistoryDetail(simCode) {
         '<span style="font-family:monospace;font-size:10px;color:#60a5fa;margin-right:4px;">' + no + '</span>'
       ).join('')
 
-      // 상태 뱃지
+      // 상태 뱃지 — DB 레코드 존재 = 확정 상태, SENT = SAP 전송 완료
       const statusBadge = d.status === 'SENT'
         ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
-        : (d.status === 'CANCELLED' || d.status === 'UNCONFIRMED')
-        ? '<span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-undo"></i> 확정취소</span>'
         : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
       // Loss 색상
@@ -10558,12 +10489,7 @@ function applySimHistoryFilter() {
 
   let filtered = _shAllSessions
   if (status) {
-    // CANCELLED 선택 시 구 UNCONFIRMED도 포함 (하위 호환)
-    if (status === 'CANCELLED') {
-      filtered = filtered.filter(s => s.status === 'CANCELLED' || s.status === 'UNCONFIRMED')
-    } else {
-      filtered = filtered.filter(s => s.status === status)
-    }
+    filtered = filtered.filter(s => s.status === status)
   }
   if (machine) filtered = filtered.filter(s => s.machineNo === machine)
   if (code)    filtered = filtered.filter(s => s.simCode.toLowerCase().includes(code))
@@ -10579,17 +10505,17 @@ function resetSimHistoryFilter() {
   closeSimHistoryDetail()
 }
 
-/* ── 지폭조합 조회 화면 — 확정취소 ─────────────────────── */
+/* ── 지폭조합 조회 화면 — 확정취소 (= DB 레코드 삭제 + 오더 미배치 복원) ── */
 async function shUnconfirm() {
   if (!_shCurrentCode) { toast('세션을 선택하세요.', 'info'); return }
   if (!_shCurrentSess || _shCurrentSess.status !== 'CONFIRMED') {
     toast('CONFIRMED 상태인 세션만 확정취소 할 수 있습니다.', 'info'); return
   }
-  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까? 취소하면 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
+  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까?\n\n확정 취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
-    // 세션 상태를 CANCELLED로 변경 (삭제하지 않고 이력 보존)
-    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + _shCurrentCode + '/unconfirm', { method: 'PATCH' })
+    // DELETE → DB 레코드 삭제 + orderNos 반환
+    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + _shCurrentCode, { method: 'DELETE' })
     const json = await res.json()
     if (!json.success) throw new Error(json.message || 'API 오류')
 
@@ -10598,18 +10524,11 @@ async function shUnconfirm() {
       removeConfirmedOrderIds(json.orderNos)
     }
 
-    // 로컬 _shCurrentSess 상태도 즉시 갱신
-    _shCurrentSess.status        = 'CANCELLED'
-    _shCurrentSess.unconfirmedAt = json.unconfirmedAt || ''
-
-    // 확정취소 버튼 비활성화 (이미 취소됨)
-    var unconfBtn = document.getElementById('sh-btn-unconfirm')
-    var orderBtn  = document.getElementById('sh-btn-order')
-    if (unconfBtn) unconfBtn.disabled = true
-    if (orderBtn)  orderBtn.disabled  = true
+    // 디테일 패널 닫기 (레코드 삭제됐으므로)
+    closeSimHistoryDetail()
 
     toast('[' + _shCurrentCode + '] 확정취소 완료. 오더 ' + (json.orderNos ? json.orderNos.length : 0) + '건이 미배치로 복원되었습니다.', 'ok')
-    await loadSimHistory()   // 목록 새로고침 (상태 배지 갱신)
+    await loadSimHistory()   // 목록 새로고침 (삭제된 항목 사라짐)
   } catch(e) {
     alertModal('오류', '확정취소 실패: ' + e.message)
   }
