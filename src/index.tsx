@@ -18867,8 +18867,18 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var _pbThresh889  = c.thresh889 != null ? c.thresh889 : 899
 
       // 원본 합산 폭으로 minW 달성 가능 여부 체크
+      // ── [수정 G-R6] maxPok 이내 상위 오더로 minW 달성 가능한지 체크
+      // 기존: 전체 합산 → 오더 수가 많으면 항상 true → proxy 변환 스킵 → BFD에서 미달
+      var _pbSortedForCheck = pb.orders.slice().sort(function(a, b) {
+        return (b._pw || b.paperWidth || 0) - (a._pw || a.paperWidth || 0)
+      })
       var _pbRawSum = pb.orders.reduce(function(s, o) { return s + (o._pw || o.paperWidth || 0) }, 0)
-      var _pbCanByRaw = (_pbMinW <= 0) || (_pbRawSum >= _pbMinW && _pbRawSum <= _pbMaxW)
+      // maxPok개 이내 상위 오더 합산이 minW~maxW 범위인지 확인
+      var _pbTopSum = 0
+      for (var _pbti = 0; _pbti < _pbSortedForCheck.length && _pbti < _pbMaxPok; _pbti++) {
+        _pbTopSum += (_pbSortedForCheck[_pbti]._pw || _pbSortedForCheck[_pbti].paperWidth || 0)
+      }
+      var _pbCanByRaw = (_pbMinW <= 0) || (_pbTopSum >= _pbMinW && _pbTopSum <= _pbMaxW)
 
       // ── [DEBUG G-R] pendingBelowMin 진입 로그 ──
       console.log('[DEBUG G-R] pKey='+pKey+' orders='+pb.orders.length+' rawSum='+_pbRawSum+' minW='+_pbMinW+' maxW='+_pbMaxW+' maxPok='+_pbMaxPok+' canByRaw='+_pbCanByRaw+' pws=['+pb.orders.map(function(o){return o._pw||o.paperWidth||0}).join(',')+']')
