@@ -18242,90 +18242,110 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // locked 버킷을 먼저 추가 (재조합 패스에서 보호)
     lockedBuckets.forEach(function(lb) { buckets.push(lb) })
 
-    // 남은 오더 BFD 배치
-    // ══ 우선순위 (모든 모드 공통) ══════════════════════════════════
-    //  ① Exact Fit (loss=0, totalW=maxW 정확히)
-    //  ② minW 달성 버킷 (totalW >= minW) — 범위 내 완성 가능한 버킷 우선
-    //  ③ [로스율 우선] Loss 최소 → [생산성 우선] 폭수 많은 버킷
-    // ─────────────────────────────────────────────────────────────
-    // ★ 핵심 변경: 기존엔 loss 최소만 봤지만, minW를 달성한(범위 내) 버킷을
-    //   미달성 버킷보다 우선 선택 → "3330~3420mm 조합" 이 "2100mm 조합"보다 먼저 선택됨
-    remaining.forEach(function(order) {
-      var bestIdx        = -1
-      var bestLoss       = Infinity
-      var bestIsExact    = false
-      var bestInRange    = false  // bestIdx 버킷이 minW~maxW 범위 내인지
-      var bestPokCnt     = -1    // 버킷의 현재 폭수 (높을수록 우선)
+    // ── [수정 G-R9] 2단계 BFD: subset-sum 기반 최적 패킹 ─────────────────────
+    // ★ "시간이 걸려도 최대한 많은 최적해" — greedy BFD를 완전탐색 subset-sum으로 교체
+    // 기존 greedy는 먼저 들어온 오더가 차지한 버킷에 이후 오더가 못 들어가는 구조적 문제 있음
+    // → 모든 조합을 탐색하여 loss 최소/폭수 최대인 버킷을 반복적으로 생성
+    // calcTotalW 를 사용하는 버킷과 달리 repackPool은 rawWidth 직접 사용 — 여기서도 calcTotalW 사용
+    ;(function _bfd2SubsetSum() {
+      var rem2 = remaining.slice()   // remaining은 이미 mustDouble 제외된 상태
+      var _fp1 = fourPokMin          // fourPokMin 캡처
 
-      buckets.forEach(function(bkt, idx) {
-        if (bkt.locked) return  // Zero-loss 잠금 버킷엔 추가 안 함
-        if (!checkConstraints(bkt.orders, bkt.rawWidth, order)) return
-        var newRaw    = bkt.rawWidth + order._pw
-        var newTotal  = calcTotalW(newRaw, bkt.orders.length + 1)
-        var loss      = maxW - newTotal
-        var isExact   = (loss === 0)
-        var curPokCnt = bkt.orders.length  // 추가 전 폭수
-        // 추가 후 totalW가 minW 이상이면 "범위 내(inRange)" 버킷
-        var inRange   = (minW <= 0) || (newTotal >= minW)
+      while (rem2.length > 0) {
+        var bestCombo1 = null  // { idxArr, rawWidth, totalW, loss, cnt }
 
-        // ① Exact Fit 최우선 (모든 모드 공통)
-        if (isExact && !bestIsExact) {
-          bestIsExact = true; bestInRange = true; bestLoss = 0; bestPokCnt = curPokCnt; bestIdx = idx
-        } else if (isExact && bestIsExact) {
-          // 둘 다 exact: 폭수 많은 쪽 우선 (생산성)
-          if (curPokCnt > bestPokCnt) { bestPokCnt = curPokCnt; bestIdx = idx }
-
-        // ② 범위 내(inRange) 버킷 vs 미달 버킷 — 범위 내가 우선 (단, inRange 없으면 미달도 배치)
-        } else if (!isExact && inRange && !bestIsExact && !bestInRange) {
-          // 새 후보가 범위 내, 현재 best는 범위 밖 → 교체
-          bestInRange = true; bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
-
-        } else if (!isExact && inRange && !bestIsExact && bestInRange) {
-          // 둘 다 범위 내 → 기존 모드별 비교
-          if (_mode === 'loss') {
-            if (loss < bestLoss) {
-              bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
-            } else if (loss === bestLoss && curPokCnt > bestPokCnt) {
-              bestPokCnt = curPokCnt; bestIdx = idx
+        // 현재 조합에 포함된 오더를 별도 배열로 관리 → checkConstraints 인자로 직접 전달
+        var _curOrdStack = []
+        ;(function _s1(idxArr, start, rawW, cnt) {
+          if (cnt > 0) {
+            var totW = calcTotalW(rawW, cnt)
+            var loss1 = maxW - totW
+            if (totW >= (minW || 0) && totW <= maxW) {
+              // fourPokMin 조건: maxPok 채웠을 때 모든 폭이 fourPokMin 이상
+              var _fpOk1 = true
+              if (_fp1 > 0 && cnt === maxPok) {
+                _fpOk1 = _curOrdStack.every(function(o) { return (o._pw || 0) >= _fp1 })
+              }
+              if (_fpOk1) {
+                if (!bestCombo1
+                  || loss1 < bestCombo1.loss
+                  || (loss1 === bestCombo1.loss && cnt > bestCombo1.cnt)) {
+                  bestCombo1 = { idxArr: idxArr.slice(), rawWidth: rawW, totalW: totW, loss: loss1, cnt: cnt }
+                }
+              }
             }
-          } else {
-            if (curPokCnt > bestPokCnt) {
-              bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
-            } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
-              bestLoss = loss; bestIdx = idx
-            }
+            if (cnt >= maxPok) return
           }
+          // 가지치기: 남은 상위 pw 합산으로도 minW 달성 불가 시 조기 종료 (checkConstraints 없이 빠른 체크)
+          if ((minW || 0) > 0) {
+            var _remSum = 0, _remCnt2 = 0
+            for (var _ri1 = start; _ri1 < rem2.length && _remCnt2 < (maxPok - cnt); _ri1++) {
+              _remSum += (rem2[_ri1]._pw || 0); _remCnt2++
+            }
+            if (calcTotalW(rawW + _remSum, cnt + _remCnt2) < (minW || 0)) return
+          }
+          for (var _si1 = start; _si1 < rem2.length; _si1++) {
+            var _ord1 = rem2[_si1]
+            if (!checkConstraints(_curOrdStack, rawW, _ord1)) continue
+            var _nRaw = rawW + (_ord1._pw || 0)
+            var _nTot = calcTotalW(_nRaw, cnt + 1)
+            if (_nTot > maxW) continue  // maxW 초과 skip
+            idxArr.push(_si1)
+            _curOrdStack.push(_ord1)
+            _s1(idxArr, _si1 + 1, _nRaw, cnt + 1)
+            _curOrdStack.pop()
+            idxArr.pop()
+          }
+        })([], 0, 0, 0)
 
-        } else if (!isExact && !inRange && !bestIsExact && !bestInRange) {
-          // 둘 다 범위 밖 → 기존 모드별 비교 (차선이지만 배치는 허용)
-          if (_mode === 'loss') {
-            if (loss < bestLoss) {
-              bestLoss = loss; bestPokCnt = curPokCnt; bestIdx = idx
-            } else if (loss === bestLoss && curPokCnt > bestPokCnt) {
-              bestPokCnt = curPokCnt; bestIdx = idx
+        if (bestCombo1) {
+          var _bc1Ords = bestCombo1.idxArr.map(function(i) { return rem2[i] })
+          var _bc1Raw = bestCombo1.rawWidth
+          var _bc1Locked = (bestCombo1.loss === 0)
+          buckets.push({ orders: _bc1Ords, rawWidth: _bc1Raw, locked: _bc1Locked })
+          // 배정된 오더 제거 (뒤에서부터)
+          var _bc1Sorted = bestCombo1.idxArr.slice().sort(function(a,b){return b-a})
+          _bc1Sorted.forEach(function(i) { rem2.splice(i, 1) })
+        } else {
+          // 어떤 조합도 minW≤totW≤maxW 불만족 → fallback: maxW 이내 폭수 최대 조합
+          var _fb1Best = null
+          var _fb1OrdStack = []
+          ;(function _fb1(idxArr, start, rawW, cnt) {
+            if (cnt > 0) {
+              var _fbTot = calcTotalW(rawW, cnt)
+              if (_fbTot <= maxW) {
+                if (!_fb1Best || cnt > _fb1Best.cnt || (cnt === _fb1Best.cnt && rawW > _fb1Best.rawWidth)) {
+                  _fb1Best = { idxArr: idxArr.slice(), rawWidth: rawW, cnt: cnt }
+                }
+              }
             }
+            if (cnt >= maxPok) return
+            for (var _fi1 = start; _fi1 < rem2.length; _fi1++) {
+              var _fo1 = rem2[_fi1]
+              if (!checkConstraints(_fb1OrdStack, rawW, _fo1)) continue
+              var _fnRaw = rawW + (_fo1._pw || 0)
+              if (calcTotalW(_fnRaw, cnt + 1) > maxW) continue
+              idxArr.push(_fi1)
+              _fb1OrdStack.push(_fo1)
+              _fb1(idxArr, _fi1 + 1, _fnRaw, cnt + 1)
+              _fb1OrdStack.pop()
+              idxArr.pop()
+            }
+          })([], 0, 0, 0)
+
+          if (_fb1Best && _fb1Best.cnt > 0) {
+            var _fb1Ords = _fb1Best.idxArr.map(function(i) { return rem2[i] })
+            buckets.push({ orders: _fb1Ords, rawWidth: _fb1Best.rawWidth, locked: false })
+            var _fb1Sorted = _fb1Best.idxArr.slice().sort(function(a,b){return b-a})
+            _fb1Sorted.forEach(function(i) { rem2.splice(i, 1) })
           } else {
-            if (curPokCnt > bestPokCnt) {
-              bestPokCnt = curPokCnt; bestLoss = loss; bestIdx = idx
-            } else if (curPokCnt === bestPokCnt && loss < bestLoss) {
-              bestLoss = loss; bestIdx = idx
-            }
+            // 완전 배정 불가 → 첫 번째 오더 단독 버킷 (무한루프 방지)
+            buckets.push({ orders: [rem2[0]], rawWidth: rem2[0]._pw || 0, locked: false })
+            rem2.splice(0, 1)
           }
         }
-        // 새 후보가 범위 밖이고 현재 best가 범위 내 → 무시 (교체 안 함)
-      })
-
-      if (bestIdx >= 0) {
-        buckets[bestIdx].orders.push(order)
-        buckets[bestIdx].rawWidth += order._pw
-        // Exact Fit 달성 시 잠금 처리
-        var bkt = buckets[bestIdx]
-        var total = calcTotalW(bkt.rawWidth, bkt.orders.length)
-        if (total === maxW) bkt.locked = true
-      } else {
-        buckets.push({ orders: [order], rawWidth: order._pw, locked: false })
       }
-    })
+    })()
     // 로스율 우선 모드: BFD 후 버킷을 Loss 오름차순으로 재정렬
     // → 이후 repackPass가 Loss 낮은 버킷을 우선 처리하도록 유도
     if (_mode === 'loss') {
@@ -18710,29 +18730,27 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   })
 
   // ════════════════════════════════════════════════════════════
-  //  3단계: Zero-loss 잠금 repackPass v3
-  //  • loss=0 조합은 repackPass 대상에서 완전 제외
-  //  • loss > 임계값인 조합만 재조합 시도
+  //  3단계: Zero-loss 잠금 repackPass v4 (G-R9)
+  //  • loss=0 조합은 repackPass 대상에서 완전 제외 (ZERO-LOSS 잠금)
+  //  • loss > 0 인 일반 BFD 조합은 모두 재조합 대상 (THRESHOLD 완전 제거)
+  //  • BFD-SET/_isDWidth/_isDWidthMixed 는 내부 구조가 복잡해 해체 불가 → goodIdx 유지
+  //  ★ "시간이 걸려도 최대한 많은 최적해" 요청 반영: 임계값 없이 전체 재조합
   // ════════════════════════════════════════════════════════════
   ;(function repackPass() {
-    var REPACK_THRESHOLD = c.maxLossRate || 15
-
+    // REPACK_THRESHOLD 완전 제거: loss > 0 이면 무조건 재조합 대상
+    // (기존 maxLossRate 기준으로 좋은 조합도 해체 대상 — 더 나은 조합이 있을 수 있음)
     var poorIdx = []
     var goodIdx = []
     combos.forEach(function(cb, i) {
       if (cb.isZeroLoss) {
         // Zero-loss 조합은 항상 goodIdx (잠금 — 절대 해체하지 않음)
         goodIdx.push(i)
-      } else if (parseFloat(cb.lossRate) > REPACK_THRESHOLD) {
-        // BFD-SET/_isDWidth/_isDWidthMixed 콤보는 loss가 높더라도 poorIdx에 넣지 않음
-        // → repack 시 오더 증발 방지 (해체해도 재조합 안 하고 삭제만 됨)
-        if (cb._isBFDSet || cb._isDWidth || cb._isDWidthMixed) {
-          goodIdx.push(i)
-        } else {
-          poorIdx.push(i)
-        }
-      } else {
+      } else if (cb._isBFDSet || cb._isDWidth || cb._isDWidthMixed) {
+        // BFD-SET/_isDWidth/_isDWidthMixed 콤보는 내부 구조가 복잡해 해체 불가 → goodIdx 유지
         goodIdx.push(i)
+      } else {
+        // loss > 0 인 모든 일반 BFD/REPACK 조합 → 재조합 시도 (threshold 없음)
+        poorIdx.push(i)
       }
     })
     // poorIdx가 없어도 pendingBelowMin 오더가 있으면 repackPass를 계속 진행해야 함
@@ -19158,35 +19176,43 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
       // ── [수정 G-R9] repackPool 버킷 생성: subset-sum 기반 최적 조합 탐색 ───────────
       // BFD(greedy)는 930+990+1470=3390 같은 최적 조합을 놓침
-      // (1470을 먼저 배정하면 이후 1220과 묶여 2690이 되고 나머지가 maxW 초과로 배정 불가)
-      // → maxPok개 이하 원소의 모든 조합을 탐색하여 minW≤sum≤maxW 인 최적 버킷을 찾는 방식으로 교체
-      // 오더 수 최대 ~12개 × maxPok≤4 → 조합 수 최대 C(12,4)=495 → 완전탐색 비용 무시 가능
+      // ★ "시간이 걸려도 최대한 많은 최적해" — 완전탐색으로 loss 최소 조합 탐색
+      // 오더 수 최대 ~15개 × maxPok≤4 → 조합 수 최대 C(15,4)=1365 → 완전탐색 비용 무시 가능
       var rBuckets = []
       ;(function _buildBuckets() {
         var remaining = orders2.slice()  // 아직 배정되지 않은 오더
+        var _fp2 = fp2  // fourPokMin 캡처
 
         while (remaining.length > 0) {
-          // 남은 오더들로 minW≤sum≤maxW 를 만족하는 최적 조합 탐색
-          // 목표: loss(maxW-sum) 최소화, 같으면 폭수(cnt) 최대화
+          // 남은 오더들로 minW≤sum≤maxW 를 만족하는 최적 조합 완전탐색
+          // 1순위: loss(maxW-sum) 최소, 2순위: 폭수(cnt) 최대
           var bestCombo = null  // { idxArr, sum, loss, cnt }
 
           ;(function _searchBkt(idxArr, start, cur, cnt) {
             if (cnt > 0) {
               var loss = maxW2 - cur
-              if (cur >= minW2 && cur <= maxW2) {
-                // minW≤sum≤maxW 만족
-                if (!bestCombo
-                  || loss < bestCombo.loss
-                  || (loss === bestCombo.loss && cnt > bestCombo.cnt)) {
-                  bestCombo = { idxArr: idxArr.slice(), sum: cur, loss: loss, cnt: cnt }
+              if (cur >= (minW2 || 0) && cur <= maxW2) {
+                // fourPokMin 조건: maxPok개 채웠을 때 모든 폭이 fp2 이상이어야 함
+                var _fpOk = true
+                if (_fp2 > 0 && cnt === maxPok2) {
+                  _fpOk = idxArr.every(function(i) { return (remaining[i]._pw || 0) >= _fp2 })
+                }
+                if (_fpOk) {
+                  if (!bestCombo
+                    || loss < bestCombo.loss
+                    || (loss === bestCombo.loss && cnt > bestCombo.cnt)) {
+                    bestCombo = { idxArr: idxArr.slice(), sum: cur, loss: loss, cnt: cnt }
+                  }
                 }
               }
               if (cnt >= maxPok2) return  // 더 추가 불가
             }
-            // 가지치기: 남은 원소를 모두 더해도 minW 달성 불가
-            var remain = 0
-            for (var _ri3 = start; _ri3 < remaining.length && (_ri3 - start) < (maxPok2 - cnt); _ri3++) remain += (remaining[_ri3]._pw || 0)
-            if (cur + remain < minW2) return
+            // 가지치기: 남은 원소 상위 합산으로도 minW 달성 불가
+            if ((minW2 || 0) > 0) {
+              var _remain = 0
+              for (var _ri3 = start; _ri3 < remaining.length && (_ri3 - start) < (maxPok2 - cnt); _ri3++) _remain += (remaining[_ri3]._pw || 0)
+              if (cur + _remain < (minW2 || 0)) return
+            }
             for (var _si = start; _si < remaining.length; _si++) {
               var _sw = remaining[_si]._pw || 0
               if (cur + _sw > maxW2) continue  // maxW 초과 skip
@@ -19200,17 +19226,46 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             // bestCombo.idxArr 인덱스에 해당하는 오더들로 버킷 생성
             var bktOrders = bestCombo.idxArr.map(function(i) { return remaining[i] })
             rBuckets.push({ orders: bktOrders, rawWidth: bestCombo.sum, locked: false })
-            console.log('[TRACE] newBkt(subsetSum) sum='+bestCombo.sum+' cnt='+bestCombo.cnt+' loss='+bestCombo.loss+' pws=['+bktOrders.map(function(o){return Math.round(o._pw||0)}).join(',')+']')
+            console.log('[TRACE] newBkt(subsetSum) sum='+bestCombo.sum+' cnt='+bestCombo.cnt+' loss='+bestCombo.loss+' pws=['+bktOrders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
             // 배정된 오더 제거 (뒤에서부터)
             var sortedIdx = bestCombo.idxArr.slice().sort(function(a,b){return b-a})
             sortedIdx.forEach(function(i) { remaining.splice(i, 1) })
           } else {
-            // 어떤 조합도 minW≤sum≤maxW 불만족 → 남은 오더들을 각각 단일 버킷으로 처리
-            remaining.forEach(function(o) {
-              rBuckets.push({ orders: [o], rawWidth: o._pw || 0, locked: false })
-              console.log('[TRACE] newBkt(single/fallback) pw='+Math.round(o._pw||0)+' isProxy='+!!o._isDWidthProxy)
-            })
-            remaining = []
+            // 어떤 조합도 minW≤sum≤maxW 불만족 → fallback: loss 최소 조합이라도 탐색
+            // (minW 조건 완전 무시하고 maxW 이내에서 maxPok개 최대 조합)
+            var _fbBest = null  // { idxArr, sum, cnt }
+            ;(function _fbSearch(idxArr, start, cur, cnt) {
+              if (cnt > 0) {
+                if (!_fbBest
+                  || cnt > _fbBest.cnt
+                  || (cnt === _fbBest.cnt && cur > _fbBest.sum)) {
+                  _fbBest = { idxArr: idxArr.slice(), sum: cur, cnt: cnt }
+                }
+              }
+              if (cnt >= maxPok2) return
+              for (var _fi = start; _fi < remaining.length; _fi++) {
+                var _fw = remaining[_fi]._pw || 0
+                if (cur + _fw > maxW2) continue
+                idxArr.push(_fi)
+                _fbSearch(idxArr, _fi + 1, cur + _fw, cnt + 1)
+                idxArr.pop()
+              }
+            })([], 0, 0, 0)
+
+            if (_fbBest && _fbBest.cnt > 0) {
+              var _fbOrders = _fbBest.idxArr.map(function(i) { return remaining[i] })
+              rBuckets.push({ orders: _fbOrders, rawWidth: _fbBest.sum, locked: false })
+              console.log('[TRACE] newBkt(fallback) sum='+_fbBest.sum+' cnt='+_fbBest.cnt+' pws=['+_fbOrders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
+              var _fbSortedIdx = _fbBest.idxArr.slice().sort(function(a,b){return b-a})
+              _fbSortedIdx.forEach(function(i) { remaining.splice(i, 1) })
+            } else {
+              // 완전 배정 불가 (모든 오더가 단독으로도 maxW 초과) → 단일 버킷
+              remaining.forEach(function(o) {
+                rBuckets.push({ orders: [o], rawWidth: o._pw || 0, locked: false })
+                console.log('[TRACE] newBkt(single/overflow) pw='+Math.round(o._pw||0)+' isProxy='+!!o._isDWidthProxy)
+              })
+              remaining = []
+            }
           }
         }
       })()
