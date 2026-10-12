@@ -18847,137 +18847,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     })
 
     // pendingBelowMin 오더들도 repackPool에 병합
-    // ── [수정 G] pendingBelowMin 배폭 재처리 ─────────────────────────────
-    // BFD 1차에서 minW 미달로 격리된 원본 오더들을 배폭 재처리 후 proxy로 repackPool에 추가
-    // 흐름: 원본 오더(580, 625, 450) → 배폭 proxy(1190, 1280, 930) → repackPool BFD → 3400mm ✅
+    // BFD 1차에서 minW 미달로 격리된 원본 오더들을 repackPool에 추가해 재조합 시도
+    // ※ 오더는 원본 pw 그대로 추가 — 배폭 처리는 BFD 1차(buildDoubleWidthBuckets)에서만 수행
     Object.keys(pendingBelowMin).forEach(function(pKey) {
       var pb = pendingBelowMin[pKey]
       if (!repackPool[pKey]) {
         repackPool[pKey] = { orders: [], maxW: pb.maxW, minW: pb.minW, maxPok: pb.maxPok, fourPokMin: pb.fourPokMin, pl: pb.pl }
       }
-
-      // pKey: mn_pt_bw_pl_rollTag
-      var _pbKeyParts = pKey.split('_')
-      var _pbMachineNo = _pbKeyParts[0]
-      var _pbBw        = Number(_pbKeyParts[2])
-
-      // 기계 객체 조회 (buildDoubleWidthBuckets와 동일 방식)
-      var _pbMObj = null
-      for (var _pbMi = 0; _pbMi < (_machinesCache||[]).length; _pbMi++) {
-        if (_machinesCache[_pbMi].machineNo === _pbMachineNo) { _pbMObj = _machinesCache[_pbMi]; break }
-      }
-
-      // 제약값: pendingBelowMin에 저장된 값 사용
-      var _pbMaxW    = pb.maxW
-      var _pbMimi    = c.mimi
-      var _pbThresh545  = c.thresh545 != null ? c.thresh545 : 545
-      var _pbThresh889  = c.thresh889 != null ? c.thresh889 : 899
-
-      // 원본 오더를 pw별 그룹으로 묶어 배폭 처리
-      var _pbPwMap = {}
-      pb.orders.forEach(function(o) {
-        var _pw = o._pw || o.paperWidth
-        if (!_pbPwMap[_pw]) _pbPwMap[_pw] = []
-        _pbPwMap[_pw].push(o)
-      })
-
-      var _pbDwidthIds = {}  // 이미 배폭 처리된 오더 ID 추적
-      var _pbProxies   = []  // 생성된 proxy 목록
-
-      Object.keys(_pbPwMap).map(Number).sort(function(a,b){ return b - a }).forEach(function(_pbPw) {
-        var _pbPwOrders = _pbPwMap[_pbPw]
-        var _pbAvail = _pbPwOrders.filter(function(o) {
-          return !_pbDwidthIds[o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))]
-        })
-        if (!_pbAvail.length) return
-
-        var _pbMustDouble = (_pbPw < _pbThresh545)
-        var _pbTryDouble  = !_pbMustDouble && (_pbPw < _pbThresh889) && ((_pbPw * 2 + _pbMimi) <= _pbMaxW)
-        if (!_pbMustDouble && !_pbTryDouble) return  // 배폭 불필요 → 원본 pw로 repackPool에 그대로 추가
-
-        var _pbEvalPw = _pbPw * 2 + _pbMimi
-        if (_pbEvalPw > _pbMaxW) return  // 배폭 시 maxW 초과 → 배폭 불가
-
-        // 배폭 가능 오더들 처리
-        var _pbPool = _pbAvail.slice()
-        while (_pbPool.length >= 1) {
-          var _pbTaken = _pbPool.splice(0, 1)  // mustDouble/tryDouble: 1개씩 처리
-          var _pbOrd   = _pbTaken[0]
-          var _pbOid   = _pbOrd.orderId || (_pbOrd.sapOrderNo + '_' + (_pbOrd.sapItemNo||''))
-          _pbDwidthIds[_pbOid] = true
-
-          // proxy 생성 (buildDoubleWidthBuckets의 proxyOrder와 동일 구조)
-          var _pbJumboW = _pbEvalPw
-          // prodLen 계산 (buildDoubleWidthBuckets의 calcProdLen과 동일 로직, N=2 고정)
-          var _pbProdLen = null
-          if (_pbMObj) {
-            var _pbIsRoll = !!_pbOrd._isRoll
-            if (_pbIsRoll) {
-              var _pbCoreInch = _pbOrd.coreInch || null
-              var _pbRl = getRollLengthLimit(_pbCoreInch || 12, _pbBw, _pbMObj)
-              if (_pbRl) _pbProdLen = _pbRl.maxLen
-            } else {
-              var _pbIsMilrolSheet = (_pbOrd.orderTypeCode === 'ZPLM' || _pbOrd.orderTypeCode === 'ZPOM')
-              var _pbSl = getSheetLimit(_pbMObj, _pbBw)
-              if (_pbSl) {
-                var _pbBaseLen = (_pbIsMilrolSheet && _pbSl.milrolLen != null) ? _pbSl.milrolLen : _pbSl.maxLen
-                _pbProdLen = Math.floor(_pbBaseLen / 2)
-              }
-            }
-            if (_pbProdLen && _pbMObj) {
-              var _pbJl = getLengthLimit(_pbMObj, _pbBw)
-              if (_pbJl && _pbJl.maxLen && _pbProdLen > _pbJl.maxLen) _pbProdLen = _pbJl.maxLen
-            }
-          }
-
-          var _pbDwidthBkt = {
-            orders    : [_pbOrd],
-            rawWidth  : _pbJumboW,
-            locked    : true,
-            _nWidth   : 2,
-            _setCount : 1,
-            _jumboW   : _pbJumboW,
-            _prodLen  : _pbProdLen,
-            _isDWidth : true
-          }
-          var _pbProxy = {
-            _isDWidthProxy     : true,
-            _dwidthBkt         : _pbDwidthBkt,
-            _pw                : _pbJumboW,
-            paperWidth         : _pbJumboW,
-            basisWeight        : _pbOrd.basisWeight,
-            paperTypeCode      : _pbOrd.paperTypeCode || '',
-            machineNo          : _pbMachineNo,
-            _pl                : _pbOrd._pl || _pbOrd.paperLength || 0,
-            _isRoll            : _pbOrd._isRoll || false,
-            _machineNoResolved : _pbMachineNo,
-            sapOrderNo         : '_dw_' + _pbOrd.sapOrderNo,
-            orderId            : '_dw_' + (_pbOrd.orderId || _pbOrd.sapOrderNo)
-          }
-          _pbProxies.push(_pbProxy)
-        }
-      })
-
-      if (_pbProxies.length > 0) {
-        // 배폭 처리된 오더들은 proxy로 대체
-        // 배폭 안 된 오더(mustDouble/tryDouble 조건 미해당)는 원본 pw로 추가
-        var _pbProcessedOids = {}
-        Object.keys(_pbDwidthIds).forEach(function(oid) { _pbProcessedOids[oid] = true })
-
-        // proxy를 repackPool에 추가
-        _pbProxies.forEach(function(proxy) { repackPool[pKey].orders.push(proxy) })
-
-        // 배폭 처리 안 된 원본 오더는 그대로 추가
-        pb.orders.forEach(function(o) {
-          var _oid = o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo||''))
-          if (!_pbProcessedOids[_oid]) {
-            repackPool[pKey].orders.push(o)
-          }
-        })
-      } else {
-        // 배폭 처리 가능한 오더가 없으면 원본 그대로
-        pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
-      }
+      pb.orders.forEach(function(o) { repackPool[pKey].orders.push(o) })
     })
 
     // repackPool 내 오더들을 BFD + Exact Fit 우선으로 재조합
