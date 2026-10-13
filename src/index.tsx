@@ -2360,13 +2360,51 @@ function generateSimCode(): string {
 }
 
 // ============================================================
+// 공통 헬퍼
+// ============================================================
+function _parseJson(raw: any, fallback: any) {
+  if (!raw) return fallback
+  try { return JSON.parse(raw) } catch(_) { return fallback }
+}
+
+// ============================================================
 // API
 // ============================================================
 app.get('/klean-aps-api/machines', async (c) => {
-  const resp = await fetch(`${SPRING_API}/machines`)
-  const json = await resp.json()
-  // Spring Boot ApiResponse { success, data } 구조 그대로 반환
-  return c.json(json)
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT * FROM mst_machine WHERE is_active = 1 ORDER BY machine_no ASC'
+    ).all()
+    const data = (rows.results || []).map((r: any) => ({
+      machineId:          r.id,
+      machineNo:          r.machine_no,
+      machineName:        r.machine_name,
+      maxWidth:           r.max_width,
+      minWidth:           r.min_width,
+      maxPok:             r.max_pok,
+      maxCutting:         r.max_cutting,
+      maxCutting3:        r.max_cutting3,
+      maxCutting6:        r.max_cutting6,
+      maxCutting12:       r.max_cutting12,
+      fourPokMinWidth:    r.four_pok_min_width,
+      mimi:               r.mimi,
+      noProdLimit:        r.no_prod_limit,
+      bwExceptionList:    r.bw_exception_list || '',
+      bwExceptionMaxWidth:r.bw_exception_max_width,
+      description:        r.description || '',
+      note:               r.note || '',
+      lengthLimits:       _parseJson(r.length_limits,    []),
+      sheetLimits:        _parseJson(r.sheet_limits,     []),
+      rollLimits3:        _parseJson(r.roll_limits3,     []),
+      rollLimits12:       _parseJson(r.roll_limits12,    []),
+      cuttingExceptions:  _parseJson(r.cutting_exceptions, []),
+    }))
+    return c.json({ success: true, data })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
 // 원지(Roll) 길이 기준 조회
@@ -2533,44 +2571,95 @@ app.delete('/klean-aps-api/jumbo-orders/:id', (c) => {
   return c.json({ success:true })
 })
 
-// 기계 추가 → Spring Boot
+// 기계 추가 → D1
 app.post('/klean-aps-api/machines', async (c) => {
-  const body = await c.req.json()
-  const resp = await fetch(`${SPRING_API}/machines`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  })
-  const json = await resp.json()
-  return c.json(json, resp.status as any)
-})
-
-// 기계 수정 → Spring Boot
-app.put('/klean-aps-api/machines/:id', async (c) => {
-  const id = c.req.param('id')
-  const body = await c.req.json()
-  // sheetLimits.milrolLen: null/0/undefined → maxLen 값으로 자동 보정 (Spring NOT NULL 제약 방어)
-  if (Array.isArray(body.sheetLimits)) {
-    body.sheetLimits = body.sheetLimits.map((s: any) => ({
-      ...s,
-      milrolLen: (s.milrolLen != null && s.milrolLen > 0) ? s.milrolLen : (s.maxLen || 0)
-    }))
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const b = await c.req.json()
+    if (!b.machineNo || !b.machineName) return c.json({ success: false, message: '호기번호/호기명 필수' }, 400)
+    await db.prepare(`
+      INSERT INTO mst_machine (
+        machine_no, machine_name, max_width, min_width, max_pok,
+        max_cutting, max_cutting3, max_cutting6, max_cutting12,
+        four_pok_min_width, mimi, no_prod_limit,
+        bw_exception_list, bw_exception_max_width, description, note,
+        length_limits, sheet_limits, roll_limits3, roll_limits12, cutting_exceptions
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+    `).bind(
+      b.machineNo, b.machineName,
+      b.maxWidth||0, b.minWidth||0, b.maxPok||4,
+      b.maxCutting||7, b.maxCutting3||7, b.maxCutting6||7, b.maxCutting12||4,
+      b.fourPokMinWidth||null, b.mimi||30, b.noProdLimit||625,
+      b.bwExceptionList||null, b.bwExceptionMaxWidth||null,
+      b.description||null, b.note||null,
+      JSON.stringify(b.lengthLimits||[]),
+      JSON.stringify(b.sheetLimits||[]),
+      JSON.stringify(b.rollLimits3||[]),
+      JSON.stringify(b.rollLimits12||[]),
+      JSON.stringify(b.cuttingExceptions||[])
+    ).run()
+    return c.json({ success: true, message: '기계마스터 추가 완료' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
   }
-  const resp = await fetch(`${SPRING_API}/machines/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  })
-  const json = await resp.json()
-  return c.json(json, resp.status as any)
 })
 
-// 기계 삭제 → Spring Boot
+// 기계 수정 → D1
+app.put('/klean-aps-api/machines/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = c.req.param('id')
+    const b = await c.req.json()
+    // sheetLimits.milrolLen: null/0 → maxLen 자동 보정
+    if (Array.isArray(b.sheetLimits)) {
+      b.sheetLimits = b.sheetLimits.map((s: any) => ({
+        ...s,
+        milrolLen: (s.milrolLen != null && s.milrolLen > 0) ? s.milrolLen : (s.maxLen || 0)
+      }))
+    }
+    await db.prepare(`
+      UPDATE mst_machine SET
+        machine_name=?, max_width=?, min_width=?, max_pok=?,
+        max_cutting=?, max_cutting3=?, max_cutting6=?, max_cutting12=?,
+        four_pok_min_width=?, mimi=?, no_prod_limit=?,
+        bw_exception_list=?, bw_exception_max_width=?, description=?, note=?,
+        length_limits=?, sheet_limits=?, roll_limits3=?, roll_limits12=?, cutting_exceptions=?,
+        updated_at=DATETIME('now','localtime')
+      WHERE machine_no=? OR id=?
+    `).bind(
+      b.machineName, b.maxWidth||0, b.minWidth||0, b.maxPok||4,
+      b.maxCutting||7, b.maxCutting3||7, b.maxCutting6||7, b.maxCutting12||4,
+      b.fourPokMinWidth||null, b.mimi||30, b.noProdLimit||625,
+      b.bwExceptionList||null, b.bwExceptionMaxWidth||null,
+      b.description||null, b.note||null,
+      JSON.stringify(b.lengthLimits||[]),
+      JSON.stringify(b.sheetLimits||[]),
+      JSON.stringify(b.rollLimits3||[]),
+      JSON.stringify(b.rollLimits12||[]),
+      JSON.stringify(b.cuttingExceptions||[]),
+      id, Number(id)||0
+    ).run()
+    return c.json({ success: true, message: '기계마스터 수정 완료' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
+})
+
+// 기계 삭제 → D1 (is_active=0 소프트 삭제)
 app.delete('/klean-aps-api/machines/:id', async (c) => {
-  const id = c.req.param('id')
-  const resp = await fetch(`${SPRING_API}/machines/${id}`, { method: 'DELETE' })
-  const json = await resp.json()
-  return c.json(json, resp.status as any)
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const id = c.req.param('id')
+    await db.prepare(
+      `UPDATE mst_machine SET is_active=0, updated_at=DATETIME('now','localtime') WHERE machine_no=? OR id=?`
+    ).bind(id, Number(id)||0).run()
+    return c.json({ success: true, message: '기계마스터 삭제 완료' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
 })
 
 // 생산오더 목록
