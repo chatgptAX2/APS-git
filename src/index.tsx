@@ -11633,15 +11633,20 @@ function mcRenderNewSummary() {
   const firstOrder = _mcNewOrders[0]
   const machineNo  = firstOrder ? String(firstOrder.machineNo || '') : ''
 
-  // 기계 최대폭 조회
-  var maxW = 5000
-  for (var mi = 0; mi < (_machinesCache || []).length; mi++) {
-    if (String(_machinesCache[mi].machineNo) === String(machineNo)) {
-      maxW = _machinesCache[mi].maxWidth || 5000; break
+  const c = getConstraints()
+
+  // 기계 최대폭 조회 — 시뮬레이션과 동일하게 getConstraints() 값 우선
+  var maxW = machineNo === '2' ? c.m2Max
+           : machineNo === '3' ? c.m3Max
+           : 0
+  if (!maxW) {
+    // fallback: _machinesCache
+    for (var mi = 0; mi < (_machinesCache || []).length; mi++) {
+      if (String(_machinesCache[mi].machineNo) === String(machineNo)) {
+        maxW = _machinesCache[mi].maxWidth || 0; break
+      }
     }
   }
-
-  const c = getConstraints()
   const defaultMimi = c.mimi || 30
 
   // 합계 지폭 계산 (미미 강제 + 배폭 반영)
@@ -11686,11 +11691,16 @@ async function mcSaveNewCombo() {
 
   if (!machineNo) { toast('오더에 호기 정보가 없습니다. 오더를 확인하세요.', 'warn'); return }
 
-  // 최대폭 가져오기
-  var maxW = 5000
-  for (var mi2 = 0; mi2 < (_machinesCache || []).length; mi2++) {
-    if (String(_machinesCache[mi2].machineNo) === String(machineNo)) {
-      maxW = _machinesCache[mi2].maxWidth || 5000; break
+  // 최대폭 가져오기 — 시뮬레이션과 동일하게 getConstraints() 값 우선
+  const cc = getConstraints()
+  var maxW = machineNo === '2' ? cc.m2Max
+           : machineNo === '3' ? cc.m3Max
+           : 0
+  if (!maxW) {
+    for (var mi2 = 0; mi2 < (_machinesCache || []).length; mi2++) {
+      if (String(_machinesCache[mi2].machineNo) === String(machineNo)) {
+        maxW = _machinesCache[mi2].maxWidth || 0; break
+      }
     }
   }
 
