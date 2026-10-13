@@ -8888,7 +8888,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="display:flex;gap:12px;align-items:flex-start;min-height:500px;">
 
       <!-- 좌측: 조합 헤더 리스트 -->
-      <div style="width:clamp(220px,22vw,320px);flex-shrink:1;flex-grow:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
+      <div style="width:clamp(132px,13.2vw,192px);flex-shrink:1;flex-grow:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
         <div class="section-card" style="overflow:hidden;flex:1;">
           <div class="card-header" style="padding:10px 14px;">
             <div class="card-label" style="font-size:13px;"><i class="fas fa-list-ul" style="color:#f59e0b;"></i>수기조합 목록</div>
