@@ -3171,6 +3171,157 @@ app.get('/klean-aps-api/sim-sessions/:code', async (c) => {
 
 // 확정 취소 = 세션 전체 DELETE + 포함 오더번호 반환 (미배치 복원용)
 // SAP 전송 완료(sent_combos > 0)된 세션은 삭제 불가
+// ══════════════════════════════════════════════════════════════
+// 지폭조합 수기등록 API  (aps_manual_combo_sessions / _details)
+// ══════════════════════════════════════════════════════════════
+
+// YYMMDDNN 채번 헬퍼 (동시성 보장: MAX+1 방식)
+async function _genManualComboNo(db: D1Database): Promise<string> {
+  const now = new Date()
+  const yy  = String(now.getUTCFullYear()).slice(-2)
+  const mm  = String(now.getUTCMonth() + 1).padStart(2, '0')
+  const dd  = String(now.getUTCDate()).padStart(2, '0')
+  const prefix = yy + mm + dd
+  // 당일 기존 최대 번호 조회
+  const row = await db.prepare(
+    `SELECT MAX(CAST(SUBSTR(combo_no,7,2) AS INTEGER)) AS maxnn
+     FROM aps_manual_combo_sessions
+     WHERE combo_no LIKE ?`
+  ).bind(prefix + '%').first()
+  const nn = ((row as any)?.maxnn ?? 0) + 1
+  return prefix + String(nn).padStart(2, '0')
+}
+
+// GET /manual-combos — 수기조합 헤더 목록 조회 (조회조건 필터)
+app.get('/klean-aps-api/manual-combos', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const q = c.req.query()
+    const conditions: string[] = []
+    const params: any[] = []
+    if (q.machineNo)    { conditions.push("machine_no = ?");    params.push(q.machineNo) }
+    if (q.plant)        { conditions.push("plant = ?");         params.push(q.plant) }
+    if (q.basisWeight)  { conditions.push("basis_weight = ?");  params.push(Number(q.basisWeight)) }
+    if (q.dateFrom)     { conditions.push("DATE(created_at) >= DATE(?)"); params.push(q.dateFrom) }
+    if (q.dateTo)       { conditions.push("DATE(created_at) <= DATE(?)"); params.push(q.dateTo) }
+    const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
+    const rows = await db.prepare(
+      `SELECT * FROM aps_manual_combo_sessions ${where} ORDER BY created_at DESC LIMIT 500`
+    ).bind(...params).all()
+    return c.json({ success: true, data: rows.results || [] })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /manual-combos/:no — 단건 헤더 + 디테일 조회
+app.get('/klean-aps-api/manual-combos/:no', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const no = c.req.param('no')
+  try {
+    const header  = await db.prepare('SELECT * FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no).first()
+    if (!header) return c.json({ success: false, message: '조합 없음' }, 404)
+    const details = await db.prepare('SELECT * FROM aps_manual_combo_details WHERE combo_no = ? ORDER BY seq_no').bind(no).all()
+    return c.json({ success: true, header, details: details.results || [] })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// POST /manual-combos — 수기조합 신규 저장
+app.post('/klean-aps-api/manual-combos', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body    = await c.req.json()
+    const comboNo = await _genManualComboNo(db)
+    const ts      = _nowTs()
+    const orders: any[] = body.orders || []
+    const widths  = JSON.stringify(orders.map((o: any) => o.paperWidth || 0))
+    const totalTon = orders.reduce((s: number, o: any) => s + (o.orderQtyTon || 0), 0)
+    const jumboWidth = orders.reduce((s: number, o: any) => {
+      const dn = o.doubleWidth || 1
+      const mimi = o.mimi || 30
+      return s + (dn >= 2 ? (o.paperWidth || 0) * dn + mimi * (dn - 1) : (o.paperWidth || 0))
+    }, 0)
+    const maxWidth  = body.maxWidth || 0
+    const lossRate  = maxWidth > 0 ? parseFloat(((maxWidth - jumboWidth) / maxWidth * 100).toFixed(1)) : 0
+
+    await db.prepare(`
+      INSERT INTO aps_manual_combo_sessions
+        (combo_no, machine_no, basis_weight, plant, pok_count, jumbo_width,
+         widths, total_ton, loss_rate, order_count, note, operator, created_at, updated_at)
+      VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?)
+    `).bind(
+      comboNo, body.machineNo || '', body.basisWeight || 0, body.plant || '',
+      orders.length, jumboWidth, widths, totalTon, lossRate,
+      orders.length, body.note || '', '사용자', ts, ts
+    ).run()
+
+    if (orders.length > 0) {
+      const stmts = orders.map((o: any, idx: number) =>
+        db.prepare(`
+          INSERT INTO aps_manual_combo_details
+            (combo_no, seq_no, order_id, sap_order_no, sap_item_no,
+             machine_no, paper_type_code, basis_weight, paper_width, paper_length,
+             order_qty_ton, order_qty_r, pack_code, mat_code, customer_name,
+             double_width, created_at)
+          VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?)
+        `).bind(
+          comboNo, idx + 1, o.orderId || 0, o.sapOrderNo || '', o.sapItemNo || o.sap_item_no || '',
+          o.machineNo || '', o.paperTypeCode || '', o.basisWeight || 0, o.paperWidth || 0, o.paperLength || 0,
+          o.orderQtyTon ?? null, o.orderQtyR ?? null, o.packCode || '', o.matCode || '', o.customerName || '',
+          o.doubleWidth || 1, ts
+        )
+      )
+      await db.batch(stmts)
+    }
+    const header  = await db.prepare('SELECT * FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(comboNo).first()
+    const details = await db.prepare('SELECT * FROM aps_manual_combo_details WHERE combo_no = ? ORDER BY seq_no').bind(comboNo).all()
+    return c.json({ success: true, comboNo, header, details: details.results || [] })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// DELETE /manual-combos/:no — 수기조합 삭제
+app.delete('/klean-aps-api/manual-combos/:no', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const no = c.req.param('no')
+  try {
+    // 포함 오더 수집 (미배치 복원용)
+    const dRows = await db.prepare('SELECT sap_order_no, sap_item_no, order_id FROM aps_manual_combo_details WHERE combo_no = ?').bind(no).all()
+    const orderIds: number[] = (dRows.results || []).map((r: any) => Number(r.order_id)).filter(Boolean)
+    await db.batch([
+      db.prepare('DELETE FROM aps_manual_combo_details WHERE combo_no = ?').bind(no),
+      db.prepare('DELETE FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no),
+    ])
+    return c.json({ success: true, comboNo: no, orderIds, message: '수기조합 삭제 완료. ' + orderIds.length + '건이 미배치로 복원됩니다.' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /manual-combos-assigned-ids — 수기조합에 배치된 order_id 목록 (시뮬레이션 제외용)
+app.get('/klean-aps-api/manual-combos-assigned-ids', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: true, data: [] })
+  try {
+    const rows = await db.prepare('SELECT DISTINCT order_id FROM aps_manual_combo_details WHERE order_id > 0').all()
+    const ids = (rows.results || []).map((r: any) => Number(r.order_id))
+    return c.json({ success: true, data: ids })
+  } catch(e: any) {
+    return c.json({ success: true, data: [] })
+  }
+})
+
+// ══════════════════════════════════════════════════════════════
+// End of manual-combos API
+// ══════════════════════════════════════════════════════════════
+
 app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
   const db   = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -6215,8 +6366,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-order-list"   onclick="goPage('order-list')">  <i class="fas fa-search"></i>판매오더 조회</div>
 
     <div class="nav-group-title">시뮬레이션</div>
-    <div class="nav-item" id="nav-simulation"   onclick="goPage('simulation')">  <i class="fas fa-layer-group"></i>지폭조합 시뮬레이션</div>
-    <div class="nav-item" id="nav-sim-history"  onclick="goPage('sim-history')"> <i class="fas fa-history"></i>지폭조합 조회</div>
+    <div class="nav-item" id="nav-simulation"    onclick="goPage('simulation')">   <i class="fas fa-layer-group"></i>지폭조합 시뮬레이션</div>
+    <div class="nav-item" id="nav-manual-combo"  onclick="goPage('manual-combo')"> <i class="fas fa-pencil-ruler"></i>지폭조합 수기등록</div>
+    <div class="nav-item" id="nav-sim-history"   onclick="goPage('sim-history')">  <i class="fas fa-history"></i>지폭조합 조회</div>
     <div class="nav-item" id="nav-jumbo-list"   onclick="goPage('jumbo-list')">  <i class="fas fa-scroll"></i>점보롤 생산오더</div>
 
     <div class="nav-group-title">생산오더 관리</div>
@@ -8566,6 +8718,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
             <option value="SENT">SAP전송</option>
+            <option value="MANUAL">수기조합</option>
           </select>
         </div>
         <div>
@@ -8671,6 +8824,261 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   </div><!-- /page-scroll -->
 </div><!-- /page-sim-history -->
+
+<!-- ============================================================
+     지폭조합 수기등록 페이지
+     ============================================================ -->
+<div id="page-manual-combo" style="display:none;height:100%;flex-direction:column;">
+  <div class="page-header">
+    <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+      <div>
+        <div class="page-title"><i class="fas fa-pencil-ruler" style="color:#f59e0b;"></i>지폭조합 수기등록</div>
+        <div class="page-sub">오더번호와 항목번호를 직접 선택하여 지폭조합을 수동으로 구성·저장합니다</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button class="btn btn-ghost btn-sm" onclick="loadManualComboPage()">
+          <i class="fas fa-sync-alt"></i> 새로고침
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page-scroll" style="padding-top:14px;">
+
+    <!-- 조회조건 -->
+    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;">
+      <div class="search-grid">
+        <div>
+          <label class="field-label">호기</label>
+          <select id="mc-filter-machine" class="inp" onchange="mcFilterList()">
+            <option value="">전체</option>
+            <option value="2">2호기</option>
+            <option value="3">3호기</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">평량(g/㎡)</label>
+          <input id="mc-filter-bw" class="inp" type="number" placeholder="80" min="0" oninput="mcFilterList()">
+        </div>
+        <div>
+          <label class="field-label">조합번호</label>
+          <input id="mc-filter-no" class="inp" type="text" placeholder="26101301" maxlength="8" oninput="mcFilterList()">
+        </div>
+        <div>
+          <label class="field-label">기간 (From)</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="mc-filter-date-from" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="mcFilterList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'mc-filter-date-from')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">기간 (To)</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="mc-filter-date-to" class="inp" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="mcFilterList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'mc-filter-date-to')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="mcResetFilter()"><i class="fas fa-undo"></i> 초기화</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 마스터-디테일 2단 레이아웃 -->
+    <div style="display:flex;gap:12px;align-items:flex-start;min-height:500px;">
+
+      <!-- 좌측: 조합 헤더 리스트 -->
+      <div style="width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;">
+        <div class="section-card" style="overflow:hidden;flex:1;">
+          <div class="card-header" style="padding:10px 14px;">
+            <div class="card-label" style="font-size:13px;"><i class="fas fa-list-ul" style="color:#f59e0b;"></i>수기조합 목록</div>
+            <span class="count-badge" id="mc-list-count">0 건</span>
+          </div>
+          <div id="mc-combo-list" style="overflow-y:auto;max-height:600px;">
+            <div style="padding:28px 16px;text-align:center;color:var(--text-faint);font-size:12px;">
+              <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>
+              등록된 수기조합이 없습니다.
+            </div>
+          </div>
+          <!-- 새 추가 버튼 -->
+          <div style="padding:10px 14px;border-top:1px solid var(--border);">
+            <button onclick="mcOpenNewForm()" style="width:100%;padding:8px 0;border-radius:6px;border:1px dashed #f59e0b88;background:#f59e0b0a;color:#f59e0b;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .15s;" onmouseover="this.style.background='#f59e0b18'" onmouseout="this.style.background='#f59e0b0a'">
+              <i class="fas fa-plus-circle"></i> 새 추가+
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 우측: 디테일 패널 -->
+      <div style="flex:1;min-width:0;">
+
+        <!-- 빈 상태 안내 -->
+        <div id="mc-detail-empty" class="section-card" style="padding:60px 20px;text-align:center;">
+          <i class="fas fa-hand-pointer" style="font-size:36px;color:var(--text-faint);display:block;margin-bottom:12px;"></i>
+          <div style="font-size:14px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">조합을 선택하세요</div>
+          <div style="font-size:12px;color:var(--text-faint);">좌측 목록에서 조합을 클릭하면 디테일이 표시됩니다.<br>새 조합을 만들려면 <b style="color:#f59e0b;">새 추가+</b> 버튼을 사용하세요.</div>
+        </div>
+
+        <!-- 선택된 조합 디테일 (헤더 클릭 시 표시) -->
+        <div id="mc-detail-panel" style="display:none;">
+          <div class="section-card" style="margin-bottom:10px;">
+            <div class="card-header" style="padding:10px 16px;">
+              <div class="card-label">
+                <i class="fas fa-layer-group" style="color:#f59e0b;"></i>
+                조합 정보
+                <span id="mc-detail-no" style="margin-left:8px;font-family:monospace;font-size:12px;font-weight:800;color:#f59e0b;"></span>
+              </div>
+              <div style="display:flex;gap:6px;margin-left:auto;">
+                <button id="mc-btn-delete" onclick="mcDeleteCombo()" style="padding:4px 12px;font-size:11px;border-radius:5px;border:1px solid #f8717166;background:transparent;color:#f87171;cursor:pointer;font-weight:600;">
+                  <i class="fas fa-trash-alt"></i> 삭제
+                </button>
+              </div>
+            </div>
+            <!-- 조합 요약 정보 -->
+            <div id="mc-detail-summary" style="padding:10px 16px;display:flex;gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--border);font-size:12px;">
+              <div><span style="color:var(--text-faint);">호기:</span> <span id="mc-sum-machine" style="font-weight:700;color:var(--text);"></span></div>
+              <div><span style="color:var(--text-faint);">평량:</span> <span id="mc-sum-bw" style="font-weight:700;color:var(--text);"></span></div>
+              <div><span style="color:var(--text-faint);">합계지폭:</span> <span id="mc-sum-jumbo" style="font-weight:700;color:#f59e0b;"></span></div>
+              <div><span style="color:var(--text-faint);">로스율:</span> <span id="mc-sum-loss" style="font-weight:700;"></span></div>
+              <div><span style="color:var(--text-faint);">오더수:</span> <span id="mc-sum-count" style="font-weight:700;"></span></div>
+              <div><span style="color:var(--text-faint);">총량:</span> <span id="mc-sum-ton" style="font-weight:700;"></span></div>
+              <div><span style="color:var(--text-faint);">등록일:</span> <span id="mc-sum-date" style="color:var(--text-muted);"></span></div>
+            </div>
+          </div>
+
+          <!-- 디테일 그리드 -->
+          <div class="section-card" style="overflow:hidden;">
+            <div class="card-header" style="padding:10px 16px;">
+              <div class="card-label"><i class="fas fa-table" style="color:#60a5fa;"></i>조합 구성 오더</div>
+              <span class="count-badge" id="mc-detail-count">0 건</span>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="center" style="width:36px;">#</th>
+                    <th>오더번호</th>
+                    <th class="center">항목</th>
+                    <th>납품처</th>
+                    <th class="center">지폭(mm)</th>
+                    <th class="center">배폭</th>
+                    <th class="num">오더수량(T)</th>
+                    <th class="num">오더수량(R)</th>
+                    <th class="center">포장</th>
+                    <th>자재코드</th>
+                    <th>지종코드</th>
+                  </tr>
+                </thead>
+                <tbody id="mc-detail-tbody">
+                  <tr><td colspan="11" class="empty-state">구성 오더 없음</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- 신규 조합 입력 폼 -->
+        <div id="mc-new-form" style="display:none;">
+          <div class="section-card" style="margin-bottom:10px;">
+            <div class="card-header" style="padding:10px 16px;">
+              <div class="card-label" style="color:#f59e0b;"><i class="fas fa-plus-circle" style="color:#f59e0b;"></i>신규 수기조합 생성</div>
+              <div style="margin-left:auto;display:flex;gap:6px;">
+                <button onclick="mcCancelNewForm()" style="padding:4px 12px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
+                  <i class="fas fa-times"></i> 취소
+                </button>
+                <button onclick="mcSaveNewCombo()" style="padding:4px 14px;font-size:11px;border-radius:5px;border:1px solid #f59e0b88;background:#f59e0b18;color:#f59e0b;cursor:pointer;font-weight:700;">
+                  <i class="fas fa-save"></i> 저장
+                </button>
+              </div>
+            </div>
+            <!-- 조합 기본 정보 -->
+            <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
+              <div class="search-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">
+                <div>
+                  <label class="field-label">호기 <span style="color:#f87171;">*</span></label>
+                  <select id="mc-new-machine" class="inp" onchange="mcNewMachineChange()">
+                    <option value="">선택</option>
+                    <option value="2">2호기</option>
+                    <option value="3">3호기</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label">평량(g/㎡) <span style="color:#f87171;">*</span></label>
+                  <input id="mc-new-bw" class="inp" type="number" placeholder="80" min="0">
+                </div>
+                <div>
+                  <label class="field-label">플랜트</label>
+                  <input id="mc-new-plant" class="inp" type="text" placeholder="F100" maxlength="10">
+                </div>
+                <div>
+                  <label class="field-label">비고</label>
+                  <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 오더 추가 섹션 -->
+          <div class="section-card" style="margin-bottom:10px;">
+            <div class="card-header" style="padding:10px 16px;">
+              <div class="card-label"><i class="fas fa-search" style="color:#60a5fa;"></i>오더 검색 및 추가</div>
+            </div>
+            <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
+              <div class="search-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">
+                <div>
+                  <label class="field-label">판매오더번호</label>
+                  <input id="mc-search-order-no" class="inp" type="text" placeholder="1234567890" maxlength="20" onkeydown="if(event.key==='Enter')mcSearchOrder()">
+                </div>
+                <div>
+                  <label class="field-label">항목번호</label>
+                  <input id="mc-search-item-no" class="inp" type="text" placeholder="10" maxlength="10" onkeydown="if(event.key==='Enter')mcSearchOrder()">
+                </div>
+                <div style="display:flex;align-items:flex-end;">
+                  <button onclick="mcSearchOrder()" style="padding:6px 16px;border-radius:6px;border:1px solid #60a5fa66;background:#60a5fa18;color:#60a5fa;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">
+                    <i class="fas fa-search"></i> 조회
+                  </button>
+                </div>
+              </div>
+              <!-- 검색 결과 -->
+              <div id="mc-search-result" style="margin-top:10px;display:none;"></div>
+            </div>
+
+            <!-- 추가된 오더 목록 -->
+            <div class="card-header" style="padding:8px 16px;border-top:none;">
+              <div class="card-label" style="font-size:12px;"><i class="fas fa-list-check" style="color:#a78bfa;"></i>구성 오더 목록</div>
+              <span class="count-badge" id="mc-new-order-count">0 건</span>
+              <div id="mc-new-summary-badges" style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;"></div>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="center" style="width:36px;">#</th>
+                    <th>오더번호</th>
+                    <th class="center">항목</th>
+                    <th>납품처</th>
+                    <th class="center">지폭(mm)</th>
+                    <th class="center">배폭</th>
+                    <th class="num">오더수량(T)</th>
+                    <th class="num">오더수량(R)</th>
+                    <th class="center">포장</th>
+                    <th>자재코드</th>
+                    <th class="center">작업</th>
+                  </tr>
+                </thead>
+                <tbody id="mc-new-order-tbody">
+                  <tr><td colspan="11" class="empty-state">위에서 오더를 검색하여 추가하세요.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /우측 -->
+    </div><!-- /2단 레이아웃 -->
+
+  </div><!-- /page-scroll -->
+</div><!-- /page-manual-combo -->
 
 <!-- ============================================================
      점보롤 생산오더 페이지
@@ -10018,6 +10426,7 @@ const PAGE_NAMES = {
   'prod-list'     : '생산오더 조회',
   'prod-cancel'   : '생산오더 취소',
   'simulation'    : '지폭조합 시뮬레이션',
+  'manual-combo'  : '지폭조합 수기등록',
   'sim-history'   : '지폭조합 조회',
   'combo-pattern' : '조합 학습 패턴',
   'rfc-log'       : 'RFC 통신결과',
@@ -10432,25 +10841,58 @@ async function registerPatternFromCombos(combos) {
 async function loadSimHistory() {
   const timer = _showDataLoading('시뮬레이션 이력을 불러오는 중...')
   try {
-    const res  = await fetch(API + '/klean-aps-api/sim-sessions')
-    const data = await res.json()
+    // ── 시뮬레이션 세션 + 수기조합 병행 조회 ─────────────────────────
+    const [res, mcRes] = await Promise.all([
+      fetch(API + '/klean-aps-api/sim-sessions'),
+      fetch(API + '/klean-aps-api/manual-combos').catch(() => null)
+    ])
+    const data   = await res.json()
     if (!data.success) return
 
     _shAllSessions = data.data || []
 
-    // 요약 통계
-    const total   = _shAllSessions.length
-    const confirm = _shAllSessions.filter(s => s.status === 'CONFIRMED').length
-    const sent    = _shAllSessions.filter(s => s.status === 'SENT').length
-    const combos  = _shAllSessions.reduce((s, h) => s + (h.confirmedCombos || 0), 0)
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
+    // 수기조합 → sim-history 호환 형태로 변환 (_isManual 플래그 추가)
+    var mcCombos: any[] = []
+    if (mcRes) {
+      try {
+        const mcData = await mcRes.json()
+        if (mcData.success) {
+          mcCombos = (mcData.data || []).map((c: any) => ({
+            simCode:        c.combo_no,
+            status:         'MANUAL',
+            machineNo:      c.machine_no || '',
+            basisWeight:    c.basis_weight || 0,
+            targetOrders:   c.order_count || 0,
+            combosTotal:    1,
+            confirmedCombos:1,
+            sentCombos:     0,
+            confirmedAt:    c.created_at ? c.created_at.slice(0,16).replace('T',' ') : '-',
+            sentAt:         '-',
+            jumboWidth:     c.jumbo_width || 0,
+            lossRate:       c.loss_rate   || 0,
+            _isManual:      true,
+          }))
+        }
+      } catch(e2) { /* 수기조합 로딩 실패 무시 */ }
+    }
+
+    // 시뮬 세션 + 수기조합 합산
+    const combined = (_shAllSessions as any[]).concat(mcCombos)
+    ;(window as any).__shCombined = combined  // 필터 함수에서 사용
+
+    // 요약 통계 (수기조합 포함)
+    const total   = combined.length
+    const confirm = (_shAllSessions as any[]).filter(s => s.status === 'CONFIRMED').length
+    const sent    = (_shAllSessions as any[]).filter(s => s.status === 'SENT').length
+    const combos  = (_shAllSessions as any[]).reduce((s: number, h: any) => s + (h.confirmedCombos || 0), 0) + mcCombos.length
+    const set = (id: string, v: any) => { const el = document.getElementById(id); if (el) el.textContent = v }
     set('sh-stat-total',   total)
     set('sh-stat-confirm', confirm)
     set('sh-stat-sent',    sent)
     set('sh-stat-combos',  combos)
 
-    // 테이블 렌더
-    renderSimHistoryTable(_shAllSessions)
+    // 테이블 렌더 (합산 목록 전달)
+    renderSimHistoryTable(combined)
 
     // 디테일 패널 닫기
     closeSimHistoryDetail()
@@ -10474,6 +10916,39 @@ function renderSimHistoryTable(list) {
   }
 
   tbody.innerHTML = list.map((h, idx) => {
+    // ── 수기조합 행 ──────────────────────────────────────────────
+    if ((h as any)._isManual) {
+      const lossRate = (h as any).lossRate || 0
+      const lossColor = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
+      const machine2 = h.machineNo ? h.machineNo + '호기' : '-'
+      const bw2      = h.basisWeight ? h.basisWeight + 'g' : '-'
+      return '<tr style="cursor:pointer;background:rgba(245,158,11,0.04);" ' +
+        'data-simcode="'+h.simCode+'" ' +
+        'onclick="mcSelectFromHistory(\''+h.simCode+'\')" title="수기조합 클릭 → 수기등록 페이지로 이동">' +
+        '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+        '<td>' +
+          '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;letter-spacing:.3px;">' + h.simCode + '</span>' +
+          '<span style="margin-left:6px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;">수기</span>' +
+        '</td>' +
+        '<td class="center"><span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-pencil-ruler"></i> 수기</span></td>' +
+        '<td class="center"><span class="machine-badge" style="font-size:11px;">' + machine2 + '</span></td>' +
+        '<td class="center" style="font-weight:700;">' + bw2 + '</td>' +
+        '<td class="num">' + (h.targetOrders || 0) + '</td>' +
+        '<td class="num">1</td>' +
+        '<td class="num" style="font-weight:700;color:#f59e0b;">1</td>' +
+        '<td class="num" style="color:var(--text-faint);">-</td>' +
+        '<td style="font-size:11px;color:var(--text-muted);">' + (h.confirmedAt || '-') + '</td>' +
+        '<td style="font-size:11px;color:var(--text-muted);">-</td>' +
+        '<td class="center">' +
+          '<button onclick="event.stopPropagation();mcSelectFromHistory(\''+h.simCode+'\')" ' +
+            'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b55;background:transparent;color:#f59e0b;cursor:pointer;" title="수기등록 페이지에서 보기">' +
+            '<i class="fas fa-external-link-alt"></i>' +
+          '</button>' +
+        '</td>' +
+      '</tr>'
+    }
+
+    // ── 시뮬레이션 세션 행 (기존) ──────────────────────────────────
     // 상태 뱃지 — DB 레코드 존재 = 확정 상태, SENT = SAP 전송 완료
     const statusBadge = h.status === 'SENT'
       ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
@@ -10622,19 +11097,37 @@ function closeSimHistoryDetail() {
   if (orderBtn)  orderBtn.disabled  = true
 }
 
+// sim-history 에서 수기조합 행 클릭 → 수기등록 페이지로 이동하여 해당 조합 선택
+function mcSelectFromHistory(comboNo) {
+  goPage('manual-combo')
+  // loadManualComboPage() 완료 후 해당 조합 자동 선택
+  // loadManualComboPage가 async이므로 setTimeout으로 후처리
+  setTimeout(async function() {
+    _mcCurrentNo = comboNo
+    mcRenderList(_mcAllCombos)
+    await mcLoadDetail(comboNo)
+  }, 600)
+}
+
 function applySimHistoryFilter() {
   const status  = (document.getElementById('sh-filter-status')||{}).value  || ''
   const machine = (document.getElementById('sh-filter-machine')||{}).value || ''
   const code    = ((document.getElementById('sh-filter-code')||{}).value  || '').toLowerCase()
   const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
 
-  let filtered = _shAllSessions
+  // _shCombined: 시뮬 세션 + 수기조합 합산 목록 (loadSimHistory에서 갱신)
+  let source = (window as any).__shCombined || _shAllSessions
+  let filtered = source
   if (status) {
-    filtered = filtered.filter(s => s.status === status)
+    if (status === 'MANUAL') {
+      filtered = filtered.filter((s: any) => s._isManual)
+    } else {
+      filtered = filtered.filter((s: any) => !s._isManual && s.status === status)
+    }
   }
-  if (machine) filtered = filtered.filter(s => s.machineNo === machine)
-  if (code)    filtered = filtered.filter(s => s.simCode.toLowerCase().includes(code))
-  if (date)    filtered = filtered.filter(s => (s.confirmedAt || '').startsWith(date))
+  if (machine) filtered = filtered.filter((s: any) => String(s.machineNo) === String(machine))
+  if (code)    filtered = filtered.filter((s: any) => (s.simCode || '').toLowerCase().includes(code))
+  if (date)    filtered = filtered.filter((s: any) => (s.confirmedAt || '').startsWith(date))
   renderSimHistoryTable(filtered)
   closeSimHistoryDetail()
 }
@@ -10642,8 +11135,526 @@ function applySimHistoryFilter() {
 function resetSimHistoryFilter() {
   const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date']
   ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
-  renderSimHistoryTable(_shAllSessions)
+  const source = (window as any).__shCombined || _shAllSessions
+  renderSimHistoryTable(source)
   closeSimHistoryDetail()
+}
+
+/* ══════════════════════════════════════════════════════════════
+   지폭조합 수기등록 페이지 JS
+══════════════════════════════════════════════════════════════ */
+
+var _mcAllCombos = []       // 수기조합 전체 목록 캐시
+var _mcCurrentNo = ''       // 현재 선택된 조합번호
+var _mcNewOrders = []       // 신규 조합 작성 중 추가된 오더 목록
+
+async function loadManualComboPage() {
+  const timer = _showDataLoading('수기조합 목록을 불러오는 중...')
+  try {
+    const q = _mcBuildFilterQuery()
+    const res  = await fetch(API + '/klean-aps-api/manual-combos' + (q ? '?' + q : ''))
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || 'API 오류')
+    _mcAllCombos = data.data || []
+    mcRenderList(_mcAllCombos)
+    // 디테일 초기화
+    _mcCurrentNo = ''
+    mcShowEmpty()
+  } catch(e) {
+    console.error('loadManualComboPage error:', e)
+    alertModal('오류', '수기조합 목록 로딩 실패: ' + e.message)
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+function _mcBuildFilterQuery() {
+  const machine  = (document.getElementById('mc-filter-machine') as HTMLSelectElement)?.value || ''
+  const bw       = (document.getElementById('mc-filter-bw') as HTMLInputElement)?.value || ''
+  const no       = (document.getElementById('mc-filter-no') as HTMLInputElement)?.value.trim() || ''
+  const dateFrom = (document.getElementById('mc-filter-date-from') as HTMLInputElement)?.value || ''
+  const dateTo   = (document.getElementById('mc-filter-date-to') as HTMLInputElement)?.value || ''
+  const p = new URLSearchParams()
+  if (machine)  p.set('machineNo',   machine)
+  if (bw)       p.set('basisWeight', bw)
+  if (dateFrom) p.set('dateFrom',    dateFrom.replace(/-/g, ''))
+  if (dateTo)   p.set('dateTo',      dateTo.replace(/-/g, ''))
+  return p.toString()
+}
+
+function mcFilterList() {
+  // 프론트 필터 (즉각 반응) - 번호 필터는 클라이언트 사이드
+  const no = ((document.getElementById('mc-filter-no') as HTMLInputElement)?.value || '').toLowerCase()
+  const filtered = no
+    ? _mcAllCombos.filter(c => (c.combo_no || '').toLowerCase().includes(no))
+    : _mcAllCombos
+  mcRenderList(filtered)
+}
+
+function mcResetFilter() {
+  const ids = ['mc-filter-machine','mc-filter-bw','mc-filter-no','mc-filter-date-from','mc-filter-date-to']
+  ids.forEach(id => { const el = document.getElementById(id) as HTMLInputElement; if (el) el.value = '' })
+  mcRenderList(_mcAllCombos)
+  mcShowEmpty()
+}
+
+function mcRenderList(list) {
+  const el    = document.getElementById('mc-combo-list')
+  const badge = document.getElementById('mc-list-count')
+  if (badge) badge.textContent = list.length + ' 건'
+  if (!el) return
+
+  if (!list.length) {
+    el.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--text-faint);font-size:12px;"><i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>등록된 수기조합이 없습니다.</div>'
+    return
+  }
+
+  el.innerHTML = list.map(c => {
+    const isActive   = c.combo_no === _mcCurrentNo
+    const widths     = _mcParseWidths(c.widths)
+    const widthStr   = widths.map(w => w + 'mm').join(' + ') || '-'
+    const machine    = c.machine_no ? c.machine_no + '호기' : '-'
+    const bw         = c.basis_weight ? c.basis_weight + 'g' : '-'
+    const lossColor  = c.loss_rate >= 5 ? '#f87171' : c.loss_rate >= 2 ? '#f59e0b' : '#34d399'
+    const date       = c.created_at ? c.created_at.slice(0, 10) : ''
+
+    return '<div onclick="mcSelectCombo(\'' + c.combo_no + '\')" style="padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
+      (isActive ? 'background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;' : 'border-left:3px solid transparent;') +
+      '" onmouseover="if(!this.classList.contains(\'mc-active\'))this.style.background=\'var(--bg-hover)\'" onmouseout="if(!this.classList.contains(\'mc-active\'))this.style.background=\'\'">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">' +
+        '<span style="font-family:monospace;font-weight:800;font-size:13px;color:#f59e0b;">' + c.combo_no + '</span>' +
+        '<span style="font-size:10px;color:' + lossColor + ';font-weight:700;">Loss ' + (c.loss_rate||0).toFixed(1) + '%</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--text-muted);margin-bottom:3px;">' +
+        '<span class="machine-badge" style="font-size:10px;">' + machine + '</span>' +
+        '<span style="margin-left:6px;font-weight:600;">' + bw + '</span>' +
+        '<span style="margin-left:6px;color:var(--text-faint);">' + (c.order_count || 0) + '오더</span>' +
+      '</div>' +
+      '<div style="font-size:10px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;" title="' + widthStr + '">' + widthStr + '</div>' +
+      '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
+    '</div>'
+  }).join('')
+}
+
+function _mcParseWidths(widthsJson) {
+  try { return JSON.parse(widthsJson || '[]') } catch { return [] }
+}
+
+async function mcSelectCombo(no) {
+  if (_mcCurrentNo === no) return  // 이미 선택됨
+  _mcCurrentNo = no
+  // 좌측 리스트 active 표시 갱신
+  const items = document.querySelectorAll('#mc-combo-list > div')
+  items.forEach(item => {
+    const isThis = item.textContent && item.querySelector('span') && (item.querySelector('span') as HTMLElement).textContent === no
+    if (isThis) {
+      ;(item as HTMLElement).style.background = 'rgba(245,158,11,0.1)'
+      ;(item as HTMLElement).style.borderLeft = '3px solid #f59e0b'
+    } else {
+      ;(item as HTMLElement).style.background = ''
+      ;(item as HTMLElement).style.borderLeft = '3px solid transparent'
+    }
+  })
+  // 신규 폼 숨기기
+  mcHideNewForm()
+  // 디테일 로드
+  await mcLoadDetail(no)
+}
+
+async function mcLoadDetail(no) {
+  const timer = _showDataLoading('조합 디테일을 불러오는 중...')
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos/' + no)
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '조합 없음')
+    mcRenderDetail(data.header, data.details || [])
+    mcShowDetail()
+  } catch(e) {
+    console.error('mcLoadDetail error:', e)
+    alertModal('오류', '디테일 로딩 실패: ' + e.message)
+    mcShowEmpty()
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+function mcRenderDetail(h, details) {
+  // 헤더 요약
+  const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
+  setT('mc-detail-no', h.combo_no || '')
+  setT('mc-sum-machine', h.machine_no ? h.machine_no + '호기' : '-')
+  setT('mc-sum-bw', h.basis_weight ? h.basis_weight + ' g/㎡' : '-')
+  setT('mc-sum-jumbo', h.jumbo_width ? h.jumbo_width.toLocaleString() + ' mm' : '-')
+
+  const lossEl = document.getElementById('mc-sum-loss')
+  if (lossEl) {
+    const lr = h.loss_rate || 0
+    lossEl.textContent = lr.toFixed(1) + '%'
+    lossEl.style.color = lr >= 5 ? '#f87171' : lr >= 2 ? '#f59e0b' : '#34d399'
+  }
+  setT('mc-sum-count', (h.order_count || 0) + '건')
+  setT('mc-sum-ton',   (h.total_ton  || 0).toFixed(3) + ' T')
+  setT('mc-sum-date',  h.created_at ? h.created_at.slice(0, 16).replace('T', ' ') : '-')
+
+  // 디테일 그리드
+  const tbody = document.getElementById('mc-detail-tbody')
+  const badge = document.getElementById('mc-detail-count')
+  if (badge) badge.textContent = details.length + ' 건'
+  if (!tbody) return
+
+  if (!details.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state">구성 오더 없음</td></tr>'
+    return
+  }
+
+  tbody.innerHTML = details.map((d, idx) => {
+    const packBadge = renderPackBadge(d.pack_code || '')
+    const dw = d.double_width || 1
+    const dwBadge = dw >= 2
+      ? '<span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;">×' + dw + '</span>'
+      : '<span style="color:var(--text-faint);font-size:11px;">×1</span>'
+    const ton = d.order_qty_ton != null ? Number(d.order_qty_ton).toFixed(3) : '-'
+    const r   = d.order_qty_r   != null ? Number(d.order_qty_r).toLocaleString()  : '-'
+
+    return '<tr>' +
+      '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+      '<td><span style="font-family:monospace;font-weight:700;font-size:12px;color:#60a5fa;">' + (d.sap_order_no||'-') + '</span></td>' +
+      '<td class="center" style="font-weight:600;">' + (d.sap_item_no||'-') + '</td>' +
+      '<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + (d.customer_name||'') + '">' + (d.customer_name||'-') + '</td>' +
+      '<td class="center" style="font-weight:700;color:#f59e0b;">' + (d.paper_width ? d.paper_width.toLocaleString() : '-') + '</td>' +
+      '<td class="center">' + dwBadge + '</td>' +
+      '<td class="num">' + ton + '</td>' +
+      '<td class="num">' + r + '</td>' +
+      '<td class="center">' + packBadge + '</td>' +
+      '<td style="font-size:11px;font-family:monospace;color:var(--text-muted);">' + (d.mat_code||'-') + '</td>' +
+      '<td style="font-size:11px;">' + (d.paper_type_code||'-') + '</td>' +
+    '</tr>'
+  }).join('')
+}
+
+function mcShowDetail() {
+  const empty  = document.getElementById('mc-detail-empty')
+  const detail = document.getElementById('mc-detail-panel')
+  const newFrm = document.getElementById('mc-new-form')
+  if (empty)  empty.style.display  = 'none'
+  if (detail) detail.style.display = 'block'
+  if (newFrm) newFrm.style.display = 'none'
+}
+
+function mcShowEmpty() {
+  const empty  = document.getElementById('mc-detail-empty')
+  const detail = document.getElementById('mc-detail-panel')
+  const newFrm = document.getElementById('mc-new-form')
+  if (empty)  empty.style.display  = 'block'
+  if (detail) detail.style.display = 'none'
+  if (newFrm) newFrm.style.display = 'none'
+}
+
+function mcHideNewForm() {
+  const newFrm = document.getElementById('mc-new-form')
+  if (newFrm) newFrm.style.display = 'none'
+}
+
+// ── 신규 조합 폼 열기 ──────────────────────────────────
+function mcOpenNewForm() {
+  _mcCurrentNo = ''
+  _mcNewOrders = []
+  // 좌측 active 표시 해제
+  const items = document.querySelectorAll('#mc-combo-list > div')
+  items.forEach(item => {
+    ;(item as HTMLElement).style.background = ''
+    ;(item as HTMLElement).style.borderLeft = '3px solid transparent'
+  })
+  // 입력 폼 초기화
+  ;(['mc-new-machine','mc-new-bw','mc-new-plant','mc-new-note','mc-search-order-no','mc-search-item-no'] as string[]).forEach(id => {
+    const el = document.getElementById(id) as HTMLInputElement
+    if (el) el.value = ''
+  })
+  const srEl = document.getElementById('mc-search-result')
+  if (srEl) { srEl.style.display = 'none'; srEl.innerHTML = '' }
+  mcRenderNewOrderTable()
+
+  // 패널 전환
+  const empty  = document.getElementById('mc-detail-empty')
+  const detail = document.getElementById('mc-detail-panel')
+  const newFrm = document.getElementById('mc-new-form')
+  if (empty)  empty.style.display  = 'none'
+  if (detail) detail.style.display = 'none'
+  if (newFrm) newFrm.style.display = 'block'
+}
+
+function mcCancelNewForm() {
+  _mcNewOrders = []
+  mcShowEmpty()
+}
+
+// ── 호기 변경 시 최대폭 힌트 갱신 ──────────────────────
+function mcNewMachineChange() {
+  mcRenderNewSummary()  // 합계 다시 계산
+}
+
+// ── 오더 검색 ──────────────────────────────────────────
+async function mcSearchOrder() {
+  const orderNo = (document.getElementById('mc-search-order-no') as HTMLInputElement)?.value.trim()
+  const itemNo  = (document.getElementById('mc-search-item-no')  as HTMLInputElement)?.value.trim()
+  if (!orderNo) { toast('판매오더번호를 입력하세요.', 'info'); return }
+
+  const srEl = document.getElementById('mc-search-result')
+  if (!srEl) return
+  srEl.style.display = 'block'
+  srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> 검색 중...</div>'
+
+  try {
+    const p = new URLSearchParams()
+    p.set('sapOrderNo', orderNo)
+    if (itemNo) p.set('sapItemNo', itemNo)
+    const res  = await fetch(API + '/klean-aps-api/sales-orders?' + p.toString())
+    const data = await res.json()
+    const orders = (data.data || []).slice(0, 50)
+
+    if (!orders.length) {
+      srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--text-faint);">검색 결과가 없습니다.</div>'
+      return
+    }
+
+    srEl.innerHTML = '<div style="overflow-x:auto;"><table class="data-table" style="font-size:11px;">' +
+      '<thead><tr>' +
+        '<th style="width:36px;"></th>' +
+        '<th>오더번호</th>' +
+        '<th class="center">항목</th>' +
+        '<th>납품처</th>' +
+        '<th class="center">호기</th>' +
+        '<th class="center">지종</th>' +
+        '<th class="num">평량</th>' +
+        '<th class="center">지폭</th>' +
+        '<th class="num">수량(T)</th>' +
+        '<th class="center">포장</th>' +
+        '<th>자재코드</th>' +
+      '</tr></thead>' +
+      '<tbody>' +
+      orders.map(o => {
+        const alreadyAdded = _mcNewOrders.some(x => x.orderId === o.orderId)
+        const packBadge = renderPackBadge(o.packCode || '')
+        return '<tr>' +
+          '<td class="center">' +
+            (alreadyAdded
+              ? '<span style="color:#34d399;font-size:11px;"><i class="fas fa-check"></i></span>'
+              : '<button onclick="mcAddSearchedOrder(' + o.orderId + ')" style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #60a5fa55;background:#60a5fa18;color:#60a5fa;cursor:pointer;font-weight:600;">추가</button>'
+            ) + '</td>' +
+          '<td><span style="font-family:monospace;font-weight:700;color:#60a5fa;">' + (o.sapOrderNo||'-') + '</span></td>' +
+          '<td class="center">' + (o.sapItemNo||o.orderItem||'-') + '</td>' +
+          '<td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (o.customerName||'-') + '</td>' +
+          '<td class="center">' + (o.machineNo ? o.machineNo+'호기' : '-') + '</td>' +
+          '<td class="center">' + (o.paperTypeCode||'-') + '</td>' +
+          '<td class="num">' + (o.basisWeight||'-') + '</td>' +
+          '<td class="center" style="font-weight:700;color:#f59e0b;">' + (o.paperWidth||'-') + '</td>' +
+          '<td class="num">' + (o.orderQtyTon != null ? Number(o.orderQtyTon).toFixed(3) : '-') + '</td>' +
+          '<td class="center">' + packBadge + '</td>' +
+          '<td style="font-size:10px;font-family:monospace;">' + (o.matCode||'-') + '</td>' +
+        '</tr>'
+      }).join('') +
+      '</tbody></table></div>'
+
+    // 검색결과 임시 저장
+    ;(window as any).__mcSearchCache = orders
+  } catch(e) {
+    srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:#f87171;"><i class="fas fa-exclamation-circle"></i> 검색 실패: ' + e.message + '</div>'
+  }
+}
+
+function mcAddSearchedOrder(orderId) {
+  const cache: any[] = (window as any).__mcSearchCache || []
+  const o = cache.find(x => x.orderId === orderId)
+  if (!o) { toast('오더를 찾을 수 없습니다.', 'warn'); return }
+
+  // 이미 추가된 오더 중복 체크 (sapOrderNo + sapItemNo 기준)
+  const oOrderNo = o.sapOrderNo || ''
+  const oItemNo  = String(o.sapItemNo || o.orderItem || '')
+  const dup = _mcNewOrders.some(x => (x.sapOrderNo||'') === oOrderNo && String(x.sapItemNo||x.orderItem||'') === oItemNo)
+  if (dup) {
+    toast('이미 조합에 포함된 항목입니다. (' + oOrderNo + '/' + oItemNo + ')', 'warn')
+    return
+  }
+
+  _mcNewOrders.push({
+    orderId:       o.orderId,
+    sapOrderNo:    o.sapOrderNo || '',
+    sapItemNo:     o.sapItemNo  || o.orderItem || '',
+    customerName:  o.customerName  || '',
+    machineNo:     o.machineNo     || '',
+    paperTypeCode: o.paperTypeCode || '',
+    basisWeight:   o.basisWeight   || 0,
+    paperWidth:    o.paperWidth    || 0,
+    paperLength:   o.paperLength   || 0,
+    orderQtyTon:   o.orderQtyTon   ?? null,
+    orderQtyR:     o.orderQtyR     ?? null,
+    packCode:      o.packCode      || '',
+    matCode:       o.matCode       || '',
+    doubleWidth:   1,
+    mimi:          o.mimi          || 30,
+  })
+
+  mcRenderNewOrderTable()
+  mcRenderNewSummary()
+  toast(oOrderNo + '/' + oItemNo + ' 추가 완료', 'ok')
+
+  // 검색 결과 테이블 버튼 갱신 (추가 → 체크)
+  mcSearchOrder()
+}
+
+function mcSetDoubleWidth(idx, dn) {
+  if (_mcNewOrders[idx]) {
+    _mcNewOrders[idx].doubleWidth = Number(dn)
+    mcRenderNewOrderTable()
+    mcRenderNewSummary()
+  }
+}
+
+function mcRemoveNewOrder(idx) {
+  _mcNewOrders.splice(idx, 1)
+  mcRenderNewOrderTable()
+  mcRenderNewSummary()
+}
+
+function mcRenderNewOrderTable() {
+  const tbody = document.getElementById('mc-new-order-tbody')
+  const badge = document.getElementById('mc-new-order-count')
+  if (badge) badge.textContent = _mcNewOrders.length + ' 건'
+  if (!tbody) return
+
+  if (!_mcNewOrders.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state">위에서 오더를 검색하여 추가하세요.</td></tr>'
+    return
+  }
+
+  tbody.innerHTML = _mcNewOrders.map((o, idx) => {
+    const packBadge = renderPackBadge(o.packCode || '')
+    const dn = o.doubleWidth || 1
+    const dwBtns = [1,2,3,4].map(n =>
+      '<button onclick="mcSetDoubleWidth(' + idx + ',' + n + ')" style="padding:1px 6px;font-size:10px;font-weight:700;border-radius:3px;border:1px solid ' + (dn===n ? '#a78bfa' : 'var(--border)') + ';background:' + (dn===n ? '#1e1640' : 'transparent') + ';color:' + (dn===n ? '#a78bfa' : 'var(--text-muted)') + ';cursor:pointer;">×'+n+'</button>'
+    ).join('')
+    const ton = o.orderQtyTon != null ? Number(o.orderQtyTon).toFixed(3) : '-'
+    const r   = o.orderQtyR   != null ? Number(o.orderQtyR).toLocaleString() : '-'
+
+    return '<tr>' +
+      '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+      '<td><span style="font-family:monospace;font-weight:700;font-size:12px;color:#60a5fa;">' + (o.sapOrderNo||'-') + '</span></td>' +
+      '<td class="center" style="font-weight:600;">' + (o.sapItemNo||'-') + '</td>' +
+      '<td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (o.customerName||'-') + '</td>' +
+      '<td class="center" style="font-weight:700;color:#f59e0b;">' + (o.paperWidth||'-') + '</td>' +
+      '<td class="center"><div style="display:flex;gap:2px;">' + dwBtns + '</div></td>' +
+      '<td class="num">' + ton + '</td>' +
+      '<td class="num">' + r + '</td>' +
+      '<td class="center">' + packBadge + '</td>' +
+      '<td style="font-size:11px;font-family:monospace;color:var(--text-muted);">' + (o.matCode||'-') + '</td>' +
+      '<td class="center"><button onclick="mcRemoveNewOrder(' + idx + ')" style="padding:2px 7px;font-size:10px;border-radius:4px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;"><i class="fas fa-times"></i></button></td>' +
+    '</tr>'
+  }).join('')
+}
+
+function mcRenderNewSummary() {
+  const machineNo = (document.getElementById('mc-new-machine') as HTMLSelectElement)?.value || ''
+  const bwInput   = Number((document.getElementById('mc-new-bw') as HTMLInputElement)?.value || 0)
+  const bwVal     = bwInput || (_mcNewOrders[0]?.basisWeight || 0)
+
+  // 기계 최대폭 조회
+  var maxW = 5000
+  for (var mi = 0; mi < (_machinesCache || []).length; mi++) {
+    if (String(_machinesCache[mi].machineNo) === String(machineNo)) {
+      maxW = _machinesCache[mi].maxWidth || 5000; break
+    }
+  }
+
+  const c = getConstraints()
+  const defaultMimi = c.mimi || 30
+
+  // 합계 지폭 계산
+  var jumboW = 0
+  _mcNewOrders.forEach(o => {
+    const dn = o.doubleWidth || 1
+    const mimi = o.mimi || defaultMimi
+    jumboW += dn >= 2 ? o.paperWidth * dn + mimi * (dn - 1) : o.paperWidth
+  })
+
+  const lossRate = maxW > 0 ? ((maxW - jumboW) / maxW * 100) : 0
+  const lossColor = lossRate < 0 ? '#f87171' : lossRate >= 5 ? '#f59e0b' : '#34d399'
+
+  const sumEl = document.getElementById('mc-new-summary-badges')
+  if (!sumEl) return
+
+  if (!_mcNewOrders.length) { sumEl.innerHTML = ''; return }
+
+  sumEl.innerHTML =
+    '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">합계지폭: <b style="color:#f59e0b;">' + jumboW.toLocaleString() + 'mm</b></span>' +
+    (machineNo ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">최대폭: <b>' + maxW.toLocaleString() + 'mm</b></span>' : '') +
+    '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid ' + lossColor + '55;color:' + lossColor + ';">Loss: <b>' + lossRate.toFixed(1) + '%</b></span>'
+}
+
+// ── 신규 조합 저장 ──────────────────────────────────────
+async function mcSaveNewCombo() {
+  const machineNo = (document.getElementById('mc-new-machine') as HTMLSelectElement)?.value || ''
+  const bwVal     = Number((document.getElementById('mc-new-bw') as HTMLInputElement)?.value || 0)
+  const plant     = (document.getElementById('mc-new-plant') as HTMLInputElement)?.value.trim() || ''
+  const note      = (document.getElementById('mc-new-note')  as HTMLInputElement)?.value.trim() || ''
+
+  if (!machineNo) { toast('호기를 선택하세요.', 'warn'); return }
+  if (!_mcNewOrders.length) { toast('오더를 1건 이상 추가하세요.', 'warn'); return }
+
+  // 최대폭 가져오기
+  var maxW = 5000
+  for (var mi2 = 0; mi2 < (_machinesCache || []).length; mi2++) {
+    if (String(_machinesCache[mi2].machineNo) === String(machineNo)) {
+      maxW = _machinesCache[mi2].maxWidth || 5000; break
+    }
+  }
+
+  // basisWeight: 입력값 없으면 첫 오더 평량
+  const bw = bwVal || (_mcNewOrders[0]?.basisWeight || 0)
+
+  const body = {
+    machineNo, basisWeight: bw, plant, note,
+    maxWidth: maxW,
+    orders: _mcNewOrders
+  }
+
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || 'API 오류')
+
+    toast('수기조합 [' + data.comboNo + '] 저장 완료!', 'ok')
+    _mcNewOrders = []
+    // 목록 새로고침 후 저장된 조합 선택
+    await loadManualComboPage()
+    _mcCurrentNo = data.comboNo
+    mcRenderList(_mcAllCombos)
+    await mcLoadDetail(data.comboNo)
+  } catch(e) {
+    alertModal('오류', '저장 실패: ' + e.message)
+  }
+}
+
+// ── 조합 삭제 ──────────────────────────────────────────
+async function mcDeleteCombo() {
+  if (!_mcCurrentNo) { toast('삭제할 조합을 선택하세요.', 'info'); return }
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\n\n삭제하면 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo, { method: 'DELETE' })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || 'API 오류')
+
+    toast('[' + _mcCurrentNo + '] 삭제 완료. 오더 ' + (data.orderIds?.length || 0) + '건 미배치 복원', 'ok')
+    _mcCurrentNo = ''
+    await loadManualComboPage()
+    mcShowEmpty()
+  } catch(e) {
+    alertModal('오류', '삭제 실패: ' + e.message)
+  }
 }
 
 /* ── 지폭조합 조회 화면 — 확정취소 (= DB 레코드 삭제 + 오더 미배치 복원) ── */
@@ -10867,7 +11878,7 @@ function initSidebar() {
 /* ══════════════════════════════════════
    페이지 전환
 ══════════════════════════════════════ */
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','manual-combo','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -10886,6 +11897,7 @@ function goPage(p) {
   if (p === 'prod-list')   loadProdList()
   if (p === 'prod-cancel') loadCancelList()
   if (p === 'simulation')  loadSimulation()
+  if (p === 'manual-combo') loadManualComboPage()
   if (p === 'sim-history')  loadSimHistory()
   if (p === 'combo-pattern') loadComboPatterns()
   if (p === 'constraint')  loadConstraintValues()
@@ -17389,6 +18401,23 @@ async function loadSimulation() {
     const d = await r.json()
     allOrders = d.data || []
     updateBwDatalist(allOrders)
+
+    // ── 수기조합에 배치된 오더 ID 조회 → _confirmedOrderIds에 병합 ──────
+    // 수기조합에 포함된 오더는 시뮬레이션 대상에서 제외 (ASSIGNED 처리)
+    try {
+      var mcAssignedRes  = await fetch(API + '/klean-aps-api/manual-combos-assigned-ids')
+      var mcAssignedJson = await mcAssignedRes.json()
+      var mcAssignedIds: number[] = mcAssignedJson.success ? (mcAssignedJson.data || []) : []
+      // allOrders 중 수기조합 배치된 오더의 orderId를 _confirmedOrderIds에 추가
+      // (orderId 기준으로 추가 — isExcluded 처럼 필터링됨)
+      allOrders.forEach(function(o) {
+        if (mcAssignedIds.indexOf(Number(o.orderId)) >= 0) {
+          // orderId, sapOrderNo 모두 등록 (기존 confirmed와 동일 방식)
+          if (o.orderId)    _confirmedOrderIds.add(o.orderId)
+          if (o.sapOrderNo) _confirmedOrderIds.add(o.sapOrderNo)
+        }
+      })
+    } catch(e2) { /* 수기조합 제외 실패 시 무시 (시뮬레이션은 계속) */ }
 
     const openCnt = allOrders.filter(o => o.status==='OPEN' && !o.isExcluded).length
     const exclCnt = allOrders.filter(o => o.isExcluded).length
