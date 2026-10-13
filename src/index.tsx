@@ -8985,9 +8985,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <div class="card-header" style="padding:10px 16px;flex-wrap:wrap;gap:6px;">
               <div class="card-label"><i class="fas fa-search" style="color:#60a5fa;"></i>오더 검색 및 추가</div>
               <span style="font-size:11px;color:var(--text-muted);">최대 4건 입력 후 일괄 조회·추가</span>
-              <div style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                <label class="field-label" style="white-space:nowrap;margin:0;font-size:11px;">비고</label>
-                <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모 (비고로 조합 검색 가능)" style="width:200px;font-size:12px;">
+              <div style="margin-left:auto;display:flex;align-items:center;gap:8px;">
                 <button onclick="mcCancelNewForm()" style="padding:4px 12px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
                   <i class="fas fa-times"></i> 취소
                 </button>
@@ -9002,8 +9000,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <thead>
                   <tr style="background:var(--bg-input);">
                     <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:28px;">#</th>
-                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);">판매오더번호</th>
-                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:80px;">항목번호</th>
+                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:30%;">판매오더번호</th>
+                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:70px;">항목번호</th>
+                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);">비고 <span style="font-size:10px;font-weight:400;color:var(--text-faint);">(비고로 조합 검색 가능)</span></th>
                     <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:32px;"></th>
                   </tr>
                 </thead>
@@ -9012,6 +9011,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">1</td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
+                    <td style="border:1px solid var(--border);padding:2px 4px;"><input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>
                     <td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"></td>
                   </tr>
                 </tbody>
@@ -11400,6 +11400,7 @@ function mcBatchAddRow() {
     '<td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">' + idx + '</td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
+    '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-note" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>' +
     '<td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"><button onclick="mcBatchRemoveRow(this)" style="padding:1px 6px;font-size:10px;border-radius:3px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;"><i class="fas fa-times"></i></button></td>'
   tbody.appendChild(tr)
 }
