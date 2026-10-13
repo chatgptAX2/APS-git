@@ -3192,7 +3192,7 @@ async function _genManualComboNo(db: D1Database): Promise<string> {
   return prefix + String(nn).padStart(2, '0')
 }
 
-// GET /manual-combos — 수기조합 헤더 목록 조회 (조회조건 필터)
+// GET /manual-combos — 수기조합 헤더 목록 조회 (조회조건 필터) + 디테일 포함
 app.get('/klean-aps-api/manual-combos', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -3209,7 +3209,24 @@ app.get('/klean-aps-api/manual-combos', async (c) => {
     const rows = await db.prepare(
       `SELECT * FROM aps_manual_combo_sessions ${where} ORDER BY created_at DESC LIMIT 500`
     ).bind(...params).all()
-    return c.json({ success: true, data: rows.results || [] })
+    const headers: any[] = rows.results || []
+    // 디테일(배폭·미미 포함)을 한꺼번에 조회하여 헤더에 attach
+    if (headers.length > 0) {
+      const comboNos = headers.map((h: any) => h.combo_no)
+      const placeholders = comboNos.map(() => '?').join(',')
+      const detailRows = await db.prepare(
+        `SELECT combo_no, seq_no, paper_width, double_width, IFNULL(mimi,30) AS mimi FROM aps_manual_combo_details WHERE combo_no IN (${placeholders}) ORDER BY combo_no, seq_no`
+      ).bind(...comboNos).all()
+      const detailMap: Record<string, any[]> = {}
+      for (const d of (detailRows.results || []) as any[]) {
+        if (!detailMap[d.combo_no]) detailMap[d.combo_no] = []
+        detailMap[d.combo_no].push(d)
+      }
+      for (const h of headers) {
+        h._details = detailMap[h.combo_no] || []
+      }
+    }
+    return c.json({ success: true, data: headers })
   } catch(e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
@@ -3267,13 +3284,13 @@ app.post('/klean-aps-api/manual-combos', async (c) => {
             (combo_no, seq_no, order_id, sap_order_no, sap_item_no,
              machine_no, paper_type_code, basis_weight, paper_width, paper_length,
              order_qty_ton, order_qty_r, pack_code, mat_code, customer_name,
-             double_width, created_at)
-          VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?)
+             double_width, mimi, created_at)
+          VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?)
         `).bind(
           comboNo, idx + 1, o.orderId || 0, o.sapOrderNo || '', o.sapItemNo || o.sap_item_no || '',
           o.machineNo || '', o.paperTypeCode || '', o.basisWeight || 0, o.paperWidth || 0, o.paperLength || 0,
           o.orderQtyTon ?? null, o.orderQtyR ?? null, o.packCode || '', o.matCode || '', o.customerName || '',
-          o.doubleWidth || 1, ts
+          o.doubleWidth || 1, o.mimi != null ? o.mimi : 30, ts
         )
       )
       await db.batch(stmts)
@@ -11189,12 +11206,34 @@ function mcRenderList(list) {
 
   el.innerHTML = list.map(c => {
     const isActive   = c.combo_no === _mcCurrentNo
-    const widths     = _mcParseWidths(c.widths)
-    const widthStr   = widths.map(w => w + 'mm').join(' + ') || '-'
     const machine    = c.machine_no ? c.machine_no + '호기' : '-'
     const bw         = c.basis_weight ? c.basis_weight + 'g' : '-'
     const lossColor  = c.loss_rate >= 5 ? '#f87171' : c.loss_rate >= 2 ? '#f59e0b' : '#34d399'
     const date       = c.created_at ? c.created_at.slice(0, 10) : ''
+
+    // 배폭·미미 반영 widthStr 생성 (_details 있으면 상세 표시, 없으면 jumbo_width fallback)
+    var widthStr = '-'
+    var jumboW = c.jumbo_width || 0
+    if (c._details && c._details.length) {
+      const defaultMimi = 30
+      var parts = []
+      var calc = 0
+      c._details.forEach(function(d) {
+        const pw = d.paper_width || 0
+        const dw = d.double_width || 1
+        const mi = d.mimi != null ? d.mimi : defaultMimi
+        if (dw >= 2) {
+          parts.push(pw + '×' + dw + '+' + mi + '×' + (dw - 1))
+          calc += pw * dw + mi * (dw - 1)
+        } else {
+          parts.push(pw + '')
+          calc += pw
+        }
+      })
+      widthStr = parts.join('+') + ' = ' + calc.toLocaleString() + 'mm'
+    } else if (jumboW) {
+      widthStr = jumboW.toLocaleString() + 'mm'
+    }
 
     return '<div onclick="mcSelectCombo(&quot;' + c.combo_no + '&quot;)" style="padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
       (isActive ? 'background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;' : 'border-left:3px solid transparent;') +
@@ -11208,7 +11247,7 @@ function mcRenderList(list) {
         '<span style="margin-left:6px;font-weight:600;">' + bw + '</span>' +
         '<span style="margin-left:6px;color:var(--text-faint);">' + (c.order_count || 0) + '오더</span>' +
       '</div>' +
-      '<div style="font-size:10px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + widthStr + '">' + widthStr + '</div>' +
+      '<div style="font-size:10px;color:#f59e0b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + widthStr + '">' + widthStr + '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
       (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
     '</div>'
