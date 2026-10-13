@@ -8888,7 +8888,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="display:flex;gap:12px;align-items:flex-start;min-height:500px;">
 
       <!-- 좌측: 조합 헤더 리스트 -->
-      <div style="width:320px;flex-shrink:0;display:flex;flex-direction:column;gap:8px;">
+      <div style="width:clamp(220px,22vw,320px);flex-shrink:1;flex-grow:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
         <div class="section-card" style="overflow:hidden;flex:1;">
           <div class="card-header" style="padding:10px 14px;">
             <div class="card-label" style="font-size:13px;"><i class="fas fa-list-ul" style="color:#f59e0b;"></i>수기조합 목록</div>
@@ -11208,9 +11208,9 @@ function mcRenderList(list) {
         '<span style="margin-left:6px;font-weight:600;">' + bw + '</span>' +
         '<span style="margin-left:6px;color:var(--text-faint);">' + (c.order_count || 0) + '오더</span>' +
       '</div>' +
-      '<div style="font-size:10px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;" title="' + widthStr + '">' + widthStr + '</div>' +
+      '<div style="font-size:10px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + widthStr + '">' + widthStr + '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
-      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
+      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
     '</div>'
   }).join('')
 }
