@@ -2735,10 +2735,20 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
   // 클라이언트 기대: { success, data[], total, count }
   if (json.success && json.data) {
     let orders: any[] = json.data.data || []
-    // ── D1 자재마스터 conv_kg 조인: matCode → conv_kg 맵 생성 후 오더에 부착
+    // ── Spring Boot 응답 필드 정규화: snake_case → camelCase (SAP RFC 추가 시 대비)
+    orders = orders.map((o: any) => {
+      // core_inch: Spring Boot가 snake_case로 반환할 경우 camelCase로 변환
+      // coreInch가 이미 있으면 그대로 사용, core_inch만 있으면 변환
+      const ci = o.coreInch != null ? o.coreInch : (o.core_inch != null ? o.core_inch : null)
+      return ci !== o.coreInch ? { ...o, coreInch: ci != null ? Number(ci) : null } : o
+    })
+
+    // ── D1 자재마스터 conv_kg 조인 + core_inch 보완
+    // sales_order 테이블의 core_inch 컬럼값으로 coreInch 보완 (Spring Boot가 미제공 시 D1에서 직접 조회)
     try {
       const db = (c.env as any)?.DB as D1Database
       if (db && orders.length > 0) {
+        // 자재마스터 conv_kg 맵
         const matRows = await db.prepare(
           'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
         ).all()
@@ -2746,20 +2756,40 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         for (const m of (matRows.results as any[])) {
           convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
         }
+
+        // core_inch 보완: Spring Boot가 coreInch를 미제공한 오더에 대해 D1에서 직접 조회
+        const missingInchIds: number[] = orders
+          .filter((o: any) => o.coreInch == null && (o.orderId || o.order_id))
+          .map((o: any) => Number(o.orderId || o.order_id))
+        let coreInchMap: Record<number, number | null> = {}
+        if (missingInchIds.length > 0 && missingInchIds.length <= 500) {
+          const placeholders = missingInchIds.map(() => '?').join(',')
+          const inchRows = await db.prepare(
+            `SELECT order_id, core_inch FROM sales_order WHERE order_id IN (${placeholders})`
+          ).bind(...missingInchIds).all()
+          for (const r of (inchRows.results as any[])) {
+            coreInchMap[r.order_id] = r.core_inch != null ? Number(r.core_inch) : null
+          }
+        }
+
         orders = orders.map((o: any) => {
-          const mc = o.matCode || o.mat_code || ''
-          const cv = mc ? convMap[mc] : null
+          const mc  = o.matCode || o.mat_code || ''
+          const cv  = mc ? convMap[mc] : null
+          const oid = Number(o.orderId || o.order_id)
+          // coreInch 보완: DB 값 우선 (RFC 수신값 없으면 D1 직접 조회값 사용)
+          const resolvedInch = o.coreInch != null ? o.coreInch
+                             : (coreInchMap[oid] != null ? coreInchMap[oid] : null)
           if (cv) {
-            // convKg이 있으면 orderQtyTon 역산 (orderQtyTon이 null인 경우)
             let calcTon = o.orderQtyTon
             if ((calcTon == null || calcTon === 0) && cv.convKg > 0) {
               const qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
               if (qR > 0) calcTon = cv.convKg * qR / 1000
             }
-            return { ...o, _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon,
+            return { ...o, coreInch: resolvedInch,
+                     _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon,
                      orderQtyTon: calcTon ?? o.orderQtyTon }
           }
-          return o
+          return { ...o, coreInch: resolvedInch }
         })
       }
     } catch { /* D1 조인 실패 시 원본 오더 그대로 반환 */ }
@@ -6484,13 +6514,13 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <tr>
               <th class="center" style="width:36px;"><input type="checkbox" id="chk-head-import" onchange="toggleAllImport(this.checked)"></th>
               <th class="center">플랜트</th><th>판매문서번호</th><th>항목</th><th>오더유형</th><th>납품처</th><th>호기</th>
-              <th class="num">평량(g)</th><th class="num">지폭(mm)</th>
+              <th class="num">평량(g)</th><th class="num">지폭(mm)</th><th class="center">인치</th>
               <th class="num">수량(TON)</th><th class="num">수량(R)</th><th class="num">수량(SOK)</th>
               <th>단위</th><th class="center">포장</th><th>자재코드</th><th>생성일</th><th>생성자</th><th>납품요청일</th><th>상태</th><th>비고</th>
             </tr>
           </thead>
           <tbody id="import-tbody">
-            <tr><td colspan="17" class="empty-state">
+            <tr><td colspan="18" class="empty-state">
               <i class="fas fa-satellite-dish empty-icon"></i>
               조회 조건을 입력하고 <b style="color:#60a5fa;">판매오더 불러오기</b> 버튼을 클릭하세요.
             </td></tr>
@@ -6630,6 +6660,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <th style="white-space:nowrap;">호기 <i id="fi-machineNo" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('machineNo','호기',this)" title="필터"></i></th>
               <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;white-space:nowrap;">평량(g) <span id="sort-icon-basisWeight">⇅</span><i id="fi-basisWeight" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('basisWeight','평량',this)" title="필터"></i></th>
               <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;white-space:nowrap;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><i id="fi-paperWidth" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('paperWidth','지폭',this)" title="필터"></i></th>
+              <th class="center" style="white-space:nowrap;">인치</th>
               <th class="num" onclick="listSortBy('orderQtyTon')" style="cursor:pointer;user-select:none;white-space:nowrap;">수량(TON) <span id="sort-icon-orderQtyTon">⇅</span></th>
               <th class="num">수량(R)</th>
               <th class="num">수량(SOK)</th>
@@ -11739,7 +11770,7 @@ function renderImportTable(list) {
   const tbody = document.getElementById('import-tbody')
   document.getElementById('import-count').textContent = list.length+' 건'
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="18" class="empty-state">조회된 데이터가 없습니다.</td></tr>'
+    tbody.innerHTML = '<tr><td colspan="19" class="empty-state">조회된 데이터가 없습니다.</td></tr>'
     return
   }
   tbody.innerHTML = list.map(o =>
@@ -11753,6 +11784,7 @@ function renderImportTable(list) {
     '<td class="center"><span class="machine-badge">'+o.machineNo+'호기</span></td>' +
     '<td class="num" style="font-weight:700;">'+o.basisWeight+'</td>' +
     '<td class="num" style="font-weight:700;">'+o.paperWidth.toLocaleString()+'</td>' +
+    '<td class="center">'+renderCoreInchBadge(o.coreInch, o.packCode, o.prodType)+'</td>' +
     '<td class="num">'+(o.orderQtyTon!=null ? '<span class="badge b-ton">'+o.orderQtyTon.toFixed(3)+'</span>' : '<span style="color:var(--border);">-</span>')+'</td>' +
     '<td class="num">'+(o.orderQtyR!=null   ? '<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>'   : '<span style="color:var(--border);">-</span>')+'</td>' +
     '<td class="num">'+(o.orderQtySok!=null ? '<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>' : '<span style="color:var(--border);">-</span>')+'</td>' +
@@ -12211,7 +12243,7 @@ function renderListPage() {
   if (btnLast)  btnLast.disabled  = listPage >= listTotalPages
 
   if (!_listFiltered.length) {
-    tbody.innerHTML = '<tr><td colspan="16" class="empty-state">조회된 오더가 없습니다.</td></tr>'
+    tbody.innerHTML = '<tr><td colspan="17" class="empty-state">조회된 오더가 없습니다.</td></tr>'
     return
   }
 
@@ -12229,6 +12261,7 @@ function renderListPage() {
       '<td class="center"><span class="machine-badge">'+o.machineNo+'호기</span></td>'+
       '<td class="num" style="font-weight:700;">'+o.basisWeight+'</td>'+
       '<td class="num" style="font-weight:700;">'+(o.paperWidth!=null?o.paperWidth.toLocaleString():'-')+'</td>'+
+      '<td class="center">'+renderCoreInchBadge(o.coreInch, o.packCode, o.prodType)+'</td>'+
       '<td class="num">'+(o.orderQtyTon!=null?'<span class="badge b-ton">'+o.orderQtyTon.toFixed(3)+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="num">'+(o.orderQtyR!=null?'<span class="badge b-r">'+o.orderQtyR.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
@@ -17637,12 +17670,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
                  (o.prodType === 'Roll')
     o._isRoll = isRoll  // 원지 여부 캐시
 
-    // ── Roll 오더: coreInch 자동 부착 ──────────────────────────
-    // 우선순위: ① 오더 기존 coreInch 필드 → ② desc/remark1에서 파싱 → ③ null(12인치 폴백은 getRollLengthLimit에서)
-    if (isRoll && !o.coreInch) {
-      var _parsed = extractCoreInchFromDesc(o.desc || '', o.remark1 || '')
-      if (_parsed) o.coreInch = _parsed
-    }
+    // ── Roll 오더: coreInch — 판매오더 DB의 core_inch 컬럼 사용
+    // 미등록(null/0) 시 12인치 기본값은 getRollLengthLimit에서 폴백 처리
 
     var pl = isRoll ? 0 : getEffectivePaperLength(o)
     o._pl = pl  // 유효 지장 캐시
@@ -20343,7 +20372,7 @@ async function simGenerate() {
             coreInch:   ci,
             bw:         bw,
             machineName: mObj.machineName || (mn + '호기'),
-            fromDesc:   !!o.coreInch  // desc 파싱으로 얻은 경우 true
+            fromDesc:   !!o.coreInch  // core_inch DB 컬럼에서 수신한 경우 true
           })
         }
       }
@@ -20490,22 +20519,9 @@ function getOrderTon(o) {
 //   생산 길이 = 해당 평량의 최대길이(또는 밀롤 적치용) ÷ 2
 // ─────────────────────────────────────────────────────────────────
 
-// ── desc/remark1 텍스트에서 지관 인치 추출 ─────────────────────
-// 패턴: "(3인치)", "(6인치)", "(12인치)", "3inch", "12INCH" 등
-// 지원 인치: 3, 6, 12 (그 외는 null 반환)
-// 우선순위: 명시된 인치값 → null (12인치 폴백은 호출측에서 처리)
-function extractCoreInchFromDesc(desc, remark) {
-  var src = ((desc || '') + ' ' + (remark || '')).toLowerCase()
-  // "12인치" 를 3인치보다 먼저 검사 (3인치가 부분 매칭될 수 있으므로)
-  if (/12\s*인치|12\s*inch/.test(src)) return 12
-  if (/6\s*인치|6\s*inch/.test(src))  return 6
-  if (/3\s*인치|3\s*inch/.test(src))  return 3
-  return null
-}
-
 // 기계 오브젝트에서 특정 평량의 lengthLimit 조회
 // ── 원지(Roll) 길이 기준 조회 ──────────────────────────────────
-// coreInch: 3 | 6 | 12 (오더의 coreInch 필드 또는 desc 파싱)
+// coreInch: 3 | 6 | 12 (오더의 core_inch DB 컬럼에서 로드, null 시 12인치 기본값 적용
 // basisWeightNum: 평량(g/m²)
 // 반환: { coreInch, basisWeight, maxLen } | null
 // ※ 정확 일치 우선, 없으면 평량 가장 가까운 값 반환
@@ -22025,7 +22041,7 @@ function _buildComboCardHtml(combo) {
                                    :              '#13092e'
                     var _lenStr = _rl ? _rl.maxLen.toLocaleString()+'m' : '?m'
                     var _lenColor = _rl ? '#34d399' : '#f87171'
-                    var _fromDesc = !!(o.coreInch)  // desc에서 파싱됐으면 동그라미 표시
+                    var _fromDesc = !!(o.coreInch)  // DB core_inch 수신된 경우 true
                     return '<div style="margin-top:3px;display:flex;align-items:center;gap:3px;justify-content:flex-end;flex-wrap:wrap;">'+
                       '<span style="padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:'+_inchBg+';color:'+_inchColor+';border:1px solid '+_inchColor+'44;">'+_ci+'인치</span>'+
                       '<span style="font-size:11px;font-weight:700;color:'+_lenColor+';">→ '+_lenStr+'</span>'+
@@ -23402,6 +23418,19 @@ function renderStatusBadge(s) {
   const m = {OPEN:'b-open',ASSIGNED:'b-assigned',COMPLETED:'b-complete',CANCELLED:'b-cancel',EXCLUDED:'b-excl'}
   const l = {OPEN:'OPEN',ASSIGNED:'배정완료',COMPLETED:'생산완료',CANCELLED:'취소',EXCLUDED:'예외'}
   return '<span class="badge '+(m[s]||'b-open')+'" style="font-size:10px;">'+(l[s]||s)+'</span>'
+}
+// ── 지관 인치 뱃지 렌더링 ──────────────────────────────────────────
+// Roll 오더만 표시, 미등록(null)이면 '12' 기본값으로 표시(연회색)
+// packCode='0' 또는 prodType='Roll' 인 경우에만 의미 있음
+function renderCoreInchBadge(coreInch, packCode, prodType) {
+  var isRoll = (packCode === '0') || (prodType === 'Roll')
+  if (!isRoll) return '<span style="color:var(--border);font-size:12px;">-</span>'
+  var ci = coreInch ? Number(coreInch) : null
+  if (ci === 3)  return '<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;background:#1c1201;color:#fbbf24;border:1px solid #fbbf2466;white-space:nowrap;">3인치</span>'
+  if (ci === 6)  return '<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;background:#1c0f00;color:#fb923c;border:1px solid #fb923c66;white-space:nowrap;">6인치</span>'
+  if (ci === 12) return '<span style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;background:#13092e;color:#a78bfa;border:1px solid #a78bfa66;white-space:nowrap;">12인치</span>'
+  // null: 미등록 → 기본값 12인치로 계산됨을 회색으로 표시
+  return '<span style="font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;background:var(--bg-input);color:var(--text-faint);border:1px solid var(--border);white-space:nowrap;" title="미등록 — 기본값 12인치 적용">12″ 기본</span>'
 }
 
 /* ══════════════════════════════════════
