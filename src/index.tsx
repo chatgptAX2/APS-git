@@ -21758,7 +21758,7 @@ function _buildComboCardHtml(combo) {
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">지폭</th>'+
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">오더수량</th>'+
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">실생산</th>'+
-              (combo._setCount >= 2 ? '<th style="padding:8px 8px;text-align:center;color:#f59e0b;font-weight:700;font-size:12px;white-space:nowrap;">지장컷팅</th>' : '')+
+              (combo._setCount >= 2 ? '<th style="padding:8px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:12px;white-space:nowrap;">지장컷팅</th>' : '')+
               '<th style="padding:8px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:12px;">포장</th>'+
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">자재코드</th>'+
             '</tr>'+
@@ -22060,10 +22060,7 @@ function _buildComboCardHtml(combo) {
                         : 1
                       var _totalCut  = combo._setCount
                       // 컷팅번호별 배경/텍스트 색상: 1컷=하늘, 2컷=초록, 3컷 이상=주황
-                      var _cutBg  = _cuttingNo === 1 ? '#0c1a2e' : _cuttingNo === 2 ? '#0a2010' : '#1c1000'
-                      var _cutCol = _cuttingNo === 1 ? '#38bdf8' : _cuttingNo === 2 ? '#4ade80'  : '#fb923c'
-                      var _cutBrd = _cuttingNo === 1 ? '#0ea5e955' : _cuttingNo === 2 ? '#22c55e55' : '#f9731655'
-                      return '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:800;background:'+_cutBg+';color:'+_cutCol+';border:1px solid '+_cutBrd+';white-space:nowrap;" title="전체 '+_totalCut+'회 지장컷팅 중 '+_cuttingNo+'번째">'+
+                      return '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:800;background:#1c1000;color:#f59e0b;border:1px solid #f59e0b55;white-space:nowrap;" title="전체 '+_totalCut+'회 지장컷팅 중 '+_cuttingNo+'번째">'+
                                '✂ ' + _cuttingNo + '/' + _totalCut + '컷'+
                              '</span>'
                     })() + '</td>'
