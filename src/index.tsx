@@ -9013,7 +9013,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
                     <td style="border:1px solid var(--border);padding:2px 4px;text-align:center;"><select class="inp mc-batch-dw" style="font-size:12px;padding:2px 4px;width:100%;cursor:pointer;"><option value="1">&times;1</option><option value="2">&times;2</option><option value="3">&times;3</option><option value="4">&times;4</option></select></td>
-                    <td style="border:1px solid var(--border);padding:2px 4px;"><input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>
+                    <td style="border:1px solid var(--border);padding:2px 4px;"><input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
                     <td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"></td>
                   </tr>
                 </tbody>
@@ -11403,7 +11403,7 @@ function mcBatchAddRow() {
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;text-align:center;"><select class="inp mc-batch-dw" style="font-size:12px;padding:2px 4px;width:100%;cursor:pointer;"><option value="1">&times;1</option><option value="2">&times;2</option><option value="3">&times;3</option><option value="4">&times;4</option></select></td>' +
-    '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-note" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>' +
+    '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-note" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
     '<td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"><button onclick="mcBatchRemoveRow(this)" style="padding:1px 6px;font-size:10px;border-radius:3px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;"><i class="fas fa-times"></i></button></td>'
   tbody.appendChild(tr)
 }
