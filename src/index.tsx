@@ -11223,7 +11223,7 @@ function mcRenderList(list) {
         const dw = d.double_width || 1
         const mi = d.mimi != null ? d.mimi : defaultMimi
         if (dw >= 2) {
-          parts.push(pw + '×' + dw + '+' + mi + '×' + (dw - 1))
+          parts.push(pw + '×' + dw + '+' + mi)
           calc += pw * dw + mi * (dw - 1)
         } else {
           parts.push(pw + '')   // ×1 표기 생략
