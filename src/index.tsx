@@ -8991,29 +8991,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 </button>
               </div>
             </div>
-            <!-- 조합 기본 정보 -->
-            <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
-              <div class="search-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">
-                <div>
-                  <label class="field-label">호기 <span style="color:#f87171;">*</span></label>
-                  <select id="mc-new-machine" class="inp" onchange="mcNewMachineChange()">
-                    <option value="">선택</option>
-                    <option value="2">2호기</option>
-                    <option value="3">3호기</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="field-label">평량(g/㎡) <span style="color:#f87171;">*</span></label>
-                  <input id="mc-new-bw" class="inp" type="number" placeholder="80" min="0">
-                </div>
-                <div>
-                  <label class="field-label">플랜트</label>
-                  <input id="mc-new-plant" class="inp" type="text" placeholder="F100" maxlength="10">
-                </div>
-                <div>
-                  <label class="field-label">비고</label>
-                  <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모">
-                </div>
+            <!-- 비고 한 줄만 유지 -->
+            <div style="padding:10px 16px;border-bottom:1px solid var(--border);">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <label class="field-label" style="white-space:nowrap;margin:0;">비고</label>
+                <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" style="max-width:320px;">
               </div>
             </div>
           </div>
@@ -9022,25 +9004,37 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <div class="section-card" style="margin-bottom:10px;">
             <div class="card-header" style="padding:10px 16px;">
               <div class="card-label"><i class="fas fa-search" style="color:#60a5fa;"></i>오더 검색 및 추가</div>
+              <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">오더번호+항목번호를 최대 4건 입력 후 일괄 조회·추가</span>
             </div>
             <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
-              <div class="search-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr));">
-                <div>
-                  <label class="field-label">판매오더번호</label>
-                  <input id="mc-search-order-no" class="inp" type="text" placeholder="1234567890" maxlength="20" onkeydown="if(event.key==='Enter')mcSearchOrder()">
-                </div>
-                <div>
-                  <label class="field-label">항목번호</label>
-                  <input id="mc-search-item-no" class="inp" type="text" placeholder="10" maxlength="10" onkeydown="if(event.key==='Enter')mcSearchOrder()">
-                </div>
-                <div style="display:flex;align-items:flex-end;">
-                  <button onclick="mcSearchOrder()" style="padding:6px 16px;border-radius:6px;border:1px solid #60a5fa66;background:#60a5fa18;color:#60a5fa;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">
-                    <i class="fas fa-search"></i> 조회
-                  </button>
-                </div>
+              <!-- 4행 일괄 입력 테이블 -->
+              <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px;">
+                <thead>
+                  <tr style="background:var(--bg-input);">
+                    <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:28px;">#</th>
+                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);">판매오더번호</th>
+                    <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:80px;">항목번호</th>
+                    <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:32px;"></th>
+                  </tr>
+                </thead>
+                <tbody id="mc-batch-input-tbody">
+                  <tr>
+                    <td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">1</td>
+                    <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
+                    <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
+                    <td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button onclick="mcBatchAddRow()" style="padding:4px 10px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
+                  <i class="fas fa-plus"></i> 행 추가
+                </button>
+                <button onclick="mcBatchSearch()" style="padding:5px 16px;border-radius:6px;border:1px solid #60a5fa66;background:#60a5fa18;color:#60a5fa;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">
+                  <i class="fas fa-search"></i> 일괄 조회 &amp; 추가
+                </button>
+                <div id="mc-batch-status" style="font-size:11px;color:var(--text-muted);"></div>
               </div>
-              <!-- 검색 결과 -->
-              <div id="mc-search-result" style="margin-top:10px;display:none;"></div>
             </div>
 
             <!-- 추가된 오더 목록 -->
@@ -9059,6 +9053,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <th>납품처</th>
                     <th class="center">지폭(mm)</th>
                     <th class="center">배폭</th>
+                    <th class="center">미미(mm)</th>
                     <th class="num">오더수량(T)</th>
                     <th class="num">오더수량(R)</th>
                     <th class="center">포장</th>
@@ -9067,7 +9062,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                   </tr>
                 </thead>
                 <tbody id="mc-new-order-tbody">
-                  <tr><td colspan="11" class="empty-state">위에서 오더를 검색하여 추가하세요.</td></tr>
+                  <tr><td colspan="12" class="empty-state">위에서 오더를 검색하여 추가하세요.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -11354,12 +11349,27 @@ function mcOpenNewForm() {
     ;(item).style.borderLeft = '3px solid transparent'
   })
   // 입력 폼 초기화
-  ;(['mc-new-machine','mc-new-bw','mc-new-plant','mc-new-note','mc-search-order-no','mc-search-item-no']).forEach(id => {
+  ;(['mc-new-note']).forEach(function(id) {
     const el = document.getElementById(id)
     if (el) el.value = ''
   })
-  const srEl = document.getElementById('mc-search-result')
-  if (srEl) { srEl.style.display = 'none'; srEl.innerHTML = '' }
+  // 일괄 입력 테이블 초기화 (1행만 남기고 비우기)
+  var batchTbody = document.getElementById('mc-batch-input-tbody')
+  if (batchTbody) {
+    // 첫 행만 남기고 나머지 제거
+    var brows = batchTbody.querySelectorAll('tr')
+    for (var bi = 1; bi < brows.length; bi++) brows[bi].remove()
+    // 첫 행 입력값 초기화
+    var firstRow = batchTbody.querySelector('tr')
+    if (firstRow) {
+      var ons = firstRow.querySelectorAll('.mc-batch-orderno')
+      var its = firstRow.querySelectorAll('.mc-batch-itemno')
+      ons.forEach(function(e) { e.value = '' })
+      its.forEach(function(e) { e.value = '' })
+    }
+  }
+  var statusEl = document.getElementById('mc-batch-status')
+  if (statusEl) statusEl.innerHTML = ''
   mcRenderNewOrderTable()
 
   // 패널 전환
@@ -11376,124 +11386,173 @@ function mcCancelNewForm() {
   mcShowEmpty()
 }
 
-// ── 호기 변경 시 최대폭 힌트 갱신 ──────────────────────
+// ── 호기 변경 시 최대폭 힌트 갱신 (호환성 유지용 stub) ──────────────────────
+function mcNewMachineChange() {
+  mcRenderNewSummary()
+}
 function mcNewMachineChange() {
   mcRenderNewSummary()  // 합계 다시 계산
 }
 
-// ── 오더 검색 ──────────────────────────────────────────
-async function mcSearchOrder() {
-  const orderNo = (document.getElementById('mc-search-order-no'))?.value.trim()
-  const itemNo  = (document.getElementById('mc-search-item-no') )?.value.trim()
-  if (!orderNo) { toast('판매오더번호를 입력하세요.', 'info'); return }
-
-  const srEl = document.getElementById('mc-search-result')
-  if (!srEl) return
-  srEl.style.display = 'block'
-  srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--text-muted);"><i class="fas fa-spinner fa-spin"></i> 검색 중...</div>'
-
-  try {
-    const p = new URLSearchParams()
-    p.set('sapOrderNo', orderNo)
-    if (itemNo) p.set('sapItemNo', itemNo)
-    const res  = await fetch(API + '/klean-aps-api/sales-orders?' + p.toString())
-    const data = await res.json()
-    const orders = (data.data || []).slice(0, 50)
-
-    if (!orders.length) {
-      srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--text-faint);">검색 결과가 없습니다.</div>'
-      return
-    }
-
-    srEl.innerHTML = '<div style="overflow-x:auto;"><table class="data-table" style="font-size:11px;">' +
-      '<thead><tr>' +
-        '<th style="width:36px;"></th>' +
-        '<th>오더번호</th>' +
-        '<th class="center">항목</th>' +
-        '<th>납품처</th>' +
-        '<th class="center">호기</th>' +
-        '<th class="center">지종</th>' +
-        '<th class="num">평량</th>' +
-        '<th class="center">지폭</th>' +
-        '<th class="num">수량(T)</th>' +
-        '<th class="center">포장</th>' +
-        '<th>자재코드</th>' +
-      '</tr></thead>' +
-      '<tbody>' +
-      orders.map(o => {
-        const alreadyAdded = _mcNewOrders.some(x => x.orderId === o.orderId)
-        const packBadge = renderPackBadge(o.packCode || '')
-        return '<tr>' +
-          '<td class="center">' +
-            (alreadyAdded
-              ? '<span style="color:#34d399;font-size:11px;"><i class="fas fa-check"></i></span>'
-              : '<button onclick="mcAddSearchedOrder(' + o.orderId + ')" style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #60a5fa55;background:#60a5fa18;color:#60a5fa;cursor:pointer;font-weight:600;">추가</button>'
-            ) + '</td>' +
-          '<td><span style="font-family:monospace;font-weight:700;color:#60a5fa;">' + (o.sapOrderNo||'-') + '</span></td>' +
-          '<td class="center">' + (o.sapItemNo||o.orderItem||'-') + '</td>' +
-          '<td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (o.customerName||'-') + '</td>' +
-          '<td class="center">' + (o.machineNo ? o.machineNo+'호기' : '-') + '</td>' +
-          '<td class="center">' + (o.paperTypeCode||'-') + '</td>' +
-          '<td class="num">' + (o.basisWeight||'-') + '</td>' +
-          '<td class="center" style="font-weight:700;color:#f59e0b;">' + (o.paperWidth||'-') + '</td>' +
-          '<td class="num">' + (o.orderQtyTon != null ? Number(o.orderQtyTon).toFixed(3) : '-') + '</td>' +
-          '<td class="center">' + packBadge + '</td>' +
-          '<td style="font-size:10px;font-family:monospace;">' + (o.matCode||'-') + '</td>' +
-        '</tr>'
-      }).join('') +
-      '</tbody></table></div>'
-
-    // 검색결과 임시 저장
-    ;window.__mcSearchCache = orders
-  } catch(e) {
-    srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:#f87171;"><i class="fas fa-exclamation-circle"></i> 검색 실패: ' + e.message + '</div>'
-  }
+// ── 일괄 입력 행 추가 ──────────────────────────────────
+function mcBatchAddRow() {
+  const tbody = document.getElementById('mc-batch-input-tbody')
+  if (!tbody) return
+  const rows = tbody.querySelectorAll('tr')
+  if (rows.length >= 4) { toast('최대 4건까지 입력할 수 있습니다.', 'info'); return }
+  const idx = rows.length + 1
+  const tr = document.createElement('tr')
+  tr.innerHTML =
+    '<td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">' + idx + '</td>' +
+    '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
+    '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
+    '<td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"><button onclick="mcBatchRemoveRow(this)" style="padding:1px 6px;font-size:10px;border-radius:3px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;"><i class="fas fa-times"></i></button></td>'
+  tbody.appendChild(tr)
 }
 
-function mcAddSearchedOrder(orderId) {
-  const cache = window.__mcSearchCache || []
-  const o = cache.find(x => x.orderId === orderId)
-  if (!o) { toast('오더를 찾을 수 없습니다.', 'warn'); return }
+function mcBatchRemoveRow(btn) {
+  const tr = btn.closest('tr')
+  if (tr) tr.remove()
+  // 행 번호 재정렬
+  const tbody = document.getElementById('mc-batch-input-tbody')
+  if (!tbody) return
+  tbody.querySelectorAll('tr').forEach((r, i) => {
+    const numCell = r.querySelector('td:first-child')
+    if (numCell) numCell.textContent = String(i + 1)
+  })
+}
 
-  // 이미 추가된 오더 중복 체크 (sapOrderNo + sapItemNo 기준)
-  const oOrderNo = o.sapOrderNo || ''
-  const oItemNo  = String(o.sapItemNo || o.orderItem || '')
-  const dup = _mcNewOrders.some(x => (x.sapOrderNo||'') === oOrderNo && String(x.sapItemNo||x.orderItem||'') === oItemNo)
-  if (dup) {
-    toast('이미 조합에 포함된 항목입니다. (' + oOrderNo + '/' + oItemNo + ')', 'warn')
-    return
+// ── 일괄 조회 & 추가 ──────────────────────────────────
+async function mcBatchSearch() {
+  const tbody = document.getElementById('mc-batch-input-tbody')
+  const statusEl = document.getElementById('mc-batch-status')
+  if (!tbody) return
+
+  // 입력된 행 수집
+  const rows = tbody.querySelectorAll('tr')
+  var inputs = []
+  rows.forEach(function(r) {
+    const onEl = r.querySelector('.mc-batch-orderno')
+    const inEl = r.querySelector('.mc-batch-itemno')
+    const on = onEl ? onEl.value.trim() : ''
+    const it = inEl ? inEl.value.trim() : ''
+    if (on) inputs.push({ sapOrderNo: on, sapItemNo: it })
+  })
+
+  if (!inputs.length) { toast('판매오더번호를 1건 이상 입력하세요.', 'info'); return }
+
+  // 입력 내 중복 체크
+  var inputKeys = {}
+  for (var ii = 0; ii < inputs.length; ii++) {
+    var key = inputs[ii].sapOrderNo + '/' + inputs[ii].sapItemNo
+    if (inputKeys[key]) { toast('입력 목록에 중복된 오더+항목이 있습니다: ' + key, 'warn'); return }
+    inputKeys[key] = 1
   }
 
-  _mcNewOrders.push({
-    orderId:       o.orderId,
-    sapOrderNo:    o.sapOrderNo || '',
-    sapItemNo:     o.sapItemNo  || o.orderItem || '',
-    customerName:  o.customerName  || '',
-    machineNo:     o.machineNo     || '',
-    paperTypeCode: o.paperTypeCode || '',
-    basisWeight:   o.basisWeight   || 0,
-    paperWidth:    o.paperWidth    || 0,
-    paperLength:   o.paperLength   || 0,
-    orderQtyTon:   o.orderQtyTon   ?? null,
-    orderQtyR:     o.orderQtyR     ?? null,
-    packCode:      o.packCode      || '',
-    matCode:       o.matCode       || '',
-    doubleWidth:   1,
-    mimi:          o.mimi          || 30,
-  })
+  if (statusEl) statusEl.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 조회 중...'
+
+  var addedCount = 0
+  var errorMsgs = []
+
+  for (var i = 0; i < inputs.length; i++) {
+    var inp = inputs[i]
+    try {
+      const p = new URLSearchParams()
+      p.set('sapOrderNo', inp.sapOrderNo)
+      if (inp.sapItemNo) p.set('sapItemNo', inp.sapItemNo)
+      const res  = await fetch(API + '/klean-aps-api/sales-orders?' + p.toString())
+      const data = await res.json()
+      const orders = data.data || []
+
+      if (!orders.length) {
+        errorMsgs.push((i+1) + '번: [' + inp.sapOrderNo + '/' + (inp.sapItemNo||'*') + '] 없음')
+        continue
+      }
+
+      // sapItemNo 지정 시 정확히 일치하는 오더만, 미지정 시 첫 번째
+      var o = orders[0]
+      if (inp.sapItemNo) {
+        var found = orders.find(function(x) { return String(x.sapItemNo||x.orderItem||'') === String(inp.sapItemNo) })
+        if (found) o = found
+      }
+
+      // 이미 추가됐는지 체크
+      var oOrderNo = o.sapOrderNo || ''
+      var oItemNo  = String(o.sapItemNo || o.orderItem || '')
+      var dup = _mcNewOrders.some(function(x) {
+        return (x.sapOrderNo||'') === oOrderNo && String(x.sapItemNo||x.orderItem||'') === oItemNo
+      })
+      if (dup) {
+        errorMsgs.push((i+1) + '번: [' + oOrderNo + '/' + oItemNo + '] 이미 추가됨')
+        continue
+      }
+
+      const c = getConstraints()
+      const defaultMimi = c.mimi || 30
+
+      _mcNewOrders.push({
+        orderId:       o.orderId,
+        sapOrderNo:    o.sapOrderNo    || '',
+        sapItemNo:     o.sapItemNo     || o.orderItem || '',
+        customerName:  o.customerName  || '',
+        machineNo:     o.machineNo     || '',
+        paperTypeCode: o.paperTypeCode || '',
+        basisWeight:   o.basisWeight   || 0,
+        paperWidth:    o.paperWidth    || 0,
+        paperLength:   o.paperLength   || 0,
+        orderQtyTon:   o.orderQtyTon   != null ? o.orderQtyTon : null,
+        orderQtyR:     o.orderQtyR     != null ? o.orderQtyR   : null,
+        packCode:      o.packCode      || '',
+        matCode:       o.matCode       || '',
+        plant:         o.plant         || '',
+        doubleWidth:   1,
+        mimi:          defaultMimi,
+        forceMimi:     false,
+      })
+      addedCount++
+    } catch(e) {
+      errorMsgs.push((i+1) + '번 오류: ' + e.message)
+    }
+  }
 
   mcRenderNewOrderTable()
   mcRenderNewSummary()
-  toast(oOrderNo + '/' + oItemNo + ' 추가 완료', 'ok')
 
-  // 검색 결과 테이블 버튼 갱신 (추가 → 체크)
-  mcSearchOrder()
+  // 상태 메시지
+  var msg = addedCount + '건 추가'
+  if (errorMsgs.length) msg += ' / 오류: ' + errorMsgs.join(', ')
+  if (statusEl) statusEl.innerHTML = '<span style="color:' + (errorMsgs.length ? '#f87171' : '#34d399') + ';">' + msg + '</span>'
+  if (addedCount) toast(addedCount + '건 추가 완료', 'ok')
+  if (errorMsgs.length) toast(errorMsgs.join(' | '), 'warn')
+
+  // 성공 추가된 행 입력 필드 초기화
+  if (addedCount) {
+    const onEls = tbody.querySelectorAll('.mc-batch-orderno')
+    const inEls = tbody.querySelectorAll('.mc-batch-itemno')
+    onEls.forEach(function(el) { el.value = '' })
+    inEls.forEach(function(el) { el.value = '' })
+  }
 }
 
 function mcSetDoubleWidth(idx, dn) {
   if (_mcNewOrders[idx]) {
     _mcNewOrders[idx].doubleWidth = Number(dn)
+    // 배폭 ×1 → forceMimi 유지, ×2 이상 → forceMimi 불필요
     mcRenderNewOrderTable()
+    mcRenderNewSummary()
+  }
+}
+
+function mcSetMimi(idx, val) {
+  if (_mcNewOrders[idx]) {
+    _mcNewOrders[idx].mimi = Number(val) || 0
+    mcRenderNewSummary()
+  }
+}
+
+function mcToggleForceMimi(idx, checked) {
+  if (_mcNewOrders[idx]) {
+    _mcNewOrders[idx].forceMimi = checked
     mcRenderNewSummary()
   }
 }
@@ -11523,14 +11582,35 @@ function mcRenderNewOrderTable() {
     ).join('')
     const ton = o.orderQtyTon != null ? Number(o.orderQtyTon).toFixed(3) : '-'
     const r   = o.orderQtyR   != null ? Number(o.orderQtyR).toLocaleString() : '-'
+    const mimiVal = o.mimi != null ? o.mimi : 0
+    // 배폭 ×1 시 forceMimi 체크박스 + 미미 입력, ×2 이상 시 미미 입력만
+    var mimiCell
+    if (dn === 1) {
+      const fm = o.forceMimi ? true : false
+      mimiCell =
+        '<div style="display:flex;align-items:center;gap:4px;">' +
+          '<label style="display:flex;align-items:center;gap:3px;cursor:pointer;font-size:10px;color:var(--text-muted);" title="×1 배폭에도 미미 강제 적용">' +
+            '<input type="checkbox" ' + (fm ? 'checked' : '') + ' onchange="mcToggleForceMimi(' + idx + ',this.checked)" style="width:12px;height:12px;cursor:pointer;">' +
+            '강제' +
+          '</label>' +
+          (fm
+            ? '<input type="number" value="' + mimiVal + '" min="0" max="100" onchange="mcSetMimi(' + idx + ',this.value)" style="width:50px;font-size:11px;padding:1px 4px;border-radius:3px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-main);">'
+            : '<span style="font-size:11px;color:var(--text-faint);">-</span>'
+          ) +
+        '</div>'
+    } else {
+      mimiCell =
+        '<input type="number" value="' + mimiVal + '" min="0" max="100" onchange="mcSetMimi(' + idx + ',this.value)" style="width:54px;font-size:11px;padding:1px 4px;border-radius:3px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-main);">'
+    }
 
     return '<tr>' +
       '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
       '<td><span style="font-family:monospace;font-weight:700;font-size:12px;color:#60a5fa;">' + (o.sapOrderNo||'-') + '</span></td>' +
       '<td class="center" style="font-weight:600;">' + (o.sapItemNo||'-') + '</td>' +
-      '<td style="max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (o.customerName||'-') + '</td>' +
+      '<td style="max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (o.customerName||'-') + '</td>' +
       '<td class="center" style="font-weight:700;color:#f59e0b;">' + (o.paperWidth||'-') + '</td>' +
       '<td class="center"><div style="display:flex;gap:2px;">' + dwBtns + '</div></td>' +
+      '<td class="center">' + mimiCell + '</td>' +
       '<td class="num">' + ton + '</td>' +
       '<td class="num">' + r + '</td>' +
       '<td class="center">' + packBadge + '</td>' +
@@ -11541,9 +11621,9 @@ function mcRenderNewOrderTable() {
 }
 
 function mcRenderNewSummary() {
-  const machineNo = (document.getElementById('mc-new-machine'))?.value || ''
-  const bwInput   = Number((document.getElementById('mc-new-bw'))?.value || 0)
-  const bwVal     = bwInput || (_mcNewOrders[0]?.basisWeight || 0)
+  // 호기/평량은 첫 번째 오더의 자재 정보에서 자동 결정
+  const firstOrder = _mcNewOrders[0]
+  const machineNo  = firstOrder ? String(firstOrder.machineNo || '') : ''
 
   // 기계 최대폭 조회
   var maxW = 5000
@@ -11556,15 +11636,20 @@ function mcRenderNewSummary() {
   const c = getConstraints()
   const defaultMimi = c.mimi || 30
 
-  // 합계 지폭 계산
+  // 합계 지폭 계산 (미미 강제 + 배폭 반영)
   var jumboW = 0
-  _mcNewOrders.forEach(o => {
-    const dn = o.doubleWidth || 1
-    const mimi = o.mimi || defaultMimi
-    jumboW += dn >= 2 ? o.paperWidth * dn + mimi * (dn - 1) : o.paperWidth
+  _mcNewOrders.forEach(function(o) {
+    const dn   = o.doubleWidth || 1
+    const mimi = o.mimi != null ? o.mimi : defaultMimi
+    if (dn >= 2) {
+      jumboW += o.paperWidth * dn + mimi * (dn - 1)
+    } else {
+      // ×1: forceMimi 체크 시에만 미미 추가
+      jumboW += o.forceMimi ? (o.paperWidth + mimi) : o.paperWidth
+    }
   })
 
-  const lossRate = maxW > 0 ? ((maxW - jumboW) / maxW * 100) : 0
+  const lossRate  = maxW > 0 ? ((maxW - jumboW) / maxW * 100) : 0
   const lossColor = lossRate < 0 ? '#f87171' : lossRate >= 5 ? '#f59e0b' : '#34d399'
 
   const sumEl = document.getElementById('mc-new-summary-badges')
@@ -11573,6 +11658,7 @@ function mcRenderNewSummary() {
   if (!_mcNewOrders.length) { sumEl.innerHTML = ''; return }
 
   sumEl.innerHTML =
+    (machineNo ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);"><b>' + machineNo + '호기</b></span>' : '') +
     '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">합계지폭: <b style="color:#f59e0b;">' + jumboW.toLocaleString() + 'mm</b></span>' +
     (machineNo ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">최대폭: <b>' + maxW.toLocaleString() + 'mm</b></span>' : '') +
     '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid ' + lossColor + '55;color:' + lossColor + ';">Loss: <b>' + lossRate.toFixed(1) + '%</b></span>'
@@ -11580,13 +11666,17 @@ function mcRenderNewSummary() {
 
 // ── 신규 조합 저장 ──────────────────────────────────────
 async function mcSaveNewCombo() {
-  const machineNo = (document.getElementById('mc-new-machine'))?.value || ''
-  const bwVal     = Number((document.getElementById('mc-new-bw'))?.value || 0)
-  const plant     = (document.getElementById('mc-new-plant'))?.value.trim() || ''
-  const note      = (document.getElementById('mc-new-note') )?.value.trim() || ''
-
-  if (!machineNo) { toast('호기를 선택하세요.', 'warn'); return }
   if (!_mcNewOrders.length) { toast('오더를 1건 이상 추가하세요.', 'warn'); return }
+
+  const note = (document.getElementById('mc-new-note'))?.value.trim() || ''
+
+  // 호기/평량/플랜트는 첫 번째 오더의 자재 정보에서 자동 추출
+  const firstOrder = _mcNewOrders[0]
+  const machineNo  = String(firstOrder.machineNo  || '')
+  const bw         = firstOrder.basisWeight || 0
+  const plant      = firstOrder.plant       || ''
+
+  if (!machineNo) { toast('오더에 호기 정보가 없습니다. 오더를 확인하세요.', 'warn'); return }
 
   // 최대폭 가져오기
   var maxW = 5000
@@ -11595,9 +11685,6 @@ async function mcSaveNewCombo() {
       maxW = _machinesCache[mi2].maxWidth || 5000; break
     }
   }
-
-  // basisWeight: 입력값 없으면 첫 오더 평량
-  const bw = bwVal || (_mcNewOrders[0]?.basisWeight || 0)
 
   const body = {
     machineNo, basisWeight: bw, plant, note,
