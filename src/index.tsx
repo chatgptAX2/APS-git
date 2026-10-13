@@ -10852,12 +10852,12 @@ async function loadSimHistory() {
     _shAllSessions = data.data || []
 
     // 수기조합 → sim-history 호환 형태로 변환 (_isManual 플래그 추가)
-    var mcCombos: any[] = []
+    var mcCombos = []
     if (mcRes) {
       try {
         const mcData = await mcRes.json()
         if (mcData.success) {
-          mcCombos = (mcData.data || []).map((c: any) => ({
+          mcCombos = (mcData.data || []).map((c) => ({
             simCode:        c.combo_no,
             status:         'MANUAL',
             machineNo:      c.machine_no || '',
@@ -10877,15 +10877,15 @@ async function loadSimHistory() {
     }
 
     // 시뮬 세션 + 수기조합 합산
-    const combined = (_shAllSessions as any[]).concat(mcCombos)
+    const combined = _shAllSessions.concat(mcCombos)
     ;(window as any).__shCombined = combined  // 필터 함수에서 사용
 
     // 요약 통계 (수기조합 포함)
     const total   = combined.length
-    const confirm = (_shAllSessions as any[]).filter(s => s.status === 'CONFIRMED').length
-    const sent    = (_shAllSessions as any[]).filter(s => s.status === 'SENT').length
-    const combos  = (_shAllSessions as any[]).reduce((s: number, h: any) => s + (h.confirmedCombos || 0), 0) + mcCombos.length
-    const set = (id: string, v: any) => { const el = document.getElementById(id); if (el) el.textContent = v }
+    const confirm = _shAllSessions.filter(s => s.status === 'CONFIRMED').length
+    const sent    = _shAllSessions.filter(s => s.status === 'SENT').length
+    const combos  = _shAllSessions.reduce((s, h) => s + (h.confirmedCombos || 0), 0) + mcCombos.length
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
     set('sh-stat-total',   total)
     set('sh-stat-confirm', confirm)
     set('sh-stat-sent',    sent)
@@ -11120,14 +11120,14 @@ function applySimHistoryFilter() {
   let filtered = source
   if (status) {
     if (status === 'MANUAL') {
-      filtered = filtered.filter((s: any) => s._isManual)
+      filtered = filtered.filter((s) => s._isManual)
     } else {
-      filtered = filtered.filter((s: any) => !s._isManual && s.status === status)
+      filtered = filtered.filter((s) => !s._isManual && s.status === status)
     }
   }
-  if (machine) filtered = filtered.filter((s: any) => String(s.machineNo) === String(machine))
-  if (code)    filtered = filtered.filter((s: any) => (s.simCode || '').toLowerCase().includes(code))
-  if (date)    filtered = filtered.filter((s: any) => (s.confirmedAt || '').startsWith(date))
+  if (machine) filtered = filtered.filter((s) => String(s.machineNo) === String(machine))
+  if (code)    filtered = filtered.filter((s) => (s.simCode || '').toLowerCase().includes(code))
+  if (date)    filtered = filtered.filter((s) => (s.confirmedAt || '').startsWith(date))
   renderSimHistoryTable(filtered)
   closeSimHistoryDetail()
 }
@@ -11463,7 +11463,7 @@ async function mcSearchOrder() {
 }
 
 function mcAddSearchedOrder(orderId) {
-  const cache: any[] = (window as any).__mcSearchCache || []
+  const cache = (window as any).__mcSearchCache || []
   const o = cache.find(x => x.orderId === orderId)
   if (!o) { toast('오더를 찾을 수 없습니다.', 'warn'); return }
 
@@ -18407,7 +18407,7 @@ async function loadSimulation() {
     try {
       var mcAssignedRes  = await fetch(API + '/klean-aps-api/manual-combos-assigned-ids')
       var mcAssignedJson = await mcAssignedRes.json()
-      var mcAssignedIds: number[] = mcAssignedJson.success ? (mcAssignedJson.data || []) : []
+      var mcAssignedIds = mcAssignedJson.success ? (mcAssignedJson.data || []) : []
       // allOrders 중 수기조합 배치된 오더의 orderId를 _confirmedOrderIds에 추가
       // (orderId 기준으로 추가 — isExcluded 처럼 필터링됨)
       allOrders.forEach(function(o) {
