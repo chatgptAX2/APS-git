@@ -11249,7 +11249,6 @@ function mcRenderList(list) {
       '</div>' +
       '<div style="font-size:10px;color:#f59e0b;font-weight:600;word-break:break-all;white-space:normal;line-height:1.5;">' + widthStr + '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
-      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;word-break:break-all;white-space:normal;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
     '</div>'
   }).join('')
 }
