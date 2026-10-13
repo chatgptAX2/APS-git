@@ -11436,10 +11436,11 @@ async function mcBatchSearch() {
 
   if (!inputs.length) { toast('판매오더번호를 1건 이상 입력하세요.', 'info'); return }
 
-  // 입력 내 중복 체크
+  // 입력 내 중복 체크 (항목번호는 숫자값으로 비교)
   var inputKeys = {}
   for (var ii = 0; ii < inputs.length; ii++) {
-    var key = inputs[ii].sapOrderNo + '/' + inputs[ii].sapItemNo
+    var itemNum = parseInt(inputs[ii].sapItemNo, 10)
+    var key = inputs[ii].sapOrderNo + '/' + (isNaN(itemNum) ? inputs[ii].sapItemNo : itemNum)
     if (inputKeys[key]) { toast('입력 목록에 중복된 오더+항목이 있습니다: ' + key, 'warn'); return }
     inputKeys[key] = 1
   }
@@ -11465,20 +11466,32 @@ async function mcBatchSearch() {
       }
 
       // sapItemNo 지정 시 정확히 일치하는 오더만, 미지정 시 첫 번째
-      var o = orders[0]
+      var o = null
       if (inp.sapItemNo) {
-        var found = orders.find(function(x) { return String(x.sapItemNo||x.orderItem||'') === String(inp.sapItemNo) })
-        if (found) o = found
+        // 항목번호 비교: 숫자 부분만 추출해서 비교 (예: "10" == "000010")
+        var inpItemNum = parseInt(inp.sapItemNo, 10)
+        var found = orders.find(function(x) {
+          var xItemNum = parseInt(String(x.sapItemNo || x.orderItem || ''), 10)
+          return !isNaN(inpItemNum) && !isNaN(xItemNum) && inpItemNum === xItemNum
+        })
+        if (!found) {
+          errorMsgs.push((i+1) + '번: [' + inp.sapOrderNo + '/' + inp.sapItemNo + '] 해당 항목번호 없음')
+          continue
+        }
+        o = found
+      } else {
+        o = orders[0]
       }
 
-      // 이미 추가됐는지 체크
+      // 이미 추가됐는지 체크 (항목번호는 숫자값으로 비교)
       var oOrderNo = o.sapOrderNo || ''
-      var oItemNo  = String(o.sapItemNo || o.orderItem || '')
+      var oItemNum = parseInt(String(o.sapItemNo || o.orderItem || ''), 10)
       var dup = _mcNewOrders.some(function(x) {
-        return (x.sapOrderNo||'') === oOrderNo && String(x.sapItemNo||x.orderItem||'') === oItemNo
+        var xItemNum = parseInt(String(x.sapItemNo || x.orderItem || ''), 10)
+        return (x.sapOrderNo||'') === oOrderNo && !isNaN(oItemNum) && !isNaN(xItemNum) && oItemNum === xItemNum
       })
       if (dup) {
-        errorMsgs.push((i+1) + '번: [' + oOrderNo + '/' + oItemNo + '] 이미 추가됨')
+        errorMsgs.push((i+1) + '번: [' + oOrderNo + '/' + (o.sapItemNo || o.orderItem || '') + '] 이미 추가됨')
         continue
       }
 
