@@ -21758,6 +21758,7 @@ function _buildComboCardHtml(combo) {
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">지폭</th>'+
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">오더수량</th>'+
               '<th style="padding:8px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:12px;">실생산</th>'+
+              (combo._setCount >= 2 ? '<th style="padding:8px 8px;text-align:center;color:#f59e0b;font-weight:700;font-size:12px;white-space:nowrap;">지장컷팅</th>' : '')+
               '<th style="padding:8px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:12px;">포장</th>'+
               '<th style="padding:8px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:12px;">자재코드</th>'+
             '</tr>'+
@@ -22050,6 +22051,23 @@ function _buildComboCardHtml(combo) {
                   })() : '')+
                 '</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+actualProdCell+'</td>'+
+                // ── 지장컷팅 뱃지 TD: _setCount >= 2 인 조합에서만 표시 ──
+                (combo._setCount >= 2
+                  ? '<td style="padding:8px 8px;text-align:center;">' + (function() {
+                      // isSingleBucket: _displayIdx 기준으로 현재 행이 몇 번째 컷팅인지 계산
+                      var _cuttingNo = isSingleBucket && combo._nWidth >= 1
+                        ? Math.floor(_displayIdx / combo._nWidth) + 1
+                        : 1
+                      var _totalCut  = combo._setCount
+                      // 컷팅번호별 배경/텍스트 색상: 1컷=하늘, 2컷=초록, 3컷 이상=주황
+                      var _cutBg  = _cuttingNo === 1 ? '#0c1a2e' : _cuttingNo === 2 ? '#0a2010' : '#1c1000'
+                      var _cutCol = _cuttingNo === 1 ? '#38bdf8' : _cuttingNo === 2 ? '#4ade80'  : '#fb923c'
+                      var _cutBrd = _cuttingNo === 1 ? '#0ea5e955' : _cuttingNo === 2 ? '#22c55e55' : '#f9731655'
+                      return '<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:800;background:'+_cutBg+';color:'+_cutCol+';border:1px solid '+_cutBrd+';white-space:nowrap;" title="전체 '+_totalCut+'회 지장컷팅 중 '+_cuttingNo+'번째">'+
+                               '✂ ' + _cuttingNo + '/' + _totalCut + '컷'+
+                             '</span>'
+                    })() + '</td>'
+                  : '')+
                 '<td style="padding:8px 8px;text-align:center;">'+renderPackBadge(o.packCode||'')+'</td>'+
                 '<td style="padding:8px 8px;font-family:monospace;font-size:14px;font-weight:700;color:'+matcodeColor+';white-space:nowrap;letter-spacing:0.07em;">'+(o.matCode||'-')+'</td>'+
                 '</tr>'
@@ -22547,7 +22565,10 @@ function renderMcSelected() {
       var dwidthBadge = ''
       if (dn >= 2) {
         var jumboW = pw * dn + orderMimi * (dn - 1)
-        dwidthBadge = '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
+        var cuttingCount = dn - 1  // ×2=1컷, ×3=2컷, ×4=3컷
+        dwidthBadge =
+          '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>' +
+          '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1c1000;color:#f59e0b;border:1px solid #f59e0b55;margin-left:4px;" title="배폭 ×'+dn+' 생산 시 지장 방향 컷팅 횟수">✂ '+cuttingCount+'컷</span>'
       }
       // N배폭 불가 기준(thresh889) 체크: pw >= thresh889 이면 N배폭 버튼 비활성화
       var thresh889mc = cc.thresh889 != null ? cc.thresh889 : 899
@@ -22611,6 +22632,31 @@ function renderMcSelected() {
 // orderId는 숫자형이지만 dataset에서 읽으면 문자열이므로 Number()로 변환
 function mcAddOrder(orderId) {
   var oid = Number(orderId)
+
+  // ── 현재 편집 조합 내 동일 오더번호+항목번호 중복 추가 차단 ─────────
+  // orderId(DB PK)가 다르더라도 sapOrderNo+sapItemNo 가 동일하면 차단
+  // (배폭이 필요한 경우 배폭 버튼을 사용하도록 안내)
+  var allSrc0 = simUnassigned ? simUnassigned.slice() : []
+  simCombos.forEach(function(cb) {
+    if (cb.comboId !== _editComboId && cb.orders) cb.orders.forEach(function(o) { allSrc0.push(o) })
+  })
+  var incoming0 = allSrc0.find(function(x) { return x.orderId === oid })
+  if (!incoming0) incoming0 = simUnassigned.find(function(x) { return x.orderId === oid })
+  if (incoming0) {
+    var inOrderNo  = incoming0.sapOrderNo  || ''
+    var inItemNo   = String(incoming0.sapItemNo  || incoming0.itemNo  || incoming0.orderItem  || '')
+    // 이미 선택 목록(_editComboOrders)에 동일 오더번호+항목번호가 있으면 차단
+    var dupExists = _editComboOrders.some(function(e) {
+      var eOrderNo = e.sapOrderNo || ''
+      var eItemNo  = String(e.sapItemNo || e.itemNo || e.orderItem || '')
+      return eOrderNo === inOrderNo && eItemNo === inItemNo
+    })
+    if (dupExists) {
+      var _dupLabel = inOrderNo + (inItemNo ? '/' + inItemNo : '')
+      toast('이미 조합 구성에 포함된 항목입니다. (' + _dupLabel + ')\n동일 항목을 여러 폭에 배치하려면 배폭(×2/×3/×4) 버튼을 사용하세요.', 'warn')
+      return
+    }
+  }
 
   // ── 타 조합 소속 여부 확인 ─────────────────────────────────────
   // 추가하려는 오더가 현재 편집 중인 조합이 아닌 다른 조합에 배치돼 있는지 검사
