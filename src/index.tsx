@@ -17636,6 +17636,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     var isRoll = (o.packCode === '0') ||
                  (o.prodType === 'Roll')
     o._isRoll = isRoll  // 원지 여부 캐시
+
+    // ── Roll 오더: coreInch 자동 부착 ──────────────────────────
+    // 우선순위: ① 오더 기존 coreInch 필드 → ② desc/remark1에서 파싱 → ③ null(12인치 폴백은 getRollLengthLimit에서)
+    if (isRoll && !o.coreInch) {
+      var _parsed = extractCoreInchFromDesc(o.desc || '', o.remark1 || '')
+      if (_parsed) o.coreInch = _parsed
+    }
+
     var pl = isRoll ? 0 : getEffectivePaperLength(o)
     o._pl = pl  // 유효 지장 캐시
 
@@ -20310,6 +20318,48 @@ async function simGenerate() {
       }, 900)
     }
   })()
+
+  // ── Roll 오더 인치 미등록 경고 ──────────────────────────────
+  // 각 Roll 오더에 대해 coreInch + 기계마스터 조합으로 길이 조회 실패 시 경고
+  ;(function checkRollInchWarnings() {
+    var warnItems = []  // { sapOrderNo, sapItemNo, paperWidth, coreInch, machineName }
+    var seenKeys  = {}  // 중복 제거: machineNo+coreInch+bw
+    simOrders.forEach(function(o) {
+      if (!o._isRoll) return
+      var ci  = o.coreInch || 12  // 폴백 12인치
+      var bw  = o.basisWeight || 0
+      var mn  = o._machineNoResolved || o.machineNo || ''
+      var mObj = _machinesCache.find(function(m){ return m.machineNo === mn || m.machineNo === String(mn) }) || null
+      if (!mObj) return  // 기계 미조회 시 경고 생략
+      var rl = getRollLengthLimit(ci, bw, mObj)
+      if (!rl) {
+        var dedupeKey = mn + '_' + ci + '_' + bw
+        if (!seenKeys[dedupeKey]) {
+          seenKeys[dedupeKey] = true
+          warnItems.push({
+            sapOrderNo: o.sapOrderNo,
+            sapItemNo:  o.sapItemNo,
+            paperWidth: o.paperWidth,
+            coreInch:   ci,
+            bw:         bw,
+            machineName: mObj.machineName || (mn + '호기'),
+            fromDesc:   !!o.coreInch  // desc 파싱으로 얻은 경우 true
+          })
+        }
+      }
+    })
+    if (warnItems.length === 0) return
+    // 최대 3건 표시 후 "+ N건 더" 형식
+    var shown   = warnItems.slice(0, 3)
+    var extra   = warnItems.length - shown.length
+    var details = shown.map(function(w){
+      return w.machineName+' / '+w.bw+'g / '+w.coreInch+'인치'
+    }).join(', ')
+    var extraMsg = extra > 0 ? (' 외 '+extra+'건') : ''
+    setTimeout(function(){
+      toast('⚠ Roll 길이 미등록: '+details+extraMsg+' — 기계마스터에 해당 인치/평량 길이를 등록해 주세요.', 'warn')
+    }, 1200)
+  })()
 }
 
 function renderSimOrderTable(list) {
@@ -20440,9 +20490,22 @@ function getOrderTon(o) {
 //   생산 길이 = 해당 평량의 최대길이(또는 밀롤 적치용) ÷ 2
 // ─────────────────────────────────────────────────────────────────
 
+// ── desc/remark1 텍스트에서 지관 인치 추출 ─────────────────────
+// 패턴: "(3인치)", "(6인치)", "(12인치)", "3inch", "12INCH" 등
+// 지원 인치: 3, 6, 12 (그 외는 null 반환)
+// 우선순위: 명시된 인치값 → null (12인치 폴백은 호출측에서 처리)
+function extractCoreInchFromDesc(desc, remark) {
+  var src = ((desc || '') + ' ' + (remark || '')).toLowerCase()
+  // "12인치" 를 3인치보다 먼저 검사 (3인치가 부분 매칭될 수 있으므로)
+  if (/12\s*인치|12\s*inch/.test(src)) return 12
+  if (/6\s*인치|6\s*inch/.test(src))  return 6
+  if (/3\s*인치|3\s*inch/.test(src))  return 3
+  return null
+}
+
 // 기계 오브젝트에서 특정 평량의 lengthLimit 조회
 // ── 원지(Roll) 길이 기준 조회 ──────────────────────────────────
-// coreInch: 3 | 12 (오더의 coreInch 필드 — 추후 SAP API 연동)
+// coreInch: 3 | 6 | 12 (오더의 coreInch 필드 또는 desc 파싱)
 // basisWeightNum: 평량(g/m²)
 // 반환: { coreInch, basisWeight, maxLen } | null
 // ※ 정확 일치 우선, 없으면 평량 가장 가까운 값 반환
@@ -20455,7 +20518,37 @@ function getRollLengthLimit(coreInch, basisWeightNum, rollCache) {
   // rollCache가 기계 객체인 경우 처리
   var arr = null
   if (rollCache && rollCache.rollLimits3) {
-    arr = (inch <= 3) ? (rollCache.rollLimits3 || []) : (rollCache.rollLimits12 || rollCache.rollLimits3 || [])
+    // 6인치: rollLimits6 있으면 우선, 없으면 3인치와 12인치 중간 보간(평균)
+    if (inch === 6 && rollCache.rollLimits6 && rollCache.rollLimits6.length) {
+      arr = rollCache.rollLimits6
+    } else if (inch === 6) {
+      // rollLimits6 미등록 시: 3인치/12인치 각각 조회 후 평균으로 계산
+      var arr3  = rollCache.rollLimits3  || []
+      var arr12 = rollCache.rollLimits12 || arr3
+      // 정확 일치 or 근사 평량 탐색 헬퍼
+      function _findNearest(a, bwVal) {
+        if (!a || !a.length) return null
+        for (var _i = 0; _i < a.length; _i++) { if (Number(a[_i].basisWeight) === bwVal) return a[_i] }
+        var _b = null, _d = Infinity
+        for (var _j = 0; _j < a.length; _j++) {
+          var _df = Math.abs(Number(a[_j].basisWeight) - bwVal)
+          if (_df < _d) { _b = a[_j]; _d = _df }
+        }
+        return _b
+      }
+      var r3  = _findNearest(arr3,  bw)
+      var r12 = _findNearest(arr12, bw)
+      if (r3 && r12) {
+        var avgLen = Math.floor((r3.maxLen + r12.maxLen) / 2)
+        return { coreInch: 6, basisWeight: bw, maxLen: avgLen, _interpolated: true }
+      }
+      // 어느 한쪽만 있으면 그쪽 사용
+      if (r3)  return { coreInch: 6, basisWeight: bw, maxLen: r3.maxLen,  _interpolated: true }
+      if (r12) return { coreInch: 6, basisWeight: bw, maxLen: r12.maxLen, _interpolated: true }
+      return null
+    } else {
+      arr = (inch <= 3) ? (rollCache.rollLimits3 || []) : (rollCache.rollLimits12 || rollCache.rollLimits3 || [])
+    }
   } else {
     // 구버전 호환: coreInch 기반 flat 배열
     var flat = (Array.isArray(rollCache) && rollCache.length) ? rollCache : (_rollLengthCache || [])
@@ -21912,7 +22005,34 @@ function _buildComboCardHtml(combo) {
                 '<td style="padding:8px 8px;white-space:nowrap;font-family:monospace;font-size:13px;font-weight:700;color:'+itemColor+';letter-spacing:0.04em;">'+_itemDisp+'</td>'+
                 '<td style="padding:8px 8px;font-size:13px;'+customerColor+'">'+o.customerName+'</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+widthCellHtml+'</td>'+
-                '<td style="padding:8px 8px;text-align:right;font-size:14px;font-weight:800;color:var(--sim-qty-txt);">'+q+'</td>'+
+                '<td style="padding:8px 8px;text-align:right;">'+
+                  '<div style="font-size:14px;font-weight:800;color:var(--sim-qty-txt);">'+q+'</div>'+
+                  // Roll 오더: coreInch 뱃지 + 생산길이
+                  (o._isRoll ? (function(){
+                    var _ci = o.coreInch || 12
+                    var _rl = null
+                    try {
+                      var _mn = o._machineNoResolved || o.machineNo || ''
+                      var _mo = null
+                      for (var _mi2 = 0; _mi2 < (_mach||[]).length; _mi2++) { if (_mach[_mi2].machineNo === String(_mn)) { _mo = _mach[_mi2]; break } }
+                      if (_mo) _rl = getRollLengthLimit(_ci, Number(o.basisWeight)||0, _mo)
+                    } catch(e) {}
+                    var _inchColor = _ci === 3  ? '#fbbf24'
+                                   : _ci === 6  ? '#fb923c'
+                                   :              '#a78bfa'  // 12인치
+                    var _inchBg    = _ci === 3  ? '#1c1201'
+                                   : _ci === 6  ? '#1c0f00'
+                                   :              '#13092e'
+                    var _lenStr = _rl ? _rl.maxLen.toLocaleString()+'m' : '?m'
+                    var _lenColor = _rl ? '#34d399' : '#f87171'
+                    var _fromDesc = !!(o.coreInch)  // desc에서 파싱됐으면 동그라미 표시
+                    return '<div style="margin-top:3px;display:flex;align-items:center;gap:3px;justify-content:flex-end;flex-wrap:wrap;">'+
+                      '<span style="padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:'+_inchBg+';color:'+_inchColor+';border:1px solid '+_inchColor+'44;">'+_ci+'인치</span>'+
+                      '<span style="font-size:11px;font-weight:700;color:'+_lenColor+';">→ '+_lenStr+'</span>'+
+                      (!_rl ? '<span title="기계마스터 미등록 인치/평량" style="color:#f87171;font-size:10px;">⚠</span>' : '')+
+                    '</div>'
+                  })() : '')+
+                '</td>'+
                 '<td style="padding:8px 8px;text-align:right;">'+actualProdCell+'</td>'+
                 '<td style="padding:8px 8px;text-align:center;">'+renderPackBadge(o.packCode||'')+'</td>'+
                 '<td style="padding:8px 8px;font-family:monospace;font-size:14px;font-weight:700;color:'+matcodeColor+';white-space:nowrap;letter-spacing:0.07em;">'+(o.matCode||'-')+'</td>'+
