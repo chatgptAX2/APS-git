@@ -8861,8 +8861,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <input id="mc-filter-bw" class="inp" type="number" placeholder="80" min="0" oninput="mcFilterList()">
         </div>
         <div>
-          <label class="field-label">조합번호</label>
-          <input id="mc-filter-no" class="inp" type="text" placeholder="26101301" maxlength="8" oninput="mcFilterList()">
+          <label class="field-label">조합번호 / 비고</label>
+          <input id="mc-filter-no" class="inp" type="text" placeholder="조합번호 / 비고" maxlength="30" oninput="mcFilterList()">
         </div>
         <div>
           <label class="field-label">기간 (From)</label>
@@ -8979,10 +8979,15 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
         <!-- 신규 조합 입력 폼 -->
         <div id="mc-new-form" style="display:none;">
+
+          <!-- 오더 추가 섹션 (비고·취소·저장 통합) -->
           <div class="section-card" style="margin-bottom:10px;">
-            <div class="card-header" style="padding:10px 16px;">
-              <div class="card-label" style="color:#f59e0b;"><i class="fas fa-plus-circle" style="color:#f59e0b;"></i>신규 수기조합 생성</div>
-              <div style="margin-left:auto;display:flex;gap:6px;">
+            <div class="card-header" style="padding:10px 16px;flex-wrap:wrap;gap:6px;">
+              <div class="card-label"><i class="fas fa-search" style="color:#60a5fa;"></i>오더 검색 및 추가</div>
+              <span style="font-size:11px;color:var(--text-muted);">최대 4건 입력 후 일괄 조회·추가</span>
+              <div style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label class="field-label" style="white-space:nowrap;margin:0;font-size:11px;">비고</label>
+                <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모 (비고로 조합 검색 가능)" style="width:200px;font-size:12px;">
                 <button onclick="mcCancelNewForm()" style="padding:4px 12px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
                   <i class="fas fa-times"></i> 취소
                 </button>
@@ -8990,21 +8995,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                   <i class="fas fa-save"></i> 저장
                 </button>
               </div>
-            </div>
-            <!-- 비고 한 줄만 유지 -->
-            <div style="padding:10px 16px;border-bottom:1px solid var(--border);">
-              <div style="display:flex;align-items:center;gap:10px;">
-                <label class="field-label" style="white-space:nowrap;margin:0;">비고</label>
-                <input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" style="max-width:320px;">
-              </div>
-            </div>
-          </div>
-
-          <!-- 오더 추가 섹션 -->
-          <div class="section-card" style="margin-bottom:10px;">
-            <div class="card-header" style="padding:10px 16px;">
-              <div class="card-label"><i class="fas fa-search" style="color:#60a5fa;"></i>오더 검색 및 추가</div>
-              <span style="font-size:11px;color:var(--text-muted);margin-left:8px;">오더번호+항목번호를 최대 4건 입력 후 일괄 조회·추가</span>
             </div>
             <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
               <!-- 4행 일괄 입력 테이블 -->
@@ -11166,10 +11156,13 @@ function _mcBuildFilterQuery() {
 }
 
 function mcFilterList() {
-  // 프론트 필터 (즉각 반응) - 번호 필터는 클라이언트 사이드
-  const no = ((document.getElementById('mc-filter-no'))?.value || '').toLowerCase()
+  // 프론트 필터 (즉각 반응) - 번호/비고 필터는 클라이언트 사이드
+  const no = ((document.getElementById('mc-filter-no'))?.value || '').toLowerCase().trim()
   const filtered = no
-    ? _mcAllCombos.filter(c => (c.combo_no || '').toLowerCase().includes(no))
+    ? _mcAllCombos.filter(c =>
+        (c.combo_no || '').toLowerCase().includes(no) ||
+        (c.note     || '').toLowerCase().includes(no)
+      )
     : _mcAllCombos
   mcRenderList(filtered)
 }
@@ -11215,6 +11208,7 @@ function mcRenderList(list) {
       '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;" title="' + widthStr + '">' + widthStr + '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
+      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
     '</div>'
   }).join('')
 }
