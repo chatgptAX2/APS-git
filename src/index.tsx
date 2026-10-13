@@ -11226,7 +11226,7 @@ function mcRenderList(list) {
           parts.push(pw + '×' + dw + '+' + mi + '×' + (dw - 1))
           calc += pw * dw + mi * (dw - 1)
         } else {
-          parts.push(pw + '')
+          parts.push(pw + '')   // ×1 표기 생략
           calc += pw
         }
       })
@@ -11247,9 +11247,9 @@ function mcRenderList(list) {
         '<span style="margin-left:6px;font-weight:600;">' + bw + '</span>' +
         '<span style="margin-left:6px;color:var(--text-faint);">' + (c.order_count || 0) + '오더</span>' +
       '</div>' +
-      '<div style="font-size:10px;color:#f59e0b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + widthStr + '">' + widthStr + '</div>' +
+      '<div style="font-size:10px;color:#f59e0b;font-weight:600;word-break:break-all;white-space:normal;line-height:1.5;">' + widthStr + '</div>' +
       '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date + '</div>' +
-      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;min-width:0;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
+      (c.note ? '<div style="font-size:10px;color:#a78bfa;margin-top:3px;word-break:break-all;white-space:normal;" title="' + c.note.replace(/"/g,'&quot;') + '"><i class="fas fa-tag" style="margin-right:3px;font-size:9px;"></i>' + c.note + '</div>' : '') +
     '</div>'
   }).join('')
 }
