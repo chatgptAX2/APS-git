@@ -9002,6 +9002,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:28px;">#</th>
                     <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:30%;">판매오더번호</th>
                     <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);width:70px;">항목번호</th>
+                    <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:60px;">배폭</th>
                     <th style="padding:5px 8px;text-align:left;border:1px solid var(--border);">비고 <span style="font-size:10px;font-weight:400;color:var(--text-faint);">(비고로 조합 검색 가능)</span></th>
                     <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:32px;"></th>
                   </tr>
@@ -9011,6 +9012,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">1</td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key==='Enter')mcBatchSearch()"></td>
+                    <td style="border:1px solid var(--border);padding:2px 4px;text-align:center;"><select class="inp mc-batch-dw" style="font-size:12px;padding:2px 4px;width:100%;cursor:pointer;"><option value="1">&times;1</option><option value="2">&times;2</option><option value="3">&times;3</option><option value="4">&times;4</option></select></td>
                     <td style="border:1px solid var(--border);padding:2px 4px;"><input id="mc-new-note" class="inp" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>
                     <td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"></td>
                   </tr>
@@ -11400,6 +11402,7 @@ function mcBatchAddRow() {
     '<td style="text-align:center;border:1px solid var(--border);padding:3px 4px;color:var(--text-faint);font-size:11px;">' + idx + '</td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-orderno" type="text" placeholder="판매오더번호" maxlength="20" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-itemno" type="text" placeholder="항목" maxlength="10" style="width:100%;font-size:12px;" onkeydown="if(event.key===&quot;Enter&quot;)mcBatchSearch()"></td>' +
+    '<td style="border:1px solid var(--border);padding:2px 4px;text-align:center;"><select class="inp mc-batch-dw" style="font-size:12px;padding:2px 4px;width:100%;cursor:pointer;"><option value="1">&times;1</option><option value="2">&times;2</option><option value="3">&times;3</option><option value="4">&times;4</option></select></td>' +
     '<td style="border:1px solid var(--border);padding:2px 4px;"><input class="inp mc-batch-note" type="text" placeholder="선택 메모" maxlength="100" style="width:100%;font-size:12px;"></td>' +
     '<td style="text-align:center;border:1px solid var(--border);padding:2px 4px;"><button onclick="mcBatchRemoveRow(this)" style="padding:1px 6px;font-size:10px;border-radius:3px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;"><i class="fas fa-times"></i></button></td>'
   tbody.appendChild(tr)
@@ -11429,9 +11432,11 @@ async function mcBatchSearch() {
   rows.forEach(function(r) {
     const onEl = r.querySelector('.mc-batch-orderno')
     const inEl = r.querySelector('.mc-batch-itemno')
+    const dwEl = r.querySelector('.mc-batch-dw')
     const on = onEl ? onEl.value.trim() : ''
     const it = inEl ? inEl.value.trim() : ''
-    if (on) inputs.push({ sapOrderNo: on, sapItemNo: it })
+    const dw = dwEl ? parseInt(dwEl.value, 10) || 1 : 1
+    if (on) inputs.push({ sapOrderNo: on, sapItemNo: it, doubleWidth: dw })
   })
 
   if (!inputs.length) { toast('판매오더번호를 1건 이상 입력하세요.', 'info'); return }
@@ -11497,6 +11502,7 @@ async function mcBatchSearch() {
 
       const c = getConstraints()
       const defaultMimi = c.mimi || 30
+      const dw = inp.doubleWidth || 1
 
       _mcNewOrders.push({
         orderId:       o.orderId,
@@ -11513,8 +11519,8 @@ async function mcBatchSearch() {
         packCode:      o.packCode      || '',
         matCode:       o.matCode       || '',
         plant:         o.plant         || '',
-        doubleWidth:   1,
-        mimi:          defaultMimi,
+        doubleWidth:   dw,
+        mimi:          dw >= 2 ? defaultMimi : defaultMimi,  // ×2이상도 기본 미미 설정
         forceMimi:     false,
       })
       addedCount++
@@ -11635,15 +11641,20 @@ function mcRenderNewSummary() {
 
   const c = getConstraints()
 
-  // 기계 최대폭 조회 — 시뮬레이션과 동일하게 getConstraints() 값 우선
+  // 기계 최대폭·최소폭 조회 — 시뮬레이션과 동일하게 getConstraints() 값 우선
   var maxW = machineNo === '2' ? c.m2Max
            : machineNo === '3' ? c.m3Max
+           : 0
+  var minW = machineNo === '2' ? (c.m2Min || 0)
+           : machineNo === '3' ? (c.m3Min || 0)
            : 0
   if (!maxW) {
     // fallback: _machinesCache
     for (var mi = 0; mi < (_machinesCache || []).length; mi++) {
       if (String(_machinesCache[mi].machineNo) === String(machineNo)) {
-        maxW = _machinesCache[mi].maxWidth || 0; break
+        maxW = _machinesCache[mi].maxWidth || 0
+        if (!minW) minW = _machinesCache[mi].minWidth || 0
+        break
       }
     }
   }
@@ -11672,8 +11683,9 @@ function mcRenderNewSummary() {
 
   sumEl.innerHTML =
     (machineNo ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);"><b>' + machineNo + '호기</b></span>' : '') +
+    (machineNo && minW ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">최소폭: <b>' + minW.toLocaleString() + 'mm</b></span>' : '') +
+    (machineNo && maxW ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">최대폭: <b>' + maxW.toLocaleString() + 'mm</b></span>' : '') +
     '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">합계지폭: <b style="color:#f59e0b;">' + jumboW.toLocaleString() + 'mm</b></span>' +
-    (machineNo ? '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid var(--border);">최대폭: <b>' + maxW.toLocaleString() + 'mm</b></span>' : '') +
     '<span style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--bg-input);border:1px solid ' + lossColor + '55;color:' + lossColor + ';">Loss: <b>' + lossRate.toFixed(1) + '%</b></span>'
 }
 
