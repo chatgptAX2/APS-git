@@ -10416,9 +10416,7 @@ let allOrders = []
 let importResult = []
 let selectedImport = new Set()
 
-/* ══════════════════════════════════════
-   테마 관리
-══════════════════════════════════════ */
+// 테마 관리
 const PAGE_NAMES = {
   'dashboard'     : '대시보드',
   'order-import'  : '판매오더 불러오기',
@@ -10441,9 +10439,7 @@ const PAGE_NAMES = {
   'sync-config'   : '동기화 설정',
 }
 
-/* ══════════════════════════════════════
-   RFC 통신결과 탭 전환
-══════════════════════════════════════ */
+// RFC 통신결과 탭 전환
 var _rfcAllTabs = ['import','send','sync-mat','sync-customer','sync-papertype','sync-salesorder','sync-productionorder']
 var _rfcSyncTargetInfo = {
   'sync-mat':             { label: '자재마스터',   icon: 'fa-boxes',        color: '#6366f1', target: 'mat' },
@@ -10462,9 +10458,7 @@ function switchRfcTab(tab) {
   })
 }
 
-/* ══════════════════════════════════════
-   RFC 통신결과 로드
-══════════════════════════════════════ */
+// RFC 통신결과 로드
 async function loadRfcLog() {
   const timer = _showDataLoading('RFC 연동 이력을 불러오는 중...')
   try {
@@ -10630,16 +10624,12 @@ async function loadRfcLog() {
   }
 }
 
-/* ══════════════════════════════════════
-   지폭조합 조회 (sim-history)
-══════════════════════════════════════ */
+// 지폭조합 조회 (sim-history)
 let _shAllSessions  = []    // 전체 세션 캐시 (필터용)
 let _shCurrentCode  = ''    // 현재 디테일에서 선택된 세션코드
 let _shCurrentSess  = null  // 현재 선택된 세션 헤더 객체
 
-/* ══════════════════════════════════════════════════════════
-   조합 학습 패턴 관리
-══════════════════════════════════════════════════════════ */
+// 조합 학습 패턴 관리
 var _cpPatterns = []
 
 async function loadComboPatterns() {
@@ -10878,7 +10868,7 @@ async function loadSimHistory() {
 
     // 시뮬 세션 + 수기조합 합산
     const combined = _shAllSessions.concat(mcCombos)
-    ;(window as any).__shCombined = combined  // 필터 함수에서 사용
+    ;window.__shCombined = combined  // 필터 함수에서 사용
 
     // 요약 통계 (수기조합 포함)
     const total   = combined.length
@@ -10917,14 +10907,14 @@ function renderSimHistoryTable(list) {
 
   tbody.innerHTML = list.map((h, idx) => {
     // ── 수기조합 행 ──────────────────────────────────────────────
-    if ((h as any)._isManual) {
-      const lossRate = (h as any).lossRate || 0
+    if (h._isManual) {
+      const lossRate = h.lossRate || 0
       const lossColor = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
       const machine2 = h.machineNo ? h.machineNo + '호기' : '-'
       const bw2      = h.basisWeight ? h.basisWeight + 'g' : '-'
       return '<tr style="cursor:pointer;background:rgba(245,158,11,0.04);" ' +
         'data-simcode="'+h.simCode+'" ' +
-        'onclick="mcSelectFromHistory(\''+h.simCode+'\')" title="수기조합 클릭 → 수기등록 페이지로 이동">' +
+        'onclick="mcSelectFromHistory(&quot;'+h.simCode+'&quot;)" title="수기조합 클릭 → 수기등록 페이지로 이동">' +
         '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
         '<td>' +
           '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;letter-spacing:.3px;">' + h.simCode + '</span>' +
@@ -10940,7 +10930,7 @@ function renderSimHistoryTable(list) {
         '<td style="font-size:11px;color:var(--text-muted);">' + (h.confirmedAt || '-') + '</td>' +
         '<td style="font-size:11px;color:var(--text-muted);">-</td>' +
         '<td class="center">' +
-          '<button onclick="event.stopPropagation();mcSelectFromHistory(\''+h.simCode+'\')" ' +
+          '<button onclick="event.stopPropagation();mcSelectFromHistory(&quot;'+h.simCode+'&quot;)" ' +
             'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b55;background:transparent;color:#f59e0b;cursor:pointer;" title="수기등록 페이지에서 보기">' +
             '<i class="fas fa-external-link-alt"></i>' +
           '</button>' +
@@ -11116,7 +11106,7 @@ function applySimHistoryFilter() {
   const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
 
   // _shCombined: 시뮬 세션 + 수기조합 합산 목록 (loadSimHistory에서 갱신)
-  let source = (window as any).__shCombined || _shAllSessions
+  let source = window.__shCombined || _shAllSessions
   let filtered = source
   if (status) {
     if (status === 'MANUAL') {
@@ -11135,14 +11125,12 @@ function applySimHistoryFilter() {
 function resetSimHistoryFilter() {
   const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date']
   ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
-  const source = (window as any).__shCombined || _shAllSessions
+  const source = window.__shCombined || _shAllSessions
   renderSimHistoryTable(source)
   closeSimHistoryDetail()
 }
 
-/* ══════════════════════════════════════════════════════════════
-   지폭조합 수기등록 페이지 JS
-══════════════════════════════════════════════════════════════ */
+// 지폭조합 수기등록 페이지 JS
 
 var _mcAllCombos = []       // 수기조합 전체 목록 캐시
 var _mcCurrentNo = ''       // 현재 선택된 조합번호
@@ -11169,11 +11157,11 @@ async function loadManualComboPage() {
 }
 
 function _mcBuildFilterQuery() {
-  const machine  = (document.getElementById('mc-filter-machine') as HTMLSelectElement)?.value || ''
-  const bw       = (document.getElementById('mc-filter-bw') as HTMLInputElement)?.value || ''
-  const no       = (document.getElementById('mc-filter-no') as HTMLInputElement)?.value.trim() || ''
-  const dateFrom = (document.getElementById('mc-filter-date-from') as HTMLInputElement)?.value || ''
-  const dateTo   = (document.getElementById('mc-filter-date-to') as HTMLInputElement)?.value || ''
+  const machine  = document.getElementById('mc-filter-machine')?.value || ''
+  const bw       = document.getElementById('mc-filter-bw')?.value || ''
+  const no       = document.getElementById('mc-filter-no')?.value.trim() || ''
+  const dateFrom = document.getElementById('mc-filter-date-from')?.value || ''
+  const dateTo   = document.getElementById('mc-filter-date-to')?.value || ''
   const p = new URLSearchParams()
   if (machine)  p.set('machineNo',   machine)
   if (bw)       p.set('basisWeight', bw)
@@ -11184,7 +11172,7 @@ function _mcBuildFilterQuery() {
 
 function mcFilterList() {
   // 프론트 필터 (즉각 반응) - 번호 필터는 클라이언트 사이드
-  const no = ((document.getElementById('mc-filter-no') as HTMLInputElement)?.value || '').toLowerCase()
+  const no = ((document.getElementById('mc-filter-no'))?.value || '').toLowerCase()
   const filtered = no
     ? _mcAllCombos.filter(c => (c.combo_no || '').toLowerCase().includes(no))
     : _mcAllCombos
@@ -11193,7 +11181,7 @@ function mcFilterList() {
 
 function mcResetFilter() {
   const ids = ['mc-filter-machine','mc-filter-bw','mc-filter-no','mc-filter-date-from','mc-filter-date-to']
-  ids.forEach(id => { const el = document.getElementById(id) as HTMLInputElement; if (el) el.value = '' })
+  ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
   mcRenderList(_mcAllCombos)
   mcShowEmpty()
 }
@@ -11218,9 +11206,9 @@ function mcRenderList(list) {
     const lossColor  = c.loss_rate >= 5 ? '#f87171' : c.loss_rate >= 2 ? '#f59e0b' : '#34d399'
     const date       = c.created_at ? c.created_at.slice(0, 10) : ''
 
-    return '<div onclick="mcSelectCombo(\'' + c.combo_no + '\')" style="padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
+    return '<div onclick="mcSelectCombo(&quot;' + c.combo_no + '&quot;)" style="padding:10px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
       (isActive ? 'background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;' : 'border-left:3px solid transparent;') +
-      '" onmouseover="if(!this.classList.contains(\'mc-active\'))this.style.background=\'var(--bg-hover)\'" onmouseout="if(!this.classList.contains(\'mc-active\'))this.style.background=\'\'">' +
+      '" onmouseover="if(!this.classList.contains(&quot;mc-active&quot;))this.style.background=&quot;var(--bg-hover)&quot;" onmouseout="if(!this.classList.contains(&quot;mc-active&quot;))this.style.background=&quot;&quot;">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">' +
         '<span style="font-family:monospace;font-weight:800;font-size:13px;color:#f59e0b;">' + c.combo_no + '</span>' +
         '<span style="font-size:10px;color:' + lossColor + ';font-weight:700;">Loss ' + (c.loss_rate||0).toFixed(1) + '%</span>' +
@@ -11246,13 +11234,13 @@ async function mcSelectCombo(no) {
   // 좌측 리스트 active 표시 갱신
   const items = document.querySelectorAll('#mc-combo-list > div')
   items.forEach(item => {
-    const isThis = item.textContent && item.querySelector('span') && (item.querySelector('span') as HTMLElement).textContent === no
+    const isThis = item.textContent && item.querySelector('span') && (item.querySelector('span')).textContent === no
     if (isThis) {
-      ;(item as HTMLElement).style.background = 'rgba(245,158,11,0.1)'
-      ;(item as HTMLElement).style.borderLeft = '3px solid #f59e0b'
+      ;(item).style.background = 'rgba(245,158,11,0.1)'
+      ;(item).style.borderLeft = '3px solid #f59e0b'
     } else {
-      ;(item as HTMLElement).style.background = ''
-      ;(item as HTMLElement).style.borderLeft = '3px solid transparent'
+      ;(item).style.background = ''
+      ;(item).style.borderLeft = '3px solid transparent'
     }
   })
   // 신규 폼 숨기기
@@ -11362,12 +11350,12 @@ function mcOpenNewForm() {
   // 좌측 active 표시 해제
   const items = document.querySelectorAll('#mc-combo-list > div')
   items.forEach(item => {
-    ;(item as HTMLElement).style.background = ''
-    ;(item as HTMLElement).style.borderLeft = '3px solid transparent'
+    ;(item).style.background = ''
+    ;(item).style.borderLeft = '3px solid transparent'
   })
   // 입력 폼 초기화
-  ;(['mc-new-machine','mc-new-bw','mc-new-plant','mc-new-note','mc-search-order-no','mc-search-item-no'] as string[]).forEach(id => {
-    const el = document.getElementById(id) as HTMLInputElement
+  ;(['mc-new-machine','mc-new-bw','mc-new-plant','mc-new-note','mc-search-order-no','mc-search-item-no']).forEach(id => {
+    const el = document.getElementById(id)
     if (el) el.value = ''
   })
   const srEl = document.getElementById('mc-search-result')
@@ -11395,8 +11383,8 @@ function mcNewMachineChange() {
 
 // ── 오더 검색 ──────────────────────────────────────────
 async function mcSearchOrder() {
-  const orderNo = (document.getElementById('mc-search-order-no') as HTMLInputElement)?.value.trim()
-  const itemNo  = (document.getElementById('mc-search-item-no')  as HTMLInputElement)?.value.trim()
+  const orderNo = (document.getElementById('mc-search-order-no'))?.value.trim()
+  const itemNo  = (document.getElementById('mc-search-item-no') )?.value.trim()
   if (!orderNo) { toast('판매오더번호를 입력하세요.', 'info'); return }
 
   const srEl = document.getElementById('mc-search-result')
@@ -11456,14 +11444,14 @@ async function mcSearchOrder() {
       '</tbody></table></div>'
 
     // 검색결과 임시 저장
-    ;(window as any).__mcSearchCache = orders
+    ;window.__mcSearchCache = orders
   } catch(e) {
     srEl.innerHTML = '<div style="padding:10px;font-size:12px;color:#f87171;"><i class="fas fa-exclamation-circle"></i> 검색 실패: ' + e.message + '</div>'
   }
 }
 
 function mcAddSearchedOrder(orderId) {
-  const cache = (window as any).__mcSearchCache || []
+  const cache = window.__mcSearchCache || []
   const o = cache.find(x => x.orderId === orderId)
   if (!o) { toast('오더를 찾을 수 없습니다.', 'warn'); return }
 
@@ -11553,8 +11541,8 @@ function mcRenderNewOrderTable() {
 }
 
 function mcRenderNewSummary() {
-  const machineNo = (document.getElementById('mc-new-machine') as HTMLSelectElement)?.value || ''
-  const bwInput   = Number((document.getElementById('mc-new-bw') as HTMLInputElement)?.value || 0)
+  const machineNo = (document.getElementById('mc-new-machine'))?.value || ''
+  const bwInput   = Number((document.getElementById('mc-new-bw'))?.value || 0)
   const bwVal     = bwInput || (_mcNewOrders[0]?.basisWeight || 0)
 
   // 기계 최대폭 조회
@@ -11592,10 +11580,10 @@ function mcRenderNewSummary() {
 
 // ── 신규 조합 저장 ──────────────────────────────────────
 async function mcSaveNewCombo() {
-  const machineNo = (document.getElementById('mc-new-machine') as HTMLSelectElement)?.value || ''
-  const bwVal     = Number((document.getElementById('mc-new-bw') as HTMLInputElement)?.value || 0)
-  const plant     = (document.getElementById('mc-new-plant') as HTMLInputElement)?.value.trim() || ''
-  const note      = (document.getElementById('mc-new-note')  as HTMLInputElement)?.value.trim() || ''
+  const machineNo = (document.getElementById('mc-new-machine'))?.value || ''
+  const bwVal     = Number((document.getElementById('mc-new-bw'))?.value || 0)
+  const plant     = (document.getElementById('mc-new-plant'))?.value.trim() || ''
+  const note      = (document.getElementById('mc-new-note') )?.value.trim() || ''
 
   if (!machineNo) { toast('호기를 선택하세요.', 'warn'); return }
   if (!_mcNewOrders.length) { toast('오더를 1건 이상 추가하세요.', 'warn'); return }
@@ -11641,7 +11629,7 @@ async function mcSaveNewCombo() {
 // ── 조합 삭제 ──────────────────────────────────────────
 async function mcDeleteCombo() {
   if (!_mcCurrentNo) { toast('삭제할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\n\n삭제하면 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까? 삭제하면 포함된 오더들이 미배치 상태로 복원됩니다.')) return
 
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo, { method: 'DELETE' })
@@ -11875,9 +11863,7 @@ function initSidebar() {
   } catch(e){}
 }
 
-/* ══════════════════════════════════════
-   페이지 전환
-══════════════════════════════════════ */
+// 페이지 전환
 const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','manual-combo','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
 
 function goPage(p) {
@@ -11914,23 +11900,17 @@ function goPage(p) {
   syncAiPanel(p)
 }
 
-/* ══════════════════════════════════════
-   날짜 입력 — 듀얼 필드 패턴
-   구조: [type=text 표시용] + [type=date 숨김 실제값]
-   - 사용자는 text 필드에 20260801 또는 2026-08-01 입력
-   - blur/Enter 시 YYYY-MM-DD 로 변환 → 숨김 date 필드(.value)에 세팅
-   - 필터/API는 숨김 date 필드 id (_date 접미사) 의 .value 를 읽음
-   - type="date" 의 브라우저 유효성·캘린더 피커 완전 유지
-   HTML 구조 예시:
-     <div class="date-input-wrap">
-       <input type="text"  id="FOO_txt" ...>
-       <input type="date"  id="FOO"     style="display:none">
-     </div>
-══════════════════════════════════════ */
+// ══════════════════════════════════════
+// 날짜 입력 — 듀얼 필드 패턴
+// 구조: [type=text 표시용] + [type=date 숨김 실제값]
+// - 사용자는 text 필드에 20260801 또는 2026-08-01 입력
+// - blur/Enter 시 YYYY-MM-DD 로 변환 → 숨김 date 필드(.value)에 세팅
+// - 필터/API는 숨김 date 필드 id (_date 접미사) 의 .value 를 읽음
+// - type="date" 의 브라우저 유효성·캘린더 피커 완전 유지
+// HTML 구조 예시: div.date-input-wrap > input[text] + input[date hidden]
+//
 
-/* ══════════════════════════════════════════════════════════
-   판매오더번호 복수선택 모달
-══════════════════════════════════════════════════════════ */
+// 판매오더번호 복수선택 모달
 
 // 최종 적용된 오더번호 배열 (전역)
 var _selectedOrderNos = []
@@ -12114,7 +12094,7 @@ document.getElementById('order-no-modal') && document.getElementById('order-no-m
   if (e.target === this) closeOrderNoModal()
 })
 
-/* ══════════════════════════════════════════════════════════ */
+//
 
 function _dateRawKey(el, e) {
   if (e.key === 'Enter') { e.preventDefault(); _dateApply(el) }
@@ -12175,13 +12155,13 @@ function _dateApply(txtEl) {
 // 하위 호환 — 단독 text 필드(data-target 없고 _date 형제도 없는 경우)
 function autoDateFormat(el) { _dateApply(el) }
 
-/* ══════════════════════════════════════════════════════════════════
-   공통 날짜 캘린더 팝업
-   사용법: <button onclick="_calOpen(this,'input-id')">📅</button>
-   - 아이콘 버튼 클릭 → 팝업 오픈, 해당 input에 YYYY-MM-DD 입력
-   - 토요일: 파란색, 일요일: 빨간색
-   - 공휴일: Google Calendar API 연동 후 빨간색 (준비 중)
-══════════════════════════════════════════════════════════════════ */
+// ══════════════════════════════════════════════════════════════════
+// 공통 날짜 캘린더 팝업
+// 사용법: _calOpen(btn, 'input-id')
+// - 아이콘 버튼 클릭 → 팝업 오픈, 해당 input에 YYYY-MM-DD 입력
+// - 토요일: 파란색, 일요일: 빨간색
+// - 공휴일: Google Calendar API 연동 후 빨간색 (준비 중)
+//
 var _calTargetId = ''      // 현재 팝업이 연결된 input id
 var _calYear     = 2026
 var _calMonth    = 1       // 1-based
@@ -12505,9 +12485,7 @@ document.addEventListener('mousedown', function(e) {
   }
 })
 
-/* ══════════════════════════════════════
-   토스트
-══════════════════════════════════════ */
+// 토스트
 function toast(msg, type='ok') {
   const t = document.getElementById('toast')
   t.textContent = msg; t.className = 'show '+type
@@ -12568,9 +12546,7 @@ function alertModal(title, msg) {
   }
 }
 
-/* ══════════════════════════════════════
-   대시보드
-══════════════════════════════════════ */
+// 대시보드
 async function loadDashboard() {
   const timer = _showDataLoading('대시보드 데이터를 불러오는 중...')
   try {
@@ -12588,9 +12564,7 @@ async function loadDashboard() {
   }
 }
 
-/* ══════════════════════════════════════
-   판매오더 불러오기 — RFC 조회
-══════════════════════════════════════ */
+// 판매오더 불러오기 — RFC 조회
 function resetImportFilter() {
   ['fi-plant','fi-orderType','fi-sapOrderNo','fi-machineNo',
    'fi-dateFrom','fi-dateTo','fi-createdBy',
@@ -12933,9 +12907,7 @@ async function saveSelected() {
   }
 }
 
-/* ══════════════════════════════════════
-   판매오더 조회
-══════════════════════════════════════ */
+// 판매오더 조회
 // 평량 datalist 동적 업데이트 (실제 데이터에서 추출)
 function updateBwDatalist(orders) {
   const bws = [...new Set(orders.map(o => o.basisWeight).filter(Boolean))].sort((a,b)=>a-b)
@@ -13290,9 +13262,7 @@ function renderListPage() {
   }).join('')
 }
 
-/* ══════════════════════════════════════
-   예외처리
-══════════════════════════════════════ */
+// 예외처리
 function openExclude(id) {
   document.getElementById('excl-id').value    = id
   document.getElementById('excl-reason').value = ''
@@ -13317,9 +13287,7 @@ async function doInclude(id) {
   else alertModal('오류', d.message||'오류')
 }
 
-/* ══════════════════════════════════════
-   CSV 내보내기
-══════════════════════════════════════ */
+// CSV 내보내기
 function exportCsv() {
   const rows = [['오더번호','항목','오더유형','납품처','호기','평량','지폭','수량TON','수량R','수량SOK','납기일','상태']]
   allOrders.forEach(o => rows.push([
@@ -13335,9 +13303,7 @@ function exportCsv() {
   toast('CSV 다운로드 완료','ok')
 }
 
-/* ══════════════════════════════════════
-   생산오더 조회
-══════════════════════════════════════ */
+// 생산오더 조회
 let allProdOrders = []
 
 async function loadProdList() {
@@ -13448,9 +13414,7 @@ function exportProdCsv() {
   toast('CSV 다운로드 완료','ok')
 }
 
-/* ══════════════════════════════════════
-   생산오더 취소
-══════════════════════════════════════ */
+// 생산오더 취소
 let cancelOrders   = []
 let selectedCancel = new Set()
 
@@ -13649,9 +13613,7 @@ function closeCancelResultModal() {
   if (m) m.classList.remove('show')
 }
 
-/* ══════════════════════════════════════
-   점보롤 생산오더 목록
-══════════════════════════════════════ */
+// 점보롤 생산오더 목록
 let jumboAllData = []
 
 async function loadJumboList() {
@@ -13790,13 +13752,9 @@ async function cancelJumboOrder(id) {
   }
 }
 
-/* ══════════════════════════════════════
-   기계 마스터
-══════════════════════════════════════ */
+// 기계 마스터
 
-/* ══════════════════════════════════════
-   자재 마스터
-══════════════════════════════════════ */
+// 자재 마스터
 async function loadMatMaster(reset) {
   if (reset) {
     var qEl = document.getElementById('mat-q')
@@ -13889,14 +13847,10 @@ async function loadMatMaster(reset) {
   }
 }
 
-/* ══════════════════════════════════════════════════════════
-   오더유형 관리 — CRUD
-══════════════════════════════════════════════════════════ */
+// 오더유형 관리 — CRUD
 var _otEditCode = null  // null이면 신규, 값 있으면 수정 모드
 
-/* ══════════════════════════════════════
-   거래처 마스터 조회
-══════════════════════════════════════ */
+// 거래처 마스터 조회
 var _customerAllRows = []
 
 async function loadCustomerMaster(forceRefresh) {
@@ -13980,9 +13934,7 @@ async function loadCustomerMaster(forceRefresh) {
   }
 }
 
-/* ══════════════════════════════════════
-   지종 마스터 조회
-══════════════════════════════════════ */
+// 지종 마스터 조회
 var _paperTypeAllRows = []
 
 async function loadPaperTypeMaster(forceRefresh) {
@@ -14038,9 +13990,7 @@ async function loadPaperTypeMaster(forceRefresh) {
   }
 }
 
-/* ══════════════════════════════════════
-   국가 마스터 조회
-══════════════════════════════════════ */
+// 국가 마스터 조회
 var _countryAllRows = []
 
 async function loadCountryMaster(forceRefresh) {
@@ -14356,9 +14306,7 @@ async function confirmDeleteOrderType() {
   }
 }
 
-/* ══════════════════════════════════════════════════════════
-   동기화 설정 — RFC 설정 저장 + 수동 동기화
-══════════════════════════════════════════════════════════ */
+// 동기화 설정 — RFC 설정 저장 + 수동 동기화
 var _syncTargetMap = {
   mat:             { label: '자재마스터', icon: 'fa-boxes',        color: '#6366f1' },
   customer:        { label: '거래처',     icon: 'fa-building',     color: '#3b82f6' },
@@ -14500,9 +14448,7 @@ async function runManualSync(target) {
   }
 }
 
-/* ══════════════════════════════════════════════════════════════
-   동기화 설정 — 탭 전환
-══════════════════════════════════════════════════════════════ */
+// 동기화 설정 — 탭 전환
 var _syncCurrentTab  = 'config'
 var _syncConfigCache = {}   // { mat: {func_name, interface_table, dup_strategy, ...}, ... }
 function switchSyncTab(tab) {
@@ -14521,9 +14467,7 @@ function switchSyncTab(tab) {
   if (tab === 'history') loadSyncHistory()
 }
 
-/* ══════════════════════════════════════════════════════════════
-   배치 스케줄 관리
-══════════════════════════════════════════════════════════════ */
+// 배치 스케줄 관리
 var _batchSchedules = []
 
 var _syncTargetLabels = { mat: '자재마스터', customer: '거래처', papertype: '지종', salesorder: '판매오더', productionorder: '생산오더' }
@@ -14831,10 +14775,10 @@ async function loadSyncHistory() {
   }
 }
 
-/* ══════════════════════════════════════════════════════════════
-   엑셀 파라미터 업로드 — openExcelParamUpload / previewExcelParam
-   / applyExcelParam / closeExcelParamModal / handleExcelParamFile
-══════════════════════════════════════════════════════════════ */
+// ══════════════════════════════════════════════════════════════
+// 엑셀 파라미터 업로드 — openExcelParamUpload / previewExcelParam
+// / applyExcelParam / closeExcelParamModal / handleExcelParamFile
+//
 var _excelParamTarget = null   // 현재 업로드 대상 ('mat'|'customer'|'papertype'|'salesorder')
 var _excelParamParsed = null   // 파싱된 JSON 객체
 
@@ -15841,9 +15785,7 @@ async function confirmDeleteMachine() {
   }
 }
 
-/* ══════════════════════════════════════
-   제약조건 설정
-══════════════════════════════════════ */
+// 제약조건 설정
 // 기본값 정의
 const CONSTRAINT_DEFAULTS = {
   'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
@@ -16321,9 +16263,7 @@ function onStockCheckChange() {
   }
 }
 
-/* ══════════════════════════════════════
-   예외 오더 분리 규칙 그룹 관리
-══════════════════════════════════════ */
+// 예외 오더 분리 규칙 그룹 관리
 var _excGroupList = []    // 그룹 목록 캐시
 var _excGroupActiveId = 1  // 현재 활성 그룹 ID
 
@@ -16613,9 +16553,7 @@ function excGroupDeleteGroup(groupInfo) {
     .catch(function(){ alertModal('오류', '삭제 중 오류가 발생했습니다.') })
 }
 
-/* ══════════════════════════════════════
-   예외 오더 분리 규칙 관리
-══════════════════════════════════════ */
+// 예외 오더 분리 규칙 관리
 var _excRules = []  // DB Row를 snake_case → camelCase로 매핑한 캐시 배열
 // DB row → 프론트엔드 객체 변환
 function _excRowToRule(row) {
@@ -17620,9 +17558,7 @@ function getConstraints() {
   }
 }
 
-/* ══════════════════════════════════════
-   AI 채팅 어시스턴트
-══════════════════════════════════════ */
+// AI 채팅 어시스턴트
 let aiChatHistory = []   // { role:'user'|'assistant', content:'' }
 let aiStreaming   = false
 
@@ -17940,9 +17876,7 @@ function clearAiChat() {
   toast('대화가 초기화되었습니다.','info')
 }
 
-/* ══════════════════════════════════════════
-   AI 재조합 — 파라미터 파싱 + 실행
-══════════════════════════════════════════ */
+// AI 재조합 — 파라미터 파싱 + 실행
 var _aiRecombineParams = null   // 마지막으로 파싱된 재조합 파라미터
 
 function hideAiRecombineBar() {
@@ -18131,9 +18065,7 @@ function aiInputResize(el) {
   el.style.height = Math.min(el.scrollHeight, 140) + 'px'
 }
 
-/* ══════════════════════════════════════
-   지폭조합 시뮬레이션
-══════════════════════════════════════ */
+// 지폭조합 시뮬레이션
 // 시뮬레이션 상태: 'idle' | 'generated' | 'confirmed' | 'ordered'
 let simState = 'idle'
 let simOrders = []      // 현재 시뮬레이션 대상 오더
@@ -18163,9 +18095,7 @@ var _mcTab = 'unassigned'          // 좌측 오더 목록 탭: 'unassigned'=미
 var _snapUnassigned = null         // 모달 열릴 때 simUnassigned 스냅샷 (취소 시 원복용)
 var _snapCombos = null             // 모달 열릴 때 simCombos 스냅샷 (취소 시 원복용)
 
-/* ══════════════════════════════════════════
-   시뮬레이션 — 제약조건 세트 & exc그룹 연동
-══════════════════════════════════════════ */
+// 시뮬레이션 — 제약조건 세트 & exc그룹 연동
 
 // 조합유형 라디오 변경 핸들러
 function onSimComboTypeChange(val) {
@@ -23679,7 +23609,7 @@ function mcAddOrder(orderId) {
     })
     if (dupExists) {
       var _dupLabel = inOrderNo + (inItemNo ? '/' + inItemNo : '')
-      toast('이미 조합 구성에 포함된 항목입니다. (' + _dupLabel + ')\n동일 항목을 여러 폭에 배치하려면 배폭(×2/×3/×4) 버튼을 사용하세요.', 'warn')
+      toast('이미 조합 구성에 포함된 항목입니다. (' + _dupLabel + ') 동일 항목을 여러 폭에 배치하려면 배폭(×2/×3/×4) 버튼을 사용하세요.', 'warn')
       return
     }
   }
@@ -24472,9 +24402,7 @@ function renderJumboOrders(list) {
   }
 }
 
-/* ══════════════════════════════════════
-   헬퍼
-══════════════════════════════════════ */
+// 헬퍼
 function renderOrderTypeBadge(t) {
   const m = {내수:'b-domestic',수출:'b-export',일본수출:'b-japan',특수지:'b-special'}
   return '<span class="badge '+(m[t]||'b-domestic')+'">'+t+'</span>'
@@ -24505,9 +24433,7 @@ function renderCoreInchBadge(coreInch, packCode, prodType) {
   return '<span style="font-size:11px;font-weight:500;padding:2px 7px;border-radius:4px;background:var(--bg-input);color:var(--text-faint);border:1px solid var(--border);white-space:nowrap;" title="미등록 — 기본값 12인치 적용">12″ 기본</span>'
 }
 
-/* ══════════════════════════════════════
-   초기화
-══════════════════════════════════════ */
+// 초기화
 initTheme()
 initSidebar()
 _populateOrderTypeSelects()  // 앱 시작 시 오더유형 드롭다운 동적 세팅
