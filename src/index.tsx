@@ -8758,6 +8758,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
             <option value="SENT">SAP전송</option>
+            <option value="MANUAL">수기조합</option>
           </select>
         </div>
         <div>
@@ -10695,7 +10696,6 @@ function shSwitchTab(tab) {
   const mcPanel  = document.getElementById('sh-panel-mc')
   const simBtns  = document.getElementById('sh-sim-btns')
   const mcBtns   = document.getElementById('sh-mc-btns')
-  const statusWrap = document.getElementById('sh-filter-status-wrap')
   const filterCode = document.getElementById('sh-filter-code')
 
   if (tab === 'sim') {
@@ -10705,7 +10705,6 @@ function shSwitchTab(tab) {
     if (mcPanel)  mcPanel.style.display  = 'none'
     if (simBtns)  simBtns.style.display  = 'flex'
     if (mcBtns)   mcBtns.style.display   = 'none'
-    if (statusWrap) statusWrap.style.display = ''
     if (filterCode) filterCode.placeholder = 'S-2026-...'
     closeSimHistoryDetail()
   } else {
@@ -10715,7 +10714,6 @@ function shSwitchTab(tab) {
     if (mcPanel)  mcPanel.style.display  = 'block'
     if (simBtns)  simBtns.style.display  = 'none'
     if (mcBtns)   mcBtns.style.display   = 'flex'
-    if (statusWrap) statusWrap.style.display = 'none'
     if (filterCode) filterCode.placeholder = 'M-2026-...'
     closeSimHistoryDetail()
     _shCurrentMcNo = ''
@@ -11251,8 +11249,15 @@ function applySimHistoryFilter() {
   const code    = ((document.getElementById('sh-filter-code')||{}).value  || '').toLowerCase()
   const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
 
+  // 상태 필터에서 MANUAL 선택 시 → 수기조합 탭으로 자동 전환
+  if (status === 'MANUAL') {
+    shSwitchTab('mc')
+    renderShMcTable(_shAllMcCombos, machine, code, date)
+    return
+  }
+
   if (_shCurrentTab === 'mc') {
-    // 수기조합 탭 필터
+    // 수기조합 탭 필터 (MANUAL 외 다른 상태 선택 시에도 수기탭 내에서 필터)
     renderShMcTable(_shAllMcCombos, machine, code, date)
     return
   }
