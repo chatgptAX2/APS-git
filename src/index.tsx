@@ -8774,10 +8774,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <input id="sh-filter-code" class="inp" type="text" placeholder="S-2026-..." oninput="applySimHistoryFilter()">
         </div>
         <div>
-          <label class="field-label">기간</label>
+          <label class="field-label">기간 (From)</label>
           <div style="display:flex;align-items:center;gap:4px;">
-            <input id="sh-filter-date" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
-            <button class="cal-icon-btn" onclick="_calOpen(this,'sh-filter-date')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+            <input id="sh-filter-date-from" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'sh-filter-date-from')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">기간 (To)</label>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <input id="sh-filter-date-to" class="inp" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="applySimHistoryFilter()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <button class="cal-icon-btn" onclick="_calOpen(this,'sh-filter-date-to')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
         <div style="display:flex;align-items:flex-end;gap:8px;">
@@ -10717,7 +10724,7 @@ function shSwitchTab(tab) {
     _shCurrentMcNo = ''
     const cancelBtn = document.getElementById('sh-btn-mc-cancel')
     if (cancelBtn) cancelBtn.disabled = true
-    renderShMcTable(_shAllMcCombos, document.getElementById('sh-filter-machine')?.value || '', (document.getElementById('sh-filter-code')?.value || '').toLowerCase(), document.getElementById('sh-filter-date')?.value || '')
+    renderShMcTable(_shAllMcCombos, document.getElementById('sh-filter-machine')?.value || '', (document.getElementById('sh-filter-code')?.value || '').toLowerCase(), document.getElementById('sh-filter-date-from')?.value || '', document.getElementById('sh-filter-date-to')?.value || '')
   }
 }
 
@@ -10961,7 +10968,7 @@ async function loadSimHistory() {
     // 시뮬레이션 탭 렌더
     renderSimHistoryTable(_shAllSessions)
     // 수기조합 탭 렌더
-    renderShMcTable(_shAllMcCombos, '', '', '')
+    renderShMcTable(_shAllMcCombos, '', '', '', '')
 
     // 디테일 패널 닫기
     closeSimHistoryDetail()
@@ -10974,13 +10981,14 @@ async function loadSimHistory() {
 }
 
 /* ── 수기조합 탭 테이블 렌더 ─────────────────────────────── */
-function renderShMcTable(list, machine, code, date) {
+function renderShMcTable(list, machine, code, dateFrom, dateTo) {
   const tbody = document.getElementById('sh-mc-tbody')
   const badge = document.getElementById('sh-mc-count-badge')
   var filtered = list
-  if (machine) filtered = filtered.filter(c => String(c.machine_no) === String(machine))
-  if (code)    filtered = filtered.filter(c => (c.combo_no || '').toLowerCase().includes(code))
-  if (date)    filtered = filtered.filter(c => (c.created_at || '').startsWith(date))
+  if (machine)  filtered = filtered.filter(c => String(c.machine_no) === String(machine))
+  if (code)     filtered = filtered.filter(c => (c.combo_no || '').toLowerCase().includes(code))
+  if (dateFrom) filtered = filtered.filter(c => (c.created_at || '') >= dateFrom)
+  if (dateTo)   filtered = filtered.filter(c => (c.created_at || '') <= dateTo + 'z')
   if (badge) badge.textContent = filtered.length + ' 건'
   if (!tbody) return
   if (!filtered.length) {
@@ -11242,39 +11250,40 @@ function mcSelectFromHistory(comboNo) {
 }
 
 function applySimHistoryFilter() {
-  const status  = (document.getElementById('sh-filter-status')||{}).value  || ''
-  const machine = (document.getElementById('sh-filter-machine')||{}).value || ''
-  const code    = ((document.getElementById('sh-filter-code')||{}).value  || '').toLowerCase()
-  const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
+  const status   = (document.getElementById('sh-filter-status')||{}).value   || ''
+  const machine  = (document.getElementById('sh-filter-machine')||{}).value  || ''
+  const code     = ((document.getElementById('sh-filter-code')||{}).value    || '').toLowerCase()
+  const dateFrom = (document.getElementById('sh-filter-date-from')||{}).value || ''
+  const dateTo   = (document.getElementById('sh-filter-date-to')||{}).value   || ''
 
   // 상태 필터에서 MANUAL 선택 시 → 수기조합 탭으로 자동 전환
   if (status === 'MANUAL') {
     shSwitchTab('mc')
-    renderShMcTable(_shAllMcCombos, machine, code, date)
+    renderShMcTable(_shAllMcCombos, machine, code, dateFrom, dateTo)
     return
   }
 
   if (_shCurrentTab === 'mc') {
-    // 수기조합 탭 필터 (MANUAL 외 다른 상태 선택 시에도 수기탭 내에서 필터)
-    renderShMcTable(_shAllMcCombos, machine, code, date)
+    renderShMcTable(_shAllMcCombos, machine, code, dateFrom, dateTo)
     return
   }
 
   // 시뮬레이션 탭 필터
   let filtered = _shAllSessions.slice()
-  if (status) filtered = filtered.filter((s) => s.status === status)
-  if (machine) filtered = filtered.filter((s) => String(s.machineNo) === String(machine))
-  if (code)    filtered = filtered.filter((s) => (s.simCode || '').toLowerCase().includes(code))
-  if (date)    filtered = filtered.filter((s) => (s.confirmedAt || '').startsWith(date))
+  if (status)   filtered = filtered.filter((s) => s.status === status)
+  if (machine)  filtered = filtered.filter((s) => String(s.machineNo) === String(machine))
+  if (code)     filtered = filtered.filter((s) => (s.simCode || '').toLowerCase().includes(code))
+  if (dateFrom) filtered = filtered.filter((s) => (s.confirmedAt || '') >= dateFrom)
+  if (dateTo)   filtered = filtered.filter((s) => (s.confirmedAt || '') <= dateTo + 'z')
   renderSimHistoryTable(filtered)
   closeSimHistoryDetail()
 }
 
 function resetSimHistoryFilter() {
-  const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date']
+  const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date-from','sh-filter-date-to']
   ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
   if (_shCurrentTab === 'mc') {
-    renderShMcTable(_shAllMcCombos, '', '', '')
+    renderShMcTable(_shAllMcCombos, '', '', '', '')
   } else {
     renderSimHistoryTable(_shAllSessions)
     closeSimHistoryDetail()
