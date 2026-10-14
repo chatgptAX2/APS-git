@@ -6911,7 +6911,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <th class="num">수량(SOK)</th>
               <th class="center" style="white-space:nowrap;">포장 <i id="fi-packCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
               <th style="white-space:nowrap;">자재코드 <i id="fi-matCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
-              <th onclick="listSortBy('createdDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdDate">⇅</span><i id="fi-createdDate" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdDate','생성일',this)" title="필터"></i></th>
+              <th onclick="listSortBy('createdAt')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdAt">⇅</span><i id="fi-createdAt" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdAt','생성일',this)" title="필터"></i></th>
               <th style="white-space:nowrap;">상태 <i id="fi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
               <th>예외</th><th class="center">액션</th>
             </tr>
@@ -13559,7 +13559,7 @@ function resetListFilter() {
   document.querySelectorAll('.th-filter-btn').forEach(function(el){ el.classList.remove('active') })
   // 정렬 초기화
   _listSortKey = 'sapOrderNo'; _listSortDir = 1
-  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdDate']
+  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdAt']
   icons.forEach(function(k) {
     var el = document.getElementById('sort-icon-'+k)
     if (el) el.textContent = k === 'sapOrderNo' ? '▲' : '⇅'
@@ -13589,8 +13589,8 @@ function filterOrderList() {
     if (status       && o.status !== status) return false
     if (excluded === 'true'  && !o.isExcluded) return false
     if (excluded === 'false' &&  o.isExcluded) return false
-    if (createdDateFrom && o.createdDate && o.createdDate.replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
-    if (createdDateTo   && o.createdDate && o.createdDate.replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
+    if (createdDateFrom && o.createdAt && o.createdAt.slice(0,10).replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
+    if (createdDateTo   && o.createdAt && o.createdAt.slice(0,10).replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
     // 팝업 컬럼 필터
     for (var fk in _colFilters) {
       var fv = _colFilters[fk]
@@ -13697,7 +13697,7 @@ function listSortBy(key) {
     _listSortDir = 1
   }
   // 아이콘 업데이트
-  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdDate']
+  var icons = ['sapOrderNo','sapItemNo','basisWeight','paperWidth','orderQtyTon','createdAt']
   icons.forEach(function(k) {
     var el = document.getElementById('sort-icon-'+k)
     if (!el) return
@@ -13807,7 +13807,7 @@ function renderListPage() {
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>'+
       '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.createdDate||'-')+'</td>'+
+      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.createdAt?o.createdAt.slice(0,10):'-')+'</td>'+
       '<td>'+renderStatusBadge(o.status)+'</td>'+
       '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
       '<td class="center">'+(o.isExcluded
