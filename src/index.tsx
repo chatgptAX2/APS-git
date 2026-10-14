@@ -8750,9 +8750,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
 
     <!-- 필터 바 -->
-    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;border-radius:0 6px 6px 6px;">
+    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;">
       <div class="search-grid">
-        <div id="sh-filter-status-wrap">
+        <div>
           <label class="field-label">상태</label>
           <select id="sh-filter-status" class="inp" onchange="applySimHistoryFilter()">
             <option value="">전체</option>
@@ -10705,7 +10705,6 @@ function shSwitchTab(tab) {
     if (mcPanel)  mcPanel.style.display  = 'none'
     if (simBtns)  simBtns.style.display  = 'flex'
     if (mcBtns)   mcBtns.style.display   = 'none'
-    if (filterCode) filterCode.placeholder = 'S-2026-...'
     closeSimHistoryDetail()
   } else {
     if (simTab) { simTab.style.borderBottomColor='transparent'; simTab.style.color='var(--text-muted)' }
@@ -10714,7 +10713,6 @@ function shSwitchTab(tab) {
     if (mcPanel)  mcPanel.style.display  = 'block'
     if (simBtns)  simBtns.style.display  = 'none'
     if (mcBtns)   mcBtns.style.display   = 'flex'
-    if (filterCode) filterCode.placeholder = 'M-2026-...'
     closeSimHistoryDetail()
     _shCurrentMcNo = ''
     const cancelBtn = document.getElementById('sh-btn-mc-cancel')
