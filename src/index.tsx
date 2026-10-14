@@ -1,14 +1,14 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 
-type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string }
+type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string; SPRING_API: string }
 const app = new Hono<{ Bindings: Bindings }>()
 app.use('*', cors())
 
 // ============================================================
-// Spring Boot 백엔드 URL
+// Spring Boot 백엔드 URL — Cloudflare secret (SPRING_API) 에서 읽음
 // ============================================================
-const SPRING_API = 'https://8080-i0xz3cunug6oauot6zj0g-de59bda9.sandbox.novita.ai/klean-aps-api'
+// 하드코딩 제거: c.env.SPRING_API 사용 (wrangler secret put SPRING_API)
 
 /** Spring Boot API 프록시 헬퍼 */
 async function proxyToSpring(req: Request, url: string, options?: RequestInit): Promise<Response> {
@@ -2728,7 +2728,7 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
     const v = c.req.query(f)
     if (v) params.set(f, v)
   }
-  const url = `${SPRING_API}/sales-orders?${params.toString()}`
+  const url = `${c.env.SPRING_API}/sales-orders?${params.toString()}`
   const resp = await fetch(url)
   const json = await resp.json()
   // Spring Boot: { success, data: { total, count, data[] } }
@@ -2807,7 +2807,7 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
   if (!ids.length) return c.json({ success:false, message:'저장할 항목이 없습니다.' }, 400)
 
   // savedOrders 메모리 동기화: DB에서 선택된 오더들을 가져옴
-  const resp = await fetch(`${SPRING_API}/sales-orders`)
+  const resp = await fetch(`${c.env.SPRING_API}/sales-orders`)
   const json = await resp.json()
   const allDbOrders = (json.success && json.data) ? json.data.data : []
   const toSave = allDbOrders.filter((o: any) => ids.includes(o.orderId))
@@ -2834,7 +2834,7 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
 app.patch('/klean-aps-api/sales-orders/:id/exclude', async (c) => {
   const id   = c.req.param('id')
   const body = await c.req.json()
-  const resp = await fetch(`${SPRING_API}/sales-orders/${id}/exclude`, {
+  const resp = await fetch(`${c.env.SPRING_API}/sales-orders/${id}/exclude`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ isExcluded: true, reason: body.reason || body.excludeReason || '' })
@@ -2847,7 +2847,7 @@ app.patch('/klean-aps-api/sales-orders/:id/exclude', async (c) => {
 // 판매오더 포함 (제외 해제) → Spring Boot
 app.patch('/klean-aps-api/sales-orders/:id/include', async (c) => {
   const id = c.req.param('id')
-  const resp = await fetch(`${SPRING_API}/sales-orders/${id}/include`, { method: 'PATCH' })
+  const resp = await fetch(`${c.env.SPRING_API}/sales-orders/${id}/include`, { method: 'PATCH' })
   const json = await resp.json()
   if (json.success && json.data) return c.json({ success: true, data: json.data })
   return c.json(json, resp.status as any)
@@ -3856,7 +3856,7 @@ app.post('/klean-aps-api/master/sync/:target', async (c) => {
   } catch { /* 설정 없으면 기본값 유지 */ }
 
   // Spring Boot 동기화 엔드포인트 호출 (RFC 개발 전 Mock 응답)
-  const syncUrl = `${SPRING_API}/sync/${target}`
+  const syncUrl = `${c.env.SPRING_API}/sync/${target}`
   try {
     const resp = await fetch(syncUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rfcFunc: cfg.func_name || '' }) })
     // 404/500/503 = Spring Boot에 해당 엔드포인트 미개발 → Mock 처리
