@@ -8395,29 +8395,24 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                     <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin-bottom:10px;">
                       <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
                         <span style="font-family:monospace;font-weight:800;font-size:15px;color:#a78bfa;">조합 #<span id="sim-hd-detail-no"></span></span>
-                        <span class="count-badge" id="sim-hd-detail-count" style="background:rgba(167,139,250,0.15);color:#a78bfa;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;"></span>
+                        <span id="sim-hd-detail-count" style="background:rgba(167,139,250,0.15);color:#a78bfa;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;"></span>
                       </div>
-                      <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
-                        <span style="color:var(--text-muted);">호기: <b style="color:var(--text);" id="sim-hd-sum-machine">-</b></span>
-                        <span style="color:var(--text-muted);">평량: <b style="color:var(--text);" id="sim-hd-sum-bw">-</b></span>
-                        <span style="color:var(--text-muted);">점보: <b style="color:var(--text);" id="sim-hd-sum-jumbo">-</b></span>
-                        <span style="color:var(--text-muted);">로스율: <b style="color:#f87171;" id="sim-hd-sum-loss">-</b></span>
-                        <span style="color:var(--text-muted);">폭활용: <b style="color:#34d399;" id="sim-hd-sum-pok">-</b></span>
-                        <span style="color:var(--text-muted);">오더: <b style="color:#60a5fa;" id="sim-hd-sum-count">-</b></span>
-                        <span style="color:var(--text-muted);">합계TON: <b style="color:#34d399;" id="sim-hd-sum-ton">-</b></span>
-                      </div>
+                      <!-- 배지·수치 동적 영역 -->
+                      <div id="sim-hd-detail-summary"></div>
                     </div>
                     <!-- 오더 테이블 -->
                     <div style="overflow-x:auto;">
                       <table style="width:100%;border-collapse:collapse;font-size:12px;">
                         <thead>
-                          <tr style="background:var(--bg-header);color:var(--text-muted);font-size:11px;">
-                            <th style="padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);">오더번호</th>
-                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">거래처</th>
-                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">폭</th>
-                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">평량</th>
-                            <th style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);">TON</th>
-                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">납기</th>
+                          <tr style="background:var(--th-bg);border-bottom:2px solid var(--border-strong);">
+                            <th style="padding:6px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:11px;">오더번호</th>
+                            <th style="padding:6px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:11px;">납품처</th>
+                            <th style="padding:6px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:11px;">지폭/배폭</th>
+                            <th style="padding:6px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:11px;">수량</th>
+                            <th style="padding:6px 8px;text-align:right;color:var(--th-text);font-weight:700;font-size:11px;">TON</th>
+                            <th style="padding:6px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:11px;">납기</th>
+                            <th style="padding:6px 8px;text-align:center;color:var(--th-text);font-weight:700;font-size:11px;">포장</th>
+                            <th style="padding:6px 8px;text-align:left;color:var(--th-text);font-weight:700;font-size:11px;">자재코드</th>
                           </tr>
                         </thead>
                         <tbody id="sim-hd-detail-tbody"></tbody>
@@ -22594,51 +22589,172 @@ function simHdSelectCombo(comboId) {
 
 // ── simHdRenderDetail: 우측 디테일 패널 렌더 ─────────────────────
 function simHdRenderDetail(combo) {
-  var lossRate = parseFloat(combo.lossRate) || 0
-  var lossColor = lossRate === 0 ? '#34d399' : lossRate < 3 ? '#60a5fa' : lossRate < 7 ? '#fbbf24' : '#f87171'
+  var lossRate  = parseFloat(combo.lossRate) || 0
+  var lossColor = lossRate === 0 ? '#34d399' : lossRate < 2 ? '#f59e0b' : '#f87171'
 
-  var elNo      = document.getElementById('sim-hd-detail-no')
-  var elCount   = document.getElementById('sim-hd-detail-count')
-  var elMachine = document.getElementById('sim-hd-sum-machine')
-  var elBw      = document.getElementById('sim-hd-sum-bw')
-  var elJumbo   = document.getElementById('sim-hd-sum-jumbo')
-  var elLoss    = document.getElementById('sim-hd-sum-loss')
-  var elPok     = document.getElementById('sim-hd-sum-pok')
-  var elCnt     = document.getElementById('sim-hd-sum-count')
-  var elTon     = document.getElementById('sim-hd-sum-ton')
-  var elLossEl  = document.getElementById('sim-hd-sum-loss')
+  // ── 폭 활용률 ──────────────────────────────────────────────────
+  var _comboPok    = combo.pokCount || 1
+  var _comboMaxPok = combo.machineNo === '2'
+    ? (getConstraints().m2MaxPok || 4) : (getConstraints().m3MaxPok || 4)
+  var _pokUtil  = _comboMaxPok > 0 ? Math.round((_comboPok / _comboMaxPok) * 100) : 0
+  var _pokColor = _pokUtil >= 100 ? '#34d399' : _pokUtil >= 75 ? '#86efac' : _pokUtil >= 50 ? '#f59e0b' : '#f87171'
 
-  if (elNo)      elNo.textContent      = combo.comboId
-  if (elCount)   elCount.textContent   = combo.orders.length + '오더'
-  if (elMachine) elMachine.textContent = combo.machineNo ? combo.machineNo + '호기' : '-'
-  if (elBw)      elBw.textContent      = combo.basisWeight ? combo.basisWeight + 'g' : '-'
-  if (elJumbo)   elJumbo.textContent   = combo.jumboWidth ? combo.jumboWidth + 'mm' : '-'
-  if (elLossEl) { elLossEl.textContent = lossRate.toFixed(2) + '%'; elLossEl.style.color = lossColor }
-  if (elPok)     elPok.textContent     = combo.pokCount || combo.orders.length || '-'
-  if (elCnt)     elCnt.textContent     = combo.orders.length + '건'
-  if (elTon)     elTon.textContent     = combo.totalTon ? parseFloat(combo.totalTon).toFixed(3) + 'T' : '-'
+  // ── 배지 문자열 ────────────────────────────────────────────────
+  var zeroLossBadge = combo.isZeroLoss
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#052e16;color:#86efac;border:1px solid #166534;">✓ ZERO LOSS</span> ' : ''
+  var dwidthBadge = (combo._isDWidth && !combo._isDWidthMixed && (combo._nWidth||2) >= 2)
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">⚡ '+(combo._nWidth||2)+'배폭</span> ' : ''
+  var bfdSetBadge = combo._isBFDSet
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:11px;font-weight:800;background:#fff;color:#1e40af;border:1.5px solid #93c5fd;">🔄 '+combo._nWidth+'폭혼폭·'+combo._setCount+'커팅</span> ' : ''
+  var narrowWarn = combo.isSingleNarrow
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#1e1b4b;color:#c4b5fd;">⚠ 협폭단독</span> ' : ''
+  var minWidthWarn = combo.belowMinWidth
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#450a0a;color:#fca5a5;">⛔ 최소지폭미달 ('+(combo.minWidth||0).toLocaleString()+'mm)</span> ' : ''
+  var manualBadge = combo._isManual
+    ? '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1a0e00;color:#fb923c;border:1px solid #fb923c55;">✍ 수기조합</span> ' : ''
 
-  var tbody = document.getElementById('sim-hd-detail-tbody')
-  if (tbody) {
-    tbody.innerHTML = combo.orders.map(function(o) {
-      var ton = getOrderTon(o)
-      var orderNo   = (o.sapOrderNo || o.orderNo || o.ORD_NO || '-')
-      var itemNo    = (o.sapItemNo  || o.itemNo  || '')
-      var orderLabel = itemNo ? orderNo + '<br><span style="color:var(--text-muted);font-size:10px;">' + itemNo + '</span>' : orderNo
-      var customer  = (o.customerName || o.customer || o.CUST_NM || '-')
-      var width     = (o._pw || o.paperWidth || o.width || o.PROD_WIDTH || '-')
-      var bw        = (o.basisWeight || o.BASIS_WEIGHT || '-')
-      var due       = (o.dueDate || o.DUE_DATE || '-')
-      return '<tr style="border-bottom:1px solid var(--border);">' +
-        '<td style="padding:5px 8px;font-family:monospace;font-size:11px;color:#60a5fa;">' + orderLabel + '</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + customer + '</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + width + 'mm</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + bw + 'g</td>' +
-        '<td style="padding:5px 8px;text-align:right;font-size:11px;color:#34d399;">' + ton.toFixed(3) + 'T</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;color:var(--text-muted);">' + due + '</td>' +
-      '</tr>'
-    }).join('')
+  // ── 합계 TON ──────────────────────────────────────────────────
+  var totalTon = combo.orders.reduce(function(s, o) { return s + getOrderTon(o) }, 0)
+
+  // ── 헤더 패널 업데이트 ─────────────────────────────────────────
+  var elNo    = document.getElementById('sim-hd-detail-no')
+  var elCount = document.getElementById('sim-hd-detail-count')
+  if (elNo)    elNo.textContent    = combo.comboId
+  if (elCount) elCount.textContent = combo.orders.length + '오더'
+
+  // 헤더 요약 영역 완전 재구성
+  var summaryEl = document.getElementById('sim-hd-detail-summary')
+  if (summaryEl) {
+    var widthSumColor = combo.belowMinWidth ? '#f87171' : 'var(--text-main)'
+    summaryEl.innerHTML =
+      // 행1: 배지 모음
+      '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">' +
+        zeroLossBadge + dwidthBadge + bfdSetBadge + narrowWarn + minWidthWarn + manualBadge +
+        '<span style="padding:2px 7px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-input);color:var(--text);">'+combo.machineNo+'호기</span>' +
+        paperTypeBadge(combo.paperTypeCode) +
+        '<span style="padding:2px 7px;border-radius:4px;font-size:11px;background:var(--bg-input);color:var(--text-muted);">평량 <b style="color:var(--text);">'+combo.basisWeight+'</b>g/m²</span>' +
+        '<span style="padding:2px 7px;border-radius:4px;font-size:11px;background:var(--bg-input);color:var(--text-muted);"><b style="color:var(--text);">'+_comboPok+'</b>/'+_comboMaxPok+' 폭</span>' +
+      '</div>' +
+      // 행2: 핵심 수치 3개
+      '<div style="display:flex;gap:16px;flex-wrap:wrap;">' +
+        '<div style="text-align:center;min-width:80px;">' +
+          '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;">합계 지폭</div>' +
+          '<div style="font-size:15px;font-weight:800;color:'+widthSumColor+';">'+(combo.widthSum||0).toLocaleString()+'<span style="font-size:10px;font-weight:500;">mm</span></div>' +
+          (combo.minWidth ? '<div style="font-size:10px;color:var(--text-faint);">(최소 '+combo.minWidth.toLocaleString()+'~'+combo.maxWidth.toLocaleString()+'mm)</div>' : '') +
+        '</div>' +
+        '<div style="text-align:center;min-width:65px;">' +
+          '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;">Loss</div>' +
+          '<div style="font-size:16px;font-weight:900;color:'+lossColor+';">'+lossRate.toFixed(2)+'<span style="font-size:11px;">%</span></div>' +
+        '</div>' +
+        '<div style="text-align:center;min-width:65px;">' +
+          '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;">폭활용</div>' +
+          '<div style="font-size:15px;font-weight:900;color:'+_pokColor+';">'+_comboPok+'/'+_comboMaxPok+'<span style="font-size:11px;">폭</span></div>' +
+        '</div>' +
+        '<div style="text-align:center;min-width:65px;">' +
+          '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;">합계 TON</div>' +
+          '<div style="font-size:14px;font-weight:800;color:#34d399;">'+totalTon.toFixed(3)+'<span style="font-size:10px;">T</span></div>' +
+        '</div>' +
+      '</div>'
   }
+
+  // ── 오더 테이블 ────────────────────────────────────────────────
+  var tbody = document.getElementById('sim-hd-detail-tbody')
+  if (!tbody) { simHdShowDetail(); return }
+
+  var _mach   = _machinesCache || []
+  var _nwInfo = enrichNWidthGroupInfo(combo.orders, _mach, null, { nWidth: combo._nWidth, setCount: combo._setCount })
+  var _cc     = getConstraints()
+  var _mimi   = (_nwInfo.ok && _nwInfo.mimi != null) ? _nwInfo.mimi : (_cc.mimi || 30)
+
+  tbody.innerHTML = combo.orders.map(function(o, _idx) {
+    var ton      = getOrderTon(o)
+    var origPw   = o.paperWidth || o._pw || 0
+    var q        = getOrderQtyLabel(o)
+
+    // ── widthCell: 카드형과 동일한 로직으로 배폭 정보 계산 ──────────
+    var _wcNw    = 0    // 배폭 배수 (0=일반)
+    var _wcJumbo = origPw
+    var _wcMimi  = _mimi
+
+    if (!combo._isManual && _nwInfo.ok && _nwInfo.nWidth >= 2 && !combo._isDWidthMixed) {
+      // N폭 배폭
+      _wcNw    = _nwInfo.nWidth
+      _wcJumbo = _nwInfo.jumboWidth
+      _wcMimi  = _nwInfo.mimi != null ? _nwInfo.mimi : _mimi
+    } else if (combo._isDWidth && !combo._isDWidthMixed && combo._nWidth >= 2) {
+      _wcNw    = 0  // widthBars에 이미 표시됨
+      _wcJumbo = origPw
+    } else if (combo._isDWidthMixed) {
+      if (combo._dwidthBkts) {
+        for (var _dbi = 0; _dbi < combo._dwidthBkts.length; _dbi++) {
+          var _dbkt = combo._dwidthBkts[_dbi]
+          if (_dbkt.orders) {
+            for (var _doi = 0; _doi < _dbkt.orders.length; _doi++) {
+              var _dOrdId = (_dbkt.orders[_doi].orderId || (_dbkt.orders[_doi].sapOrderNo+'_'+(_dbkt.orders[_doi].sapItemNo||'')))
+              var _curId  = (o.orderId || (o.sapOrderNo+'_'+(o.sapItemNo||'')))
+              if (_dOrdId === _curId) {
+                _wcNw    = _dbkt._nWidth || 2
+                _wcMimi  = _cc.mimi || 30
+                _wcJumbo = _dbkt._jumboW || (origPw * _wcNw + _wcMimi * (_wcNw - 1))
+                break
+              }
+            }
+          }
+          if (_wcNw >= 2) break
+        }
+      }
+    } else {
+      // 단독 오더
+      var _manualDn = (combo._isManual && combo._orderDwidthMap) ? (combo._orderDwidthMap[_idx] || 1) : 1
+      var _rowMimi  = (combo._isManual && combo._orderMimiMap && combo._orderMimiMap[_idx] != null) ? combo._orderMimiMap[_idx] : _mimi
+      if (_manualDn >= 2) {
+        _wcNw    = _manualDn
+        _wcMimi  = _rowMimi
+        _wcJumbo = origPw * _manualDn + _rowMimi * (_manualDn - 1)
+      } else if (!combo._isManual) {
+        var dwInfo = enrichDoubleWidthInfo(o, _mach)
+        if (dwInfo._isDoubleWidth) {
+          _wcNw    = 2
+          _wcJumbo = dwInfo._jumboWidth || (origPw * 2 + _mimi)
+        }
+      }
+    }
+
+    // 지폭 셀 HTML
+    var widthCell =
+      '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px;">' +
+        '<div style="font-size:13px;font-weight:800;color:var(--text-main);">' + origPw.toLocaleString() + '<span style="font-size:10px;font-weight:500;">mm</span></div>' +
+        (_wcNw >= 2
+          ? '<div style="display:flex;align-items:center;gap:3px;">' +
+              '<span style="font-size:11px;color:#f59e0b;font-weight:700;">→</span>' +
+              '<span style="padding:1px 6px;border-radius:4px;font-size:11px;font-weight:700;background:#1e3a5f;color:#fff;border:1px solid #60a5fa;">' +
+                _wcJumbo.toLocaleString() + 'mm' +
+              '</span>' +
+              '<span style="padding:1px 5px;border-radius:3px;font-size:10px;font-weight:700;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);">' +
+                _wcNw + '배폭' +
+              '</span>' +
+            '</div>' +
+          (_wcMimi > 0 ? '<div style="font-size:10px;color:var(--text-muted);">미미 '+_wcMimi+'mm</div>' : '')
+          : '') +
+      '</div>'
+
+    var rowBg = _wcNw >= 2 ? 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);' : ''
+
+    return '<tr style="'+rowBg+'border-bottom:1px solid var(--border);">' +
+      '<td style="padding:6px 8px;white-space:nowrap;">' +
+        '<div style="font-family:monospace;font-size:13px;font-weight:800;color:var(--sim-order-no-txt);">' + (o.sapOrderNo||'-') + '</div>' +
+        '<div style="font-family:monospace;font-size:11px;color:var(--text-muted);">' + (o.sapItemNo||'-') + '</div>' +
+      '</td>' +
+      '<td style="padding:6px 8px;font-size:12px;color:var(--text-secondary);">' + (o.customerName||'-') + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;">' + widthCell + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;font-size:13px;font-weight:800;color:var(--sim-qty-txt);">' + q + '</td>' +
+      '<td style="padding:6px 8px;text-align:right;font-size:13px;font-weight:800;color:#34d399;">' + ton.toFixed(3) + 'T</td>' +
+      '<td style="padding:6px 8px;text-align:center;font-size:11px;color:var(--text-muted);">' + (o.dueDate||'-') + '</td>' +
+      '<td style="padding:6px 8px;text-align:center;">' + renderPackBadge(o.packCode||'') + '</td>' +
+      '<td style="padding:6px 8px;font-family:monospace;font-size:12px;font-weight:700;color:var(--sim-matcode-txt);white-space:nowrap;">' + (o.matCode||'-') + '</td>' +
+    '</tr>'
+  }).join('')
+
   simHdShowDetail()
 }
 
