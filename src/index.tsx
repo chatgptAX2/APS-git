@@ -11208,7 +11208,7 @@ async function shCancelManual() {
 /* ── 수기조합 취소 ──────────────────────────────────────── */
 async function shCancelManualByNo(comboNo) {
   if (!comboNo) return
-  if (!confirm('[' + comboNo + '] 수기조합을 취소(삭제)하시겠습니까?\n\n취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+  if (!confirm('[' + comboNo + '] 수기조합을 취소(삭제)하시겠습니까?\\n\\n취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원됩니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + comboNo, { method: 'DELETE' })
     const json = await res.json()
@@ -11597,7 +11597,7 @@ function mcRenderDetail(h, details) {
   // 확정 버튼 — SAVED 일 때만 활성화
   const confirmBtn = document.getElementById('mc-btn-confirm')
   if (confirmBtn) {
-    (confirmBtn as HTMLButtonElement).disabled = h.status === 'CONFIRMED'
+    confirmBtn.disabled = h.status === 'CONFIRMED'
     confirmBtn.style.opacity = h.status === 'CONFIRMED' ? '0.4' : '1'
     confirmBtn.title = h.status === 'CONFIRMED' ? '이미 확정된 조합입니다' : '확정하여 [지폭조합 조회]에 반영합니다'
   }
@@ -12090,7 +12090,7 @@ async function mcSaveNewCombo() {
 // ── 조합 확정 (SAVED → CONFIRMED) ──────────────────────────
 async function mcConfirmCombo() {
   if (!_mcCurrentNo) { toast('확정할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 확정하시겠습니까?\n\n확정 후에는 [지폭조합 조회]에서만 조회·취소 가능하며,\n이 화면(수기등록)에서는 더 이상 표시되지 않습니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 확정하시겠습니까?\\n\\n확정 후에는 [지폭조합 조회]에서만 조회·취소 가능하며,\\n이 화면(수기등록)에서는 더 이상 표시되지 않습니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo + '/confirm', { method: 'POST' })
     const data = await res.json()
@@ -12107,7 +12107,7 @@ async function mcConfirmCombo() {
 // ── 조합 삭제 ──────────────────────────────────────────
 async function mcDeleteCombo() {
   if (!_mcCurrentNo) { toast('삭제할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\n\n저장 상태 조합은 아직 확정되지 않아 오더 미배치 복원 없이 삭제됩니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\\n\\n저장 상태 조합은 아직 확정되지 않아 오더 미배치 복원 없이 삭제됩니다.')) return
 
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo, { method: 'DELETE' })
