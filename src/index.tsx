@@ -3192,7 +3192,25 @@ async function _genManualComboNo(db: D1Database): Promise<string> {
   return prefix + String(nn).padStart(2, '0')
 }
 
-// GET /manual-combos — 수기조합 헤더 목록 조회 (조회조건 필터) + 디테일 포함
+// ─── 공통 헬퍼: 헤더 목록에 디테일 attach ────────────────────
+async function _mcAttachDetails(db: D1Database, headers: any[]): Promise<void> {
+  if (!headers.length) return
+  const comboNos   = headers.map((h: any) => h.combo_no)
+  const placeholders = comboNos.map(() => '?').join(',')
+  const detailRows = await db.prepare(
+    `SELECT combo_no, seq_no, paper_width, double_width, IFNULL(mimi,30) AS mimi FROM aps_manual_combo_details WHERE combo_no IN (${placeholders}) ORDER BY combo_no, seq_no`
+  ).bind(...comboNos).all()
+  const detailMap: Record<string, any[]> = {}
+  for (const d of (detailRows.results || []) as any[]) {
+    if (!detailMap[d.combo_no]) detailMap[d.combo_no] = []
+    detailMap[d.combo_no].push(d)
+  }
+  for (const h of headers) h._details = detailMap[h.combo_no] || []
+}
+
+// GET /manual-combos — 수기조합 헤더 목록 조회
+//   ?status=SAVED|CONFIRMED (생략 시 전체)
+//   ?machineNo, basisWeight, dateFrom, dateTo
 app.get('/klean-aps-api/manual-combos', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -3200,9 +3218,9 @@ app.get('/klean-aps-api/manual-combos', async (c) => {
     const q = c.req.query()
     const conditions: string[] = []
     const params: any[] = []
-    if (q.machineNo)    { conditions.push("machine_no = ?");    params.push(q.machineNo) }
-    if (q.plant)        { conditions.push("plant = ?");         params.push(q.plant) }
-    if (q.basisWeight)  { conditions.push("basis_weight = ?");  params.push(Number(q.basisWeight)) }
+    if (q.status)       { conditions.push("status = ?");           params.push(q.status) }
+    if (q.machineNo)    { conditions.push("machine_no = ?");        params.push(q.machineNo) }
+    if (q.basisWeight)  { conditions.push("basis_weight = ?");      params.push(Number(q.basisWeight)) }
     if (q.dateFrom)     { conditions.push("DATE(created_at) >= DATE(?)"); params.push(q.dateFrom) }
     if (q.dateTo)       { conditions.push("DATE(created_at) <= DATE(?)"); params.push(q.dateTo) }
     const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''
@@ -3210,22 +3228,7 @@ app.get('/klean-aps-api/manual-combos', async (c) => {
       `SELECT * FROM aps_manual_combo_sessions ${where} ORDER BY created_at DESC LIMIT 500`
     ).bind(...params).all()
     const headers: any[] = rows.results || []
-    // 디테일(배폭·미미 포함)을 한꺼번에 조회하여 헤더에 attach
-    if (headers.length > 0) {
-      const comboNos = headers.map((h: any) => h.combo_no)
-      const placeholders = comboNos.map(() => '?').join(',')
-      const detailRows = await db.prepare(
-        `SELECT combo_no, seq_no, paper_width, double_width, IFNULL(mimi,30) AS mimi FROM aps_manual_combo_details WHERE combo_no IN (${placeholders}) ORDER BY combo_no, seq_no`
-      ).bind(...comboNos).all()
-      const detailMap: Record<string, any[]> = {}
-      for (const d of (detailRows.results || []) as any[]) {
-        if (!detailMap[d.combo_no]) detailMap[d.combo_no] = []
-        detailMap[d.combo_no].push(d)
-      }
-      for (const h of headers) {
-        h._details = detailMap[h.combo_no] || []
-      }
-    }
+    await _mcAttachDetails(db, headers)
     return c.json({ success: true, data: headers })
   } catch(e: any) {
     return c.json({ success: false, message: e.message }, 500)
@@ -3247,7 +3250,7 @@ app.get('/klean-aps-api/manual-combos/:no', async (c) => {
   }
 })
 
-// POST /manual-combos — 수기조합 신규 저장
+// POST /manual-combos — 수기조합 신규 저장 (status=SAVED, 미확정)
 app.post('/klean-aps-api/manual-combos', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -3269,12 +3272,14 @@ app.post('/klean-aps-api/manual-combos', async (c) => {
     await db.prepare(`
       INSERT INTO aps_manual_combo_sessions
         (combo_no, machine_no, basis_weight, plant, pok_count, jumbo_width,
-         widths, total_ton, loss_rate, order_count, note, operator, created_at, updated_at)
-      VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?)
+         widths, total_ton, loss_rate, order_count, note, operator,
+         status, confirmed_at, created_at, updated_at)
+      VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?)
     `).bind(
       comboNo, body.machineNo || '', body.basisWeight || 0, body.plant || '',
       orders.length, jumboWidth, widths, totalTon, lossRate,
-      orders.length, body.note || '', '사용자', ts, ts
+      orders.length, body.note || '', '사용자',
+      'SAVED', null, ts, ts
     ).run()
 
     if (orders.length > 0) {
@@ -3303,31 +3308,68 @@ app.post('/klean-aps-api/manual-combos', async (c) => {
   }
 })
 
-// DELETE /manual-combos/:no — 수기조합 삭제
-app.delete('/klean-aps-api/manual-combos/:no', async (c) => {
+// POST /manual-combos/:no/confirm — SAVED → CONFIRMED (확정)
+//   확정 시 포함 오더를 배치 상태로 전환 (order_id 목록 반환 → 클라이언트에서 미배치 제외)
+app.post('/klean-aps-api/manual-combos/:no/confirm', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   const no = c.req.param('no')
   try {
-    // 포함 오더 수집 (미배치 복원용)
-    const dRows = await db.prepare('SELECT sap_order_no, sap_item_no, order_id FROM aps_manual_combo_details WHERE combo_no = ?').bind(no).all()
+    const header = await db.prepare('SELECT * FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no).first()
+    if (!header) return c.json({ success: false, message: '조합 없음' }, 404)
+    if ((header as any).status === 'CONFIRMED') return c.json({ success: false, message: '이미 확정된 조합입니다.' }, 400)
+    const ts = _nowTs()
+    await db.prepare(
+      `UPDATE aps_manual_combo_sessions SET status='CONFIRMED', confirmed_at=?, updated_at=? WHERE combo_no=?`
+    ).bind(ts, ts, no).run()
+    // 포함 오더 order_id 목록 (배치 상태 전환용 — 클라이언트 측 처리)
+    const dRows = await db.prepare('SELECT order_id FROM aps_manual_combo_details WHERE combo_no = ? AND order_id > 0').bind(no).all()
     const orderIds: number[] = (dRows.results || []).map((r: any) => Number(r.order_id)).filter(Boolean)
-    await db.batch([
-      db.prepare('DELETE FROM aps_manual_combo_details WHERE combo_no = ?').bind(no),
-      db.prepare('DELETE FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no),
-    ])
-    return c.json({ success: true, comboNo: no, orderIds, message: '수기조합 삭제 완료. ' + orderIds.length + '건이 미배치로 복원됩니다.' })
+    const updated = await db.prepare('SELECT * FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no).first()
+    return c.json({ success: true, comboNo: no, orderIds, header: updated, message: '확정 완료' })
   } catch(e: any) {
     return c.json({ success: false, message: e.message }, 500)
   }
 })
 
-// GET /manual-combos-assigned-ids — 수기조합에 배치된 order_id 목록 (시뮬레이션 제외용)
+// DELETE /manual-combos/:no — 수기조합 삭제/취소 (SAVED: 그냥 삭제 / CONFIRMED: DB 삭제 + 오더 미배치 복원)
+app.delete('/klean-aps-api/manual-combos/:no', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const no = c.req.param('no')
+  try {
+    const header = await db.prepare('SELECT status FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no).first()
+    if (!header) return c.json({ success: false, message: '조합 없음' }, 404)
+    const isConfirmed = (header as any).status === 'CONFIRMED'
+    // 포함 오더 수집 (확정 건만 미배치 복원 대상)
+    const dRows = await db.prepare('SELECT order_id FROM aps_manual_combo_details WHERE combo_no = ? AND order_id > 0').bind(no).all()
+    const orderIds: number[] = isConfirmed
+      ? (dRows.results || []).map((r: any) => Number(r.order_id)).filter(Boolean)
+      : []
+    await db.batch([
+      db.prepare('DELETE FROM aps_manual_combo_details WHERE combo_no = ?').bind(no),
+      db.prepare('DELETE FROM aps_manual_combo_sessions WHERE combo_no = ?').bind(no),
+    ])
+    return c.json({ success: true, comboNo: no, orderIds, wasConfirmed: isConfirmed,
+      message: isConfirmed
+        ? '수기조합 취소 완료. ' + orderIds.length + '건이 미배치로 복원됩니다.'
+        : '수기조합 삭제 완료.' })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
+})
+
+// GET /manual-combos-assigned-ids — 확정된 수기조합에 배치된 order_id 목록 (시뮬레이션 제외용)
 app.get('/klean-aps-api/manual-combos-assigned-ids', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: true, data: [] })
   try {
-    const rows = await db.prepare('SELECT DISTINCT order_id FROM aps_manual_combo_details WHERE order_id > 0').all()
+    // CONFIRMED 상태 조합에 속한 order_id 만 반환 (SAVED는 아직 미확정이므로 제외)
+    const rows = await db.prepare(
+      `SELECT DISTINCT d.order_id FROM aps_manual_combo_details d
+       JOIN aps_manual_combo_sessions s ON s.combo_no = d.combo_no
+       WHERE s.status = 'CONFIRMED' AND d.order_id > 0`
+    ).all()
     const ids = (rows.results || []).map((r: any) => Number(r.order_id))
     return c.json({ success: true, data: ids })
   } catch(e: any) {
@@ -8712,11 +8754,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </button>
           <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
         </span>
-        <!-- 수기조합 탭 전용 버튼 -->
+        <!-- 수기조합 탭 전용 버튼 (헤더 버튼 없음 — 디테일 패널 내부 취소 버튼으로 대체) -->
         <span id="sh-mc-btns" style="display:none;align-items:center;gap:6px;">
-          <button class="sim-action-btn sab-unconfirm" id="sh-btn-mc-cancel" onclick="shCancelManual()" disabled title="선택된 수기조합을 취소(삭제)합니다">
-            <i class="fas fa-trash-alt"></i> 취소(삭제)
-          </button>
           <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
         </span>
         <button class="btn btn-ghost btn-sm" onclick="loadSimHistory()">
@@ -8824,33 +8863,102 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 수기조합 탭: 수기조합 목록 -->
-    <div id="sh-panel-mc" style="display:none;" class="section-card" style="overflow:hidden;">
-      <div class="card-header">
-        <div class="card-label"><i class="fas fa-pencil-ruler" style="color:#f59e0b;"></i>수기조합 목록</div>
-        <span class="count-badge" id="sh-mc-count-badge">0 건</span>
-      </div>
-      <div style="overflow-x:auto;">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th class="center" style="width:36px;"></th>
-              <th>조합번호</th>
-              <th class="center">호기</th>
-              <th class="center">평량</th>
-              <th>지폭 조합식</th>
-              <th class="num">오더수</th>
-              <th class="num">Loss(%)</th>
-              <th>등록일시</th>
-              <th class="center">작업</th>
-            </tr>
-          </thead>
-          <tbody id="sh-mc-tbody">
-            <tr><td colspan="9" class="empty-state">수기조합이 없습니다.</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <!-- 수기조합 탭: 헤더-디테일 2단 레이아웃 -->
+    <div id="sh-panel-mc" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:flex-start;min-height:420px;">
+
+        <!-- 좌측: 수기조합 헤더 리스트 -->
+        <div style="width:clamp(140px,14vw,200px);flex-shrink:1;flex-grow:0;min-width:0;">
+          <div class="section-card" style="overflow:hidden;">
+            <div class="card-header" style="padding:10px 14px;">
+              <div class="card-label" style="font-size:13px;"><i class="fas fa-pencil-ruler" style="color:#f59e0b;"></i>수기조합 목록</div>
+              <span class="count-badge" id="sh-mc-count-badge">0 건</span>
+            </div>
+            <div id="sh-mc-list" style="overflow-y:auto;max-height:560px;">
+              <div style="padding:28px 12px;text-align:center;color:var(--text-faint);font-size:12px;">
+                <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>
+                확정된 수기조합이 없습니다.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측: 디테일 패널 -->
+        <div style="flex:1;min-width:0;">
+
+          <!-- 빈 상태 안내 -->
+          <div id="sh-mc-detail-empty" class="section-card" style="padding:60px 20px;text-align:center;">
+            <i class="fas fa-hand-pointer" style="font-size:32px;color:var(--text-faint);display:block;margin-bottom:10px;"></i>
+            <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">수기조합을 선택하세요</div>
+            <div style="font-size:12px;color:var(--text-faint);">좌측 목록에서 조합을 클릭하면 구성 오더 디테일이 표시됩니다.</div>
+          </div>
+
+          <!-- 선택된 수기조합 디테일 -->
+          <div id="sh-mc-detail-panel" style="display:none;">
+
+            <!-- 조합 정보 헤더 -->
+            <div class="section-card" style="margin-bottom:10px;">
+              <div class="card-header" style="padding:10px 16px;">
+                <div class="card-label">
+                  <i class="fas fa-layer-group" style="color:#f59e0b;"></i>
+                  수기조합 정보
+                  <span id="sh-mc-detail-no" style="margin-left:8px;font-family:monospace;font-size:12px;font-weight:800;color:#f59e0b;"></span>
+                </div>
+                <div style="margin-left:auto;">
+                  <button id="sh-btn-mc-cancel-detail" onclick="shCancelManualByNo(_shCurrentMcNo)"
+                    style="padding:4px 14px;font-size:11px;border-radius:5px;border:1px solid #f8717166;background:transparent;color:#f87171;cursor:pointer;font-weight:700;">
+                    <i class="fas fa-trash-alt"></i> 취소(삭제)
+                  </button>
+                </div>
+              </div>
+              <!-- 요약 정보 -->
+              <div id="sh-mc-detail-summary" style="padding:10px 16px;display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--border);font-size:12px;">
+                <div><span style="color:var(--text-faint);">호기:</span> <span id="sh-mc-sum-machine" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">평량:</span> <span id="sh-mc-sum-bw" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">합계지폭:</span> <span id="sh-mc-sum-jumbo" style="font-weight:700;color:#f59e0b;"></span></div>
+                <div><span style="color:var(--text-faint);">로스율:</span> <span id="sh-mc-sum-loss" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">오더수:</span> <span id="sh-mc-sum-count" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">총량:</span> <span id="sh-mc-sum-ton" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">확정일시:</span> <span id="sh-mc-sum-confirmed" style="color:var(--text-muted);"></span></div>
+                <div><span style="color:var(--text-faint);">등록일:</span> <span id="sh-mc-sum-date" style="color:var(--text-faint);font-size:11px;"></span></div>
+                <div><span style="color:var(--text-faint);">비고:</span> <span id="sh-mc-sum-note" style="color:var(--text-muted);"></span></div>
+              </div>
+            </div>
+
+            <!-- 구성 오더 디테일 그리드 -->
+            <div class="section-card" style="overflow:hidden;">
+              <div class="card-header" style="padding:10px 16px;">
+                <div class="card-label"><i class="fas fa-table" style="color:#60a5fa;"></i>구성 오더</div>
+                <span class="count-badge" id="sh-mc-detail-count">0 건</span>
+              </div>
+              <div style="overflow-x:auto;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th class="center" style="width:36px;">#</th>
+                      <th>오더번호</th>
+                      <th class="center">항목</th>
+                      <th>납품처</th>
+                      <th class="center">지폭(mm)</th>
+                      <th class="center">배폭</th>
+                      <th class="num">오더수량(T)</th>
+                      <th class="num">오더수량(R)</th>
+                      <th class="center">포장</th>
+                      <th>자재코드</th>
+                      <th>지종코드</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sh-mc-detail-tbody">
+                    <tr><td colspan="11" class="empty-state">구성 오더 없음</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div><!-- /sh-mc-detail-panel -->
+        </div><!-- /우측 -->
+      </div><!-- /2단 레이아웃 -->
+    </div><!-- /sh-panel-mc -->
 
     <!-- 디테일 패널 (행 클릭 시 펼침) -->
     <div id="sh-detail-panel" style="display:none;margin-top:12px;">
@@ -8920,59 +9028,20 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   <div class="page-scroll" style="padding-top:14px;">
 
-    <!-- 조회조건 -->
-    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;">
-      <div class="search-grid">
-        <div>
-          <label class="field-label">호기</label>
-          <select id="mc-filter-machine" class="inp" onchange="mcFilterList()">
-            <option value="">전체</option>
-            <option value="2">2호기</option>
-            <option value="3">3호기</option>
-          </select>
-        </div>
-        <div>
-          <label class="field-label">평량(g/㎡)</label>
-          <input id="mc-filter-bw" class="inp" type="number" placeholder="80" min="0" oninput="mcFilterList()">
-        </div>
-        <div>
-          <label class="field-label">조합번호 / 비고</label>
-          <input id="mc-filter-no" class="inp" type="text" placeholder="조합번호 / 비고" maxlength="30" oninput="mcFilterList()">
-        </div>
-        <div>
-          <label class="field-label">기간 (From)</label>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <input id="mc-filter-date-from" class="inp" type="text" placeholder="20260101" maxlength="10" autocomplete="off" onchange="mcFilterList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
-            <button class="cal-icon-btn" onclick="_calOpen(this,'mc-filter-date-from')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
-          </div>
-        </div>
-        <div>
-          <label class="field-label">기간 (To)</label>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <input id="mc-filter-date-to" class="inp" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onchange="mcFilterList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
-            <button class="cal-icon-btn" onclick="_calOpen(this,'mc-filter-date-to')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
-          </div>
-        </div>
-        <div style="display:flex;align-items:flex-end;gap:8px;">
-          <button class="btn btn-ghost btn-sm" onclick="mcResetFilter()"><i class="fas fa-undo"></i> 초기화</button>
-        </div>
-      </div>
-    </div>
-
     <!-- 마스터-디테일 2단 레이아웃 -->
     <div style="display:flex;gap:12px;align-items:flex-start;min-height:500px;">
 
-      <!-- 좌측: 조합 헤더 리스트 -->
+      <!-- 좌측: 조합 헤더 리스트 (저장 건) -->
       <div style="width:clamp(132px,13.2vw,192px);flex-shrink:1;flex-grow:0;min-width:0;display:flex;flex-direction:column;gap:8px;">
         <div class="section-card" style="overflow:hidden;flex:1;">
           <div class="card-header" style="padding:10px 14px;">
-            <div class="card-label" style="font-size:13px;"><i class="fas fa-list-ul" style="color:#f59e0b;"></i>수기조합 목록</div>
+            <div class="card-label" style="font-size:13px;"><i class="fas fa-list-ul" style="color:#f59e0b;"></i>저장 목록</div>
             <span class="count-badge" id="mc-list-count">0 건</span>
           </div>
           <div id="mc-combo-list" style="overflow-y:auto;max-height:600px;">
             <div style="padding:28px 16px;text-align:center;color:var(--text-faint);font-size:12px;">
               <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>
-              등록된 수기조합이 없습니다.
+              저장된 수기조합이 없습니다.
             </div>
           </div>
           <!-- 새 추가 버튼 -->
@@ -8991,7 +9060,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <div id="mc-detail-empty" class="section-card" style="padding:60px 20px;text-align:center;">
           <i class="fas fa-hand-pointer" style="font-size:36px;color:var(--text-faint);display:block;margin-bottom:12px;"></i>
           <div style="font-size:14px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">조합을 선택하세요</div>
-          <div style="font-size:12px;color:var(--text-faint);">좌측 목록에서 조합을 클릭하면 디테일이 표시됩니다.<br>새 조합을 만들려면 <b style="color:#f59e0b;">새 추가+</b> 버튼을 사용하세요.</div>
+          <div style="font-size:12px;color:var(--text-faint);">좌측 목록에서 조합을 클릭하면 디테일이 표시됩니다.<br>새 조합을 만들려면 <b style="color:#f59e0b;">새 추가+</b> 버튼을 사용하세요.<br><br><span style="color:#34d399;font-weight:700;">저장</span>은 이 화면에서 확인/수정 가능하며,<br><span style="color:#38bdf8;font-weight:700;">확정</span> 후에는 [지폭조합 조회]에서만 조회됩니다.</div>
         </div>
 
         <!-- 선택된 조합 디테일 (헤더 클릭 시 표시) -->
@@ -9002,8 +9071,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <i class="fas fa-layer-group" style="color:#f59e0b;"></i>
                 조합 정보
                 <span id="mc-detail-no" style="margin-left:8px;font-family:monospace;font-size:12px;font-weight:800;color:#f59e0b;"></span>
+                <span id="mc-detail-status-badge" style="margin-left:8px;font-size:10px;padding:2px 8px;border-radius:10px;background:#34d39922;color:#34d399;border:1px solid #34d39955;font-weight:700;">저장</span>
               </div>
               <div style="display:flex;gap:6px;margin-left:auto;">
+                <button id="mc-btn-confirm" onclick="mcConfirmCombo()" style="padding:4px 14px;font-size:11px;border-radius:5px;border:1px solid #38bdf866;background:#38bdf818;color:#38bdf8;cursor:pointer;font-weight:700;">
+                  <i class="fas fa-check-double"></i> 확정
+                </button>
                 <button id="mc-btn-delete" onclick="mcDeleteCombo()" style="padding:4px 12px;font-size:11px;border-radius:5px;border:1px solid #f8717166;background:transparent;color:#f87171;cursor:pointer;font-weight:600;">
                   <i class="fas fa-trash-alt"></i> 삭제
                 </button>
@@ -10722,8 +10795,7 @@ function shSwitchTab(tab) {
     if (mcBtns)   mcBtns.style.display   = 'flex'
     closeSimHistoryDetail()
     _shCurrentMcNo = ''
-    const cancelBtn = document.getElementById('sh-btn-mc-cancel')
-    if (cancelBtn) cancelBtn.disabled = true
+    shMcShowEmpty()
     renderShMcTable(_shAllMcCombos, document.getElementById('sh-filter-machine')?.value || '', (document.getElementById('sh-filter-code')?.value || '').toLowerCase(), document.getElementById('sh-filter-date-from')?.value || '', document.getElementById('sh-filter-date-to')?.value || '')
   }
 }
@@ -10930,17 +11002,17 @@ async function registerPatternFromCombos(combos) {
 async function loadSimHistory() {
   const timer = _showDataLoading('시뮬레이션 이력을 불러오는 중...')
   try {
-    // ── 시뮬레이션 세션 + 수기조합 병행 조회 ─────────────────────────
+    // ── 시뮬레이션 세션 + 확정된 수기조합 병행 조회 ──────────────────
     const [res, mcRes] = await Promise.all([
       fetch(API + '/klean-aps-api/sim-sessions'),
-      fetch(API + '/klean-aps-api/manual-combos').catch(() => null)
+      fetch(API + '/klean-aps-api/manual-combos?status=CONFIRMED').catch(() => null)
     ])
     const data   = await res.json()
     if (!data.success) return
 
     _shAllSessions = data.data || []
 
-    // 수기조합 원본 저장 (수기탭 전용)
+    // 확정된 수기조합 저장 (수기탭 전용)
     var mcRaw = []
     if (mcRes) {
       try {
@@ -10967,11 +11039,12 @@ async function loadSimHistory() {
 
     // 시뮬레이션 탭 렌더
     renderSimHistoryTable(_shAllSessions)
-    // 수기조합 탭 렌더
+    // 수기조합 탭 렌더 (헤더 리스트)
     renderShMcTable(_shAllMcCombos, '', '', '', '')
 
     // 디테일 패널 닫기
     closeSimHistoryDetail()
+    shMcShowEmpty()
   } catch(e) {
     console.error('loadSimHistory error:', e)
     alertModal('오류', '시뮬레이션 이력 로딩 실패')
@@ -10981,97 +11054,168 @@ async function loadSimHistory() {
 }
 
 /* ── 수기조합 탭 테이블 렌더 ─────────────────────────────── */
+/* ── 수기조합 탭: 헤더 리스트 렌더 ──────────────────────── */
 function renderShMcTable(list, machine, code, dateFrom, dateTo) {
-  const tbody = document.getElementById('sh-mc-tbody')
-  const badge = document.getElementById('sh-mc-count-badge')
+  const listEl = document.getElementById('sh-mc-list')
+  const badge  = document.getElementById('sh-mc-count-badge')
   var filtered = list
   if (machine)  filtered = filtered.filter(c => String(c.machine_no) === String(machine))
   if (code)     filtered = filtered.filter(c => (c.combo_no || '').toLowerCase().includes(code))
   if (dateFrom) filtered = filtered.filter(c => (c.created_at || '') >= dateFrom)
   if (dateTo)   filtered = filtered.filter(c => (c.created_at || '') <= dateTo + 'z')
   if (badge) badge.textContent = filtered.length + ' 건'
-  if (!tbody) return
+  // 디테일 패널 초기화
+  _shCurrentMcNo = ''
+  shMcShowEmpty()
+  if (!listEl) return
   if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="9" class="empty-state">수기조합이 없습니다.</td></tr>'
+    listEl.innerHTML = '<div style="padding:28px 12px;text-align:center;color:var(--text-faint);font-size:12px;"><i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>확정된 수기조합이 없습니다.</div>'
     return
   }
   const defaultMimi = 30
-  tbody.innerHTML = filtered.map(function(c, idx) {
-    const machine2  = c.machine_no ? c.machine_no + '호기' : '-'
-    const bw2       = c.basis_weight ? c.basis_weight + 'g' : '-'
-    const lossRate  = c.loss_rate || 0
-    const lossColor = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
-    const date2     = c.created_at ? c.created_at.slice(0,16).replace('T',' ') : '-'
-    // 조합식 생성 (_details 포함 시 배폭·미미 반영)
+  listEl.innerHTML = filtered.map(function(c) {
+    const isActive   = c.combo_no === _shCurrentMcNo
+    const machine2   = c.machine_no ? c.machine_no + '호기' : '-'
+    const bw2        = c.basis_weight ? c.basis_weight + 'g' : '-'
+    const lossRate   = c.loss_rate || 0
+    const lossColor  = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
+    const date2      = c.created_at ? c.created_at.slice(0, 10) : ''
+    // 조합식
     var widthStr = '-'
     if (c._details && c._details.length) {
       var parts = [], calc = 0
       c._details.forEach(function(d) {
-        const pw = d.paper_width || 0
-        const dw = d.double_width || 1
-        const mi = d.mimi != null ? d.mimi : defaultMimi
+        const pw = d.paper_width || 0; const dw = d.double_width || 1; const mi = d.mimi != null ? d.mimi : defaultMimi
         if (dw >= 2) { parts.push(pw + '×' + dw + '+' + mi); calc += pw * dw + mi * (dw - 1) }
         else         { parts.push(pw + ''); calc += pw }
       })
       widthStr = parts.join('+') + ' = ' + calc.toLocaleString() + 'mm'
-    } else if (c.jumbo_width) {
-      widthStr = c.jumbo_width.toLocaleString() + 'mm'
-    }
-    const isSelected = c.combo_no === _shCurrentMcNo
-    const rowBg = isSelected ? 'var(--bg-input)' : (idx % 2 === 0 ? '' : 'rgba(255,255,255,0.02)')
-    return '<tr style="cursor:pointer;background:' + rowBg + ';" onclick="shSelectMc(&quot;' + c.combo_no + '&quot;,this)" id="sh-mc-row-' + c.combo_no + '">' +
+    } else if (c.jumbo_width) { widthStr = c.jumbo_width.toLocaleString() + 'mm' }
+    return '<div onclick="shMcSelectCombo(&quot;' + c.combo_no + '&quot;)" id="sh-mc-item-' + c.combo_no + '" style="padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
+      (isActive ? 'background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;' : 'border-left:3px solid transparent;') +
+      '" onmouseover="this.style.background=&quot;var(--bg-hover)&quot;" onmouseout="if(_shCurrentMcNo!==&quot;' + c.combo_no + '&quot;)this.style.background=&quot;&quot;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">' +
+        '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;">' + c.combo_no + '</span>' +
+        '<span style="font-size:10px;color:' + lossColor + ';font-weight:700;">L ' + lossRate.toFixed(1) + '%</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">' +
+        '<span class="machine-badge" style="font-size:10px;">' + machine2 + '</span>' +
+        '<span style="margin-left:5px;">' + bw2 + '</span>' +
+        '<span style="margin-left:5px;color:var(--text-faint);">' + (c.order_count || 0) + '오더</span>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#f59e0b;font-weight:600;word-break:break-all;line-height:1.4;">' + widthStr + '</div>' +
+      '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' + date2 + '</div>' +
+    '</div>'
+  }).join('')
+}
+
+/* ── 수기조합 아이템 클릭 → 디테일 로드 ─────────────────── */
+async function shMcSelectCombo(comboNo) {
+  _shCurrentMcNo = comboNo
+  // 리스트 아이템 활성화 표시
+  document.querySelectorAll('#sh-mc-list > div').forEach(function(item) {
+    const isMe = item.id === 'sh-mc-item-' + comboNo
+    item.style.background  = isMe ? 'rgba(245,158,11,0.1)' : ''
+    item.style.borderLeft  = isMe ? '3px solid #f59e0b' : '3px solid transparent'
+  })
+  // 디테일 로드
+  const timer = _showDataLoading('수기조합 디테일을 불러오는 중...')
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos/' + comboNo)
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || '조합 없음')
+    shMcRenderDetail(data.header, data.details || [])
+    shMcShowDetail()
+  } catch(e) {
+    alertModal('오류', '디테일 로딩 실패: ' + e.message)
+    shMcShowEmpty()
+  } finally {
+    _hideDataLoading(timer)
+  }
+}
+
+/* ── 수기조합 디테일 렌더 ────────────────────────────────── */
+function shMcRenderDetail(h, details) {
+  const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
+  setT('sh-mc-detail-no', h.combo_no || '')
+  setT('sh-mc-sum-machine', h.machine_no ? h.machine_no + '호기' : '-')
+  setT('sh-mc-sum-bw', h.basis_weight ? h.basis_weight + ' g/㎡' : '-')
+  setT('sh-mc-sum-jumbo', h.jumbo_width ? h.jumbo_width.toLocaleString() + ' mm' : '-')
+  const lossEl = document.getElementById('sh-mc-sum-loss')
+  if (lossEl) {
+    const lr = h.loss_rate || 0
+    lossEl.textContent = lr.toFixed(1) + '%'
+    lossEl.style.color = lr >= 5 ? '#f87171' : lr >= 2 ? '#f59e0b' : '#34d399'
+  }
+  setT('sh-mc-sum-count', (h.order_count || 0) + '건')
+  setT('sh-mc-sum-ton',   (h.total_ton  || 0).toFixed(3) + ' T')
+  setT('sh-mc-sum-confirmed', h.confirmed_at ? h.confirmed_at.slice(0, 16).replace('T', ' ') : '-')
+  setT('sh-mc-sum-date', h.created_at  ? h.created_at.slice(0, 16).replace('T', ' ') : '-')
+  setT('sh-mc-sum-note', h.note || '-')
+  // 디테일 그리드
+  const tbody = document.getElementById('sh-mc-detail-tbody')
+  const badge = document.getElementById('sh-mc-detail-count')
+  if (badge) badge.textContent = details.length + ' 건'
+  if (!tbody) return
+  if (!details.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="empty-state">구성 오더 없음</td></tr>'
+    return
+  }
+  tbody.innerHTML = details.map(function(d, idx) {
+    const packBadge = renderPackBadge(d.pack_code || '')
+    const dw = d.double_width || 1
+    const dwBadge = dw >= 2
+      ? '<span style="padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;">×' + dw + '</span>'
+      : '<span style="color:var(--text-faint);font-size:11px;">×1</span>'
+    const ton = d.order_qty_ton != null ? Number(d.order_qty_ton).toFixed(3) : '-'
+    const r   = d.order_qty_r   != null ? Number(d.order_qty_r).toLocaleString() : '-'
+    return '<tr>' +
       '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
-      '<td><span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;">' + c.combo_no + '</span></td>' +
-      '<td class="center"><span class="machine-badge" style="font-size:11px;">' + machine2 + '</span></td>' +
-      '<td class="center" style="font-weight:700;">' + bw2 + '</td>' +
-      '<td style="font-size:11px;color:#f59e0b;word-break:break-all;max-width:260px;">' + widthStr + '</td>' +
-      '<td class="num">' + (c.order_count || 0) + '</td>' +
-      '<td class="num" style="font-weight:700;color:' + lossColor + ';">' + lossRate.toFixed(2) + '%</td>' +
-      '<td style="font-size:11px;color:var(--text-muted);">' + date2 + '</td>' +
-      '<td class="center">' +
-        '<button onclick="event.stopPropagation();shSelectMc(&quot;' + c.combo_no + '&quot;,document.getElementById(&quot;sh-mc-row-' + c.combo_no + '&quot;))" ' +
-          'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b55;background:transparent;color:#f59e0b;cursor:pointer;margin-right:4px;" title="선택">' +
-          '<i class="fas fa-check"></i>' +
-        '</button>' +
-        '<button onclick="event.stopPropagation();shCancelManualByNo(&quot;' + c.combo_no + '&quot;)" ' +
-          'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;" title="이 수기조합을 취소(삭제)합니다">' +
-          '<i class="fas fa-trash-alt"></i>' +
-        '</button>' +
-      '</td>' +
+      '<td><span style="font-family:monospace;font-weight:700;font-size:12px;color:#60a5fa;">' + (d.sap_order_no||'-') + '</span></td>' +
+      '<td class="center" style="font-weight:600;">' + (d.sap_item_no||'-') + '</td>' +
+      '<td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + (d.customer_name||'') + '">' + (d.customer_name||'-') + '</td>' +
+      '<td class="center" style="font-weight:700;color:#f59e0b;">' + (d.paper_width ? d.paper_width.toLocaleString() : '-') + '</td>' +
+      '<td class="center">' + dwBadge + '</td>' +
+      '<td class="num">' + ton + '</td>' +
+      '<td class="num">' + r + '</td>' +
+      '<td class="center">' + packBadge + '</td>' +
+      '<td style="font-size:11px;font-family:monospace;color:var(--text-muted);">' + (d.mat_code||'-') + '</td>' +
+      '<td style="font-size:11px;">' + (d.paper_type_code||'-') + '</td>' +
     '</tr>'
   }).join('')
 }
 
-/* ── 수기조합 탭 행 선택 ───────────────────────────────── */
-function shSelectMc(comboNo, rowEl) {
-  _shCurrentMcNo = comboNo
-  // 모든 행 배경 초기화
-  document.querySelectorAll('#sh-mc-tbody tr').forEach(function(r) { r.style.background = '' })
-  if (rowEl) rowEl.style.background = 'var(--bg-input)'
-  const cancelBtn = document.getElementById('sh-btn-mc-cancel')
-  if (cancelBtn) cancelBtn.disabled = false
+/* ── 수기조합 디테일 패널 표시/숨김 ─────────────────────── */
+function shMcShowDetail() {
+  const empty  = document.getElementById('sh-mc-detail-empty')
+  const panel  = document.getElementById('sh-mc-detail-panel')
+  if (empty) empty.style.display = 'none'
+  if (panel) panel.style.display = 'block'
+}
+function shMcShowEmpty() {
+  const empty  = document.getElementById('sh-mc-detail-empty')
+  const panel  = document.getElementById('sh-mc-detail-panel')
+  if (empty) empty.style.display = 'block'
+  if (panel) panel.style.display = 'none'
 }
 
-/* ── 수기조합 취소 (헤더 버튼 — 선택된 행 대상) ─────────── */
+/* ── 수기조합 취소 (헤더 버튼 — 선택된 행 대상, 하위호환 유지) ── */
 async function shCancelManual() {
   if (!_shCurrentMcNo) { toast('수기조합을 선택하세요.', 'info'); return }
   await shCancelManualByNo(_shCurrentMcNo)
 }
 
-/* ── 수기조합 취소 (행 버튼 직접 호출) ──────────────────── */
+/* ── 수기조합 취소 ──────────────────────────────────────── */
 async function shCancelManualByNo(comboNo) {
   if (!comboNo) return
-  if (!confirm('[' + comboNo + '] 수기조합을 취소(삭제)하시겠습니까?\\n\\n취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+  if (!confirm('[' + comboNo + '] 수기조합을 취소(삭제)하시겠습니까?\n\n취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원됩니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + comboNo, { method: 'DELETE' })
     const json = await res.json()
     if (!json.success) throw new Error(json.message || 'API 오류')
     toast('[' + comboNo + '] 수기조합 취소 완료. 오더 ' + (json.orderIds ? json.orderIds.length : 0) + '건이 미배치로 복원되었습니다.', 'ok')
     _shCurrentMcNo = ''
-    const cancelBtn = document.getElementById('sh-btn-mc-cancel')
-    if (cancelBtn) cancelBtn.disabled = true
     await loadSimHistory()
-    // 수기탭 유지
     shSwitchTab('mc')
   } catch(e) {
     alertModal('오류', '수기조합 취소 실패: ' + e.message)
@@ -11292,15 +11436,15 @@ function resetSimHistoryFilter() {
 
 // 지폭조합 수기등록 페이지 JS
 
-var _mcAllCombos = []       // 수기조합 전체 목록 캐시
+var _mcAllCombos = []       // 수기조합 전체 목록 캐시 (SAVED 상태만)
 var _mcCurrentNo = ''       // 현재 선택된 조합번호
 var _mcNewOrders = []       // 신규 조합 작성 중 추가된 오더 목록
 
 async function loadManualComboPage() {
   const timer = _showDataLoading('수기조합 목록을 불러오는 중...')
   try {
-    const q = _mcBuildFilterQuery()
-    const res  = await fetch(API + '/klean-aps-api/manual-combos' + (q ? '?' + q : ''))
+    // SAVED 상태(미확정)만 조회 — 확정 건은 [지폭조합 조회]에서 관리
+    const res  = await fetch(API + '/klean-aps-api/manual-combos?status=SAVED')
     const data = await res.json()
     if (!data.success) throw new Error(data.message || 'API 오류')
     _mcAllCombos = data.data || []
@@ -11317,34 +11461,16 @@ async function loadManualComboPage() {
 }
 
 function _mcBuildFilterQuery() {
-  const machine  = document.getElementById('mc-filter-machine')?.value || ''
-  const bw       = document.getElementById('mc-filter-bw')?.value || ''
-  const no       = document.getElementById('mc-filter-no')?.value.trim() || ''
-  const dateFrom = document.getElementById('mc-filter-date-from')?.value || ''
-  const dateTo   = document.getElementById('mc-filter-date-to')?.value || ''
-  const p = new URLSearchParams()
-  if (machine)  p.set('machineNo',   machine)
-  if (bw)       p.set('basisWeight', bw)
-  if (dateFrom) p.set('dateFrom',    dateFrom.replace(/-/g, ''))
-  if (dateTo)   p.set('dateTo',      dateTo.replace(/-/g, ''))
-  return p.toString()
+  // 조회조건 삭제됨 — 항상 status=SAVED 고정
+  return 'status=SAVED'
 }
 
 function mcFilterList() {
-  // 프론트 필터 (즉각 반응) - 번호/비고 필터는 클라이언트 사이드
-  const no = ((document.getElementById('mc-filter-no'))?.value || '').toLowerCase().trim()
-  const filtered = no
-    ? _mcAllCombos.filter(c =>
-        (c.combo_no || '').toLowerCase().includes(no) ||
-        (c.note     || '').toLowerCase().includes(no)
-      )
-    : _mcAllCombos
-  mcRenderList(filtered)
+  // 조회조건 삭제됨 — 전체 목록 그대로 렌더
+  mcRenderList(_mcAllCombos)
 }
 
 function mcResetFilter() {
-  const ids = ['mc-filter-machine','mc-filter-bw','mc-filter-no','mc-filter-date-from','mc-filter-date-to']
-  ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
   mcRenderList(_mcAllCombos)
   mcShowEmpty()
 }
@@ -11452,6 +11578,30 @@ async function mcLoadDetail(no) {
 }
 
 function mcRenderDetail(h, details) {
+  // 상태 배지 업데이트
+  const statusBadge = document.getElementById('mc-detail-status-badge')
+  if (statusBadge) {
+    // 수기등록 화면에는 SAVED 상태만 표시되지만 혹시 CONFIRMED 건 대비
+    if (h.status === 'CONFIRMED') {
+      statusBadge.textContent = '확정'
+      statusBadge.style.background = '#38bdf822'
+      statusBadge.style.color = '#38bdf8'
+      statusBadge.style.borderColor = '#38bdf855'
+    } else {
+      statusBadge.textContent = '저장'
+      statusBadge.style.background = '#34d39922'
+      statusBadge.style.color = '#34d399'
+      statusBadge.style.borderColor = '#34d39955'
+    }
+  }
+  // 확정 버튼 — SAVED 일 때만 활성화
+  const confirmBtn = document.getElementById('mc-btn-confirm')
+  if (confirmBtn) {
+    (confirmBtn as HTMLButtonElement).disabled = h.status === 'CONFIRMED'
+    confirmBtn.style.opacity = h.status === 'CONFIRMED' ? '0.4' : '1'
+    confirmBtn.title = h.status === 'CONFIRMED' ? '이미 확정된 조합입니다' : '확정하여 [지폭조합 조회]에 반영합니다'
+  }
+
   // 헤더 요약
   const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
   setT('mc-detail-no', h.combo_no || '')
@@ -11925,7 +12075,7 @@ async function mcSaveNewCombo() {
     const data = await res.json()
     if (!data.success) throw new Error(data.message || 'API 오류')
 
-    toast('수기조합 [' + data.comboNo + '] 저장 완료!', 'ok')
+    toast('수기조합 [' + data.comboNo + '] 저장 완료! 확정 버튼을 눌러 [지폭조합 조회]에 반영하세요.', 'ok')
     _mcNewOrders = []
     // 목록 새로고침 후 저장된 조합 선택
     await loadManualComboPage()
@@ -11937,17 +12087,34 @@ async function mcSaveNewCombo() {
   }
 }
 
+// ── 조합 확정 (SAVED → CONFIRMED) ──────────────────────────
+async function mcConfirmCombo() {
+  if (!_mcCurrentNo) { toast('확정할 조합을 선택하세요.', 'info'); return }
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 확정하시겠습니까?\n\n확정 후에는 [지폭조합 조회]에서만 조회·취소 가능하며,\n이 화면(수기등록)에서는 더 이상 표시되지 않습니다.')) return
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo + '/confirm', { method: 'POST' })
+    const data = await res.json()
+    if (!data.success) throw new Error(data.message || 'API 오류')
+    toast('[' + _mcCurrentNo + '] 확정 완료! [지폭조합 조회]에서 확인하세요.', 'ok')
+    _mcCurrentNo = ''
+    await loadManualComboPage()
+    mcShowEmpty()
+  } catch(e) {
+    alertModal('오류', '확정 실패: ' + e.message)
+  }
+}
+
 // ── 조합 삭제 ──────────────────────────────────────────
 async function mcDeleteCombo() {
   if (!_mcCurrentNo) { toast('삭제할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까? 삭제하면 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\n\n저장 상태 조합은 아직 확정되지 않아 오더 미배치 복원 없이 삭제됩니다.')) return
 
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo, { method: 'DELETE' })
     const data = await res.json()
     if (!data.success) throw new Error(data.message || 'API 오류')
 
-    toast('[' + _mcCurrentNo + '] 삭제 완료. 오더 ' + (data.orderIds?.length || 0) + '건 미배치 복원', 'ok')
+    toast('[' + _mcCurrentNo + '] 삭제 완료.', 'ok')
     _mcCurrentNo = ''
     await loadManualComboPage()
     mcShowEmpty()
