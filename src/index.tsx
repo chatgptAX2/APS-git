@@ -22622,13 +22622,20 @@ function simHdRenderDetail(combo) {
   if (tbody) {
     tbody.innerHTML = combo.orders.map(function(o) {
       var ton = getOrderTon(o)
+      var orderNo   = (o.sapOrderNo || o.orderNo || o.ORD_NO || '-')
+      var itemNo    = (o.sapItemNo  || o.itemNo  || '')
+      var orderLabel = itemNo ? orderNo + '<br><span style="color:var(--text-muted);font-size:10px;">' + itemNo + '</span>' : orderNo
+      var customer  = (o.customerName || o.customer || o.CUST_NM || '-')
+      var width     = (o._pw || o.paperWidth || o.width || o.PROD_WIDTH || '-')
+      var bw        = (o.basisWeight || o.BASIS_WEIGHT || '-')
+      var due       = (o.dueDate || o.DUE_DATE || '-')
       return '<tr style="border-bottom:1px solid var(--border);">' +
-        '<td style="padding:5px 8px;font-family:monospace;font-size:11px;color:#60a5fa;">' + (o.orderNo || o.ORD_NO || '-') + '</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.customer || o.CUST_NM || '-') + '</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.width || o.PROD_WIDTH || '-') + 'mm</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.basisWeight || o.BASIS_WEIGHT || '-') + 'g</td>' +
+        '<td style="padding:5px 8px;font-family:monospace;font-size:11px;color:#60a5fa;">' + orderLabel + '</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + customer + '</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + width + 'mm</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + bw + 'g</td>' +
         '<td style="padding:5px 8px;text-align:right;font-size:11px;color:#34d399;">' + ton.toFixed(3) + 'T</td>' +
-        '<td style="padding:5px 8px;text-align:center;font-size:11px;color:var(--text-muted);">' + (o.dueDate || o.DUE_DATE || '-') + '</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;color:var(--text-muted);">' + due + '</td>' +
       '</tr>'
     }).join('')
   }
