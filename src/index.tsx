@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 
-type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string; SPRING_API: string }
+type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string; SPRING_API: string } // SPRING_API: 추후 Spring Boot 서버 구축 시 재활성화
 const app = new Hono<{ Bindings: Bindings }>()
 app.use('*', cors())
 
@@ -2717,102 +2717,155 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
   })
 })
 
-// ── GET /sales-orders : DB 저장 확정 항목(savedOrders) 반환 — 시뮬레이션 소스
-// 판매오더 목록 조회 → Spring Boot /api/sales-orders (복합 필터)
+// ── GET /sales-orders : D1 직접 조회 (Spring Boot 임시 대체)
+// TODO: Spring Boot 서버 구축 후 c.env.SPRING_API 프록시로 재전환
 app.get('/klean-aps-api/sales-orders', async (c) => {
-  const params = new URLSearchParams()
-  const fields = ['q','orderType','machineNo','basisWeight','status','dateFrom','dateTo',
-                  'createdBy','customerName','sapOrderNo','sapItemNo','excluded','plant',
-                  'dueDateFrom','dueDateTo','createdDateFrom','createdDateTo']
-  for (const f of fields) {
-    const v = c.req.query(f)
-    if (v) params.set(f, v)
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+
+  // 필터 파라미터 수신
+  const q              = c.req.query('q')             || ''
+  const orderType      = c.req.query('orderType')     || ''
+  const machineNo      = c.req.query('machineNo')     || ''
+  const basisWeight    = c.req.query('basisWeight')   || ''
+  const status         = c.req.query('status')        || ''
+  const sapOrderNo     = c.req.query('sapOrderNo')    || ''
+  const sapItemNo      = c.req.query('sapItemNo')     || ''
+  const excluded       = c.req.query('excluded')      || ''
+  const dueDateFrom    = c.req.query('dueDateFrom')   || ''
+  const dueDateTo      = c.req.query('dueDateTo')     || ''
+  const customerName   = c.req.query('customerName')  || ''
+  const plant          = c.req.query('plant')         || ''
+
+  const where: string[] = []
+  const binds: any[]    = []
+
+  if (q) {
+    where.push('(sap_order_no LIKE ? OR description LIKE ? OR customer_name LIKE ?)')
+    binds.push(`%${q}%`, `%${q}%`, `%${q}%`)
   }
-  const url = `${c.env.SPRING_API}/sales-orders?${params.toString()}`
-  const resp = await fetch(url)
-  const json = await resp.json()
-  // Spring Boot: { success, data: { total, count, data[] } }
-  // 클라이언트 기대: { success, data[], total, count }
-  if (json.success && json.data) {
-    let orders: any[] = json.data.data || []
-    // ── Spring Boot 응답 필드 정규화: snake_case → camelCase (SAP RFC 추가 시 대비)
-    orders = orders.map((o: any) => {
-      // core_inch: Spring Boot가 snake_case로 반환할 경우 camelCase로 변환
-      // coreInch가 이미 있으면 그대로 사용, core_inch만 있으면 변환
-      const ci = o.coreInch != null ? o.coreInch : (o.core_inch != null ? o.core_inch : null)
-      return ci !== o.coreInch ? { ...o, coreInch: ci != null ? Number(ci) : null } : o
-    })
+  if (orderType)   { where.push('order_type = ?');    binds.push(orderType) }
+  if (machineNo)   { where.push('machine_no = ?');    binds.push(machineNo) }
+  if (basisWeight) { where.push('basis_weight = ?');  binds.push(Number(basisWeight)) }
+  if (status)      { where.push('status = ?');        binds.push(status) }
+  if (sapOrderNo)  { where.push('sap_order_no LIKE ?'); binds.push(`%${sapOrderNo}%`) }
+  if (sapItemNo)   { where.push('sap_item_no LIKE ?');  binds.push(`%${sapItemNo}%`) }
+  if (customerName){ where.push('customer_name LIKE ?'); binds.push(`%${customerName}%`) }
+  if (plant)       { where.push('plant = ?');         binds.push(plant) }
+  if (dueDateFrom) { where.push('due_date >= ?');     binds.push(dueDateFrom) }
+  if (dueDateTo)   { where.push('due_date <= ?');     binds.push(dueDateTo) }
+  if (excluded === 'true')  { where.push('is_excluded = 1') }
+  if (excluded === 'false') { where.push('is_excluded = 0') }
 
-    // ── D1 자재마스터 conv_kg 조인 + core_inch 보완
-    // sales_order 테이블의 core_inch 컬럼값으로 coreInch 보완 (Spring Boot가 미제공 시 D1에서 직접 조회)
-    try {
-      const db = (c.env as any)?.DB as D1Database
-      if (db && orders.length > 0) {
-        // 자재마스터 conv_kg 맵
-        const matRows = await db.prepare(
-          'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
-        ).all()
-        const convMap: Record<string, any> = {}
-        for (const m of (matRows.results as any[])) {
-          convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
-        }
+  const whereClause = where.length ? 'WHERE ' + where.join(' AND ') : ''
+  const sql = `SELECT * FROM sales_order ${whereClause} ORDER BY due_date ASC, sap_order_no ASC LIMIT 1000`
 
-        // core_inch 보완: Spring Boot가 coreInch를 미제공한 오더에 대해 D1에서 직접 조회
-        const missingInchIds: number[] = orders
-          .filter((o: any) => o.coreInch == null && (o.orderId || o.order_id))
-          .map((o: any) => Number(o.orderId || o.order_id))
-        let coreInchMap: Record<number, number | null> = {}
-        if (missingInchIds.length > 0 && missingInchIds.length <= 500) {
-          const placeholders = missingInchIds.map(() => '?').join(',')
-          const inchRows = await db.prepare(
-            `SELECT order_id, core_inch FROM sales_order WHERE order_id IN (${placeholders})`
-          ).bind(...missingInchIds).all()
-          for (const r of (inchRows.results as any[])) {
-            coreInchMap[r.order_id] = r.core_inch != null ? Number(r.core_inch) : null
-          }
-        }
+  try {
+    const rows = await db.prepare(sql).bind(...binds).all()
+    // D1 snake_case → camelCase 변환 + 자재마스터 conv_kg 조인
+    const matRows = await db.prepare(
+      'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
+    ).all()
+    const convMap: Record<string, any> = {}
+    for (const m of (matRows.results as any[])) {
+      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
+    }
 
-        orders = orders.map((o: any) => {
-          const mc  = o.matCode || o.mat_code || ''
-          const cv  = mc ? convMap[mc] : null
-          const oid = Number(o.orderId || o.order_id)
-          // coreInch 보완: DB 값 우선 (RFC 수신값 없으면 D1 직접 조회값 사용)
-          const resolvedInch = o.coreInch != null ? o.coreInch
-                             : (coreInchMap[oid] != null ? coreInchMap[oid] : null)
-          if (cv) {
-            let calcTon = o.orderQtyTon
-            if ((calcTon == null || calcTon === 0) && cv.convKg > 0) {
-              const qR = o.orderQtyR != null ? Number(o.orderQtyR) : 0
-              if (qR > 0) calcTon = cv.convKg * qR / 1000
-            }
-            return { ...o, coreInch: resolvedInch,
-                     _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon,
-                     orderQtyTon: calcTon ?? o.orderQtyTon }
-          }
-          return { ...o, coreInch: resolvedInch }
-        })
+    const orders = (rows.results as any[]).map((o: any) => {
+      const cv = o.mat_code ? convMap[o.mat_code] : null
+      let calcTon = o.order_qty_ton
+      if (cv && (calcTon == null || calcTon === 0) && cv.convKg > 0) {
+        const qR = o.order_qty_r != null ? Number(o.order_qty_r) : 0
+        if (qR > 0) calcTon = cv.convKg * qR / 1000
       }
-    } catch { /* D1 조인 실패 시 원본 오더 그대로 반환 */ }
-    return c.json({ success: true, data: orders, total: json.data.total, count: json.data.count })
+      return {
+        orderId:      o.order_id,
+        sapOrderNo:   o.sap_order_no,
+        sapItemNo:    o.sap_item_no,
+        orderType:    o.order_type,
+        customerCode: o.customer_code,
+        customerName: o.customer_name,
+        matCode:      o.mat_code,
+        description:  o.description,
+        machineNo:    o.machine_no,
+        basisWeight:  o.basis_weight,
+        paperWidth:   o.paper_width,
+        orderQtyKg:   o.order_qty_kg,
+        orderQtyTon:  calcTon ?? o.order_qty_ton,
+        orderQtyR:    o.order_qty_r,
+        orderQtySok:  o.order_qty_sok,
+        unit:         o.unit,
+        unitPrice:    o.unit_price,
+        currency:     o.currency,
+        dueDate:      o.due_date,
+        orderDate:    o.order_date,
+        createdBy:    o.created_by,
+        plant:        o.plant,
+        prodType:     o.prod_type,
+        packCode:     o.pack_code,
+        status:       o.status,
+        isExcluded:   o.is_excluded === 1,
+        excludeReason: o.exclude_reason,
+        coreInch:     o.core_inch != null ? Number(o.core_inch) : null,
+        syncedAt:     o.synced_at,
+        createdAt:    o.created_at,
+        updatedAt:    o.updated_at,
+        ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
+      }
+    })
+    return c.json({ success: true, data: orders, total: orders.length, count: orders.length })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message || 'D1 조회 오류' }, 500)
   }
-  return c.json(json)
 })
 
-// ── POST /sales-orders/save : DB에서 선택된 오더ID들을 조회 후 savedOrders 동기화
-// Spring Boot 전환 후 — DB가 원천이므로 메모리 savedOrders 개념은 Spring Boot가 담당
-// 클라이언트 호환을 위해 동일한 응답 구조 유지
+// ── POST /sales-orders/save : D1에서 선택된 오더ID들 조회 후 savedOrders 동기화
+// TODO: Spring Boot 서버 구축 후 재전환
 app.post('/klean-aps-api/sales-orders/save', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+
   const body = await c.req.json()
   const ids: number[] = body.orderIds || []
-  if (!ids.length) return c.json({ success:false, message:'저장할 항목이 없습니다.' }, 400)
+  if (!ids.length) return c.json({ success: false, message: '저장할 항목이 없습니다.' }, 400)
 
-  // savedOrders 메모리 동기화: DB에서 선택된 오더들을 가져옴
-  const resp = await fetch(`${c.env.SPRING_API}/sales-orders`)
-  const json = await resp.json()
-  const allDbOrders = (json.success && json.data) ? json.data.data : []
-  const toSave = allDbOrders.filter((o: any) => ids.includes(o.orderId))
+  // D1에서 선택된 오더ID들 직접 조회
+  const placeholders = ids.map(() => '?').join(',')
+  const rows = await db.prepare(
+    `SELECT * FROM sales_order WHERE order_id IN (${placeholders})`
+  ).bind(...ids).all()
 
-  // replace=true: savedOrders 메모리 교체
+  const matRows = await db.prepare(
+    'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
+  ).all()
+  const convMap: Record<string, any> = {}
+  for (const m of (matRows.results as any[])) {
+    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
+  }
+
+  const toSave = (rows.results as any[]).map((o: any) => {
+    const cv = o.mat_code ? convMap[o.mat_code] : null
+    let calcTon = o.order_qty_ton
+    if (cv && (calcTon == null || calcTon === 0) && cv.convKg > 0) {
+      const qR = o.order_qty_r != null ? Number(o.order_qty_r) : 0
+      if (qR > 0) calcTon = cv.convKg * qR / 1000
+    }
+    return {
+      orderId: o.order_id, sapOrderNo: o.sap_order_no, sapItemNo: o.sap_item_no,
+      orderType: o.order_type, customerCode: o.customer_code, customerName: o.customer_name,
+      matCode: o.mat_code, description: o.description, machineNo: o.machine_no,
+      basisWeight: o.basis_weight, paperWidth: o.paper_width,
+      orderQtyKg: o.order_qty_kg, orderQtyTon: calcTon ?? o.order_qty_ton,
+      orderQtyR: o.order_qty_r, orderQtySok: o.order_qty_sok,
+      unit: o.unit, unitPrice: o.unit_price, currency: o.currency,
+      dueDate: o.due_date, orderDate: o.order_date, createdBy: o.created_by,
+      plant: o.plant, prodType: o.prod_type, packCode: o.pack_code,
+      status: o.status, isExcluded: o.is_excluded === 1, excludeReason: o.exclude_reason,
+      coreInch: o.core_inch != null ? Number(o.core_inch) : null,
+      ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
+    }
+  })
+
   const replace: boolean = body.replace !== false
   if (replace) savedOrders.length = 0
   let addedCount = 0; let skippedCount = 0
@@ -2830,27 +2883,41 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
   })
 })
 
-// 판매오더 제외 → Spring Boot
+// 판매오더 제외 → D1 직접 업데이트 (Spring Boot 임시 대체)
+// TODO: Spring Boot 서버 구축 후 재전환
 app.patch('/klean-aps-api/sales-orders/:id/exclude', async (c) => {
-  const id   = c.req.param('id')
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const id   = Number(c.req.param('id'))
   const body = await c.req.json()
-  const resp = await fetch(`${c.env.SPRING_API}/sales-orders/${id}/exclude`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ isExcluded: true, reason: body.reason || body.excludeReason || '' })
-  })
-  const json = await resp.json()
-  // 클라이언트 기대: { success, data }
-  if (json.success && json.data) return c.json({ success: true, data: json.data })
-  return c.json(json, resp.status as any)
+  const reason = body.reason || body.excludeReason || ''
+  try {
+    await db.prepare(
+      `UPDATE sales_order SET is_excluded=1, exclude_reason=?, status='EXCLUDED', updated_at=DATETIME('now','localtime') WHERE order_id=?`
+    ).bind(reason, id).run()
+    const row = await db.prepare('SELECT * FROM sales_order WHERE order_id=?').bind(id).first() as any
+    if (!row) return c.json({ success: false, message: '오더를 찾을 수 없습니다.' }, 404)
+    return c.json({ success: true, data: { orderId: row.order_id, isExcluded: true, excludeReason: row.exclude_reason, status: row.status } })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
 })
-// 판매오더 포함 (제외 해제) → Spring Boot
+// 판매오더 포함 (제외 해제) → D1 직접 업데이트 (Spring Boot 임시 대체)
+// TODO: Spring Boot 서버 구축 후 재전환
 app.patch('/klean-aps-api/sales-orders/:id/include', async (c) => {
-  const id = c.req.param('id')
-  const resp = await fetch(`${c.env.SPRING_API}/sales-orders/${id}/include`, { method: 'PATCH' })
-  const json = await resp.json()
-  if (json.success && json.data) return c.json({ success: true, data: json.data })
-  return c.json(json, resp.status as any)
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const id = Number(c.req.param('id'))
+  try {
+    await db.prepare(
+      `UPDATE sales_order SET is_excluded=0, exclude_reason=NULL, status='OPEN', updated_at=DATETIME('now','localtime') WHERE order_id=?`
+    ).bind(id).run()
+    const row = await db.prepare('SELECT * FROM sales_order WHERE order_id=?').bind(id).first() as any
+    if (!row) return c.json({ success: false, message: '오더를 찾을 수 없습니다.' }, 404)
+    return c.json({ success: true, data: { orderId: row.order_id, isExcluded: false, excludeReason: null, status: row.status } })
+  } catch (e: any) {
+    return c.json({ success: false, message: e.message }, 500)
+  }
 })
 
 // ── 자재코드 해독 규칙 (기계마스터 UI 조회 전용 — 로직에서는 미사용) ─────
@@ -3855,48 +3922,15 @@ app.post('/klean-aps-api/master/sync/:target', async (c) => {
     if (row?.value) cfg = JSON.parse(row.value)
   } catch { /* 설정 없으면 기본값 유지 */ }
 
-  // Spring Boot 동기화 엔드포인트 호출 (RFC 개발 전 Mock 응답)
-  const syncUrl = `${c.env.SPRING_API}/sync/${target}`
-  try {
-    const resp = await fetch(syncUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rfcFunc: cfg.func_name || '' }) })
-    // 404/500/503 = Spring Boot에 해당 엔드포인트 미개발 → Mock 처리
-    if (resp.status === 404 || resp.status === 503 || resp.status >= 500) {
-      return c.json({
-        success: false,
-        mock: true,
-        message: `[Mock] Spring Boot /sync/${target} 미구현 (HTTP ${resp.status}) — RFC 개발 후 연결 예정`,
-        target,
-        rfcFunc: cfg.func_name || '(미설정)',
-      }, 503)
-    }
-    const json = await resp.json() as any
-
-    // RFC 로그 기록
-    if (db) {
-      try {
-        await db.prepare(
-          `INSERT INTO rfc_call_log (direction, func_name, status, request_body, response_body, called_at)
-           VALUES ('OUT', ?, ?, ?, ?, DATETIME('now','localtime'))`
-        ).bind(
-          cfg.func_name || `SYNC_${target.toUpperCase()}`,
-          resp.ok ? 'SUCCESS' : 'ERROR',
-          JSON.stringify({ target }),
-          JSON.stringify(json)
-        ).run()
-      } catch { /* 로그 실패는 무시 */ }
-    }
-
-    return c.json({ success: resp.ok, data: json, message: resp.ok ? '동기화 요청 성공' : 'Spring Boot 응답 오류' })
-  } catch (e: any) {
-    // Spring Boot 미실행 시 Mock 응답
-    return c.json({
-      success: false,
-      mock: true,
-      message: `[Mock] Spring Boot 미연결 — ${target} 동기화 RFC 미개발`,
-      target,
-      rfcFunc: cfg.func_name || `(미설정)`,
-    }, 503)
-  }
+  // Spring Boot 동기화 엔드포인트 — Spring Boot 미연결 상태: Mock 응답 반환
+  // TODO: Spring Boot 서버 구축 후 fetch(syncUrl) 실제 호출로 재전환
+  return c.json({
+    success: false,
+    mock: true,
+    message: `[임시] Spring Boot 서버 미연결 — ${target} 동기화는 서버 구축 후 사용 가능합니다.`,
+    target,
+    rfcFunc: cfg.func_name || '(미설정)',
+  }, 503)
 })
 
 // ============================================================
