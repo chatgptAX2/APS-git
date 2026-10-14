@@ -8294,17 +8294,17 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               전체선택
             </label>
           </div>
-          <!-- ── 정렬 탭 ── -->
+          <!-- ── 뷰 전환 탭 ── -->
           <div id="sim-sort-tabs" style="display:flex;gap:0;border-bottom:2px solid var(--border);margin:0 16px 0;padding-top:2px;">
-            <button id="sim-tab-loss" onclick="switchSimTab('loss')"
+            <button id="sim-tab-card" onclick="switchSimTab('card')"
               style="padding:8px 20px;font-size:13px;font-weight:700;border:none;background:none;cursor:pointer;
-                     border-bottom:3px solid #f87171;margin-bottom:-2px;color:#f87171;transition:all .15s;">
-              <i class="fas fa-chart-line" style="margin-right:6px;"></i>로스율 우선
+                     border-bottom:3px solid #a78bfa;margin-bottom:-2px;color:#a78bfa;transition:all .15s;">
+              <i class="fas fa-th-large" style="margin-right:6px;"></i>카드형
             </button>
-            <button id="sim-tab-prod" onclick="switchSimTab('productivity')"
+            <button id="sim-tab-hd" onclick="switchSimTab('hd')"
               style="padding:8px 20px;font-size:13px;font-weight:700;border:none;background:none;cursor:pointer;
                      border-bottom:3px solid transparent;margin-bottom:-2px;color:var(--text-muted);transition:all .15s;">
-              <i class="fas fa-tachometer-alt" style="margin-right:6px;"></i>생산성 우선
+              <i class="fas fa-list" style="margin-right:6px;"></i>헤더-디테일형
             </button>
           </div>
           <div class="section-body" style="padding-bottom:6px;">
@@ -8344,6 +8344,55 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               </div>
             </div>
             <div id="sim-combo-list"></div>
+            <!-- ── 헤더-디테일형 뷰 ── -->
+            <div id="sim-hd-view" style="display:none;">
+              <div style="display:flex;gap:12px;height:calc(100vh - 320px);min-height:400px;">
+                <!-- 좌측: 조합 리스트 -->
+                <div style="width:clamp(150px,15vw,220px);overflow-y:auto;border-right:1px solid var(--border);flex-shrink:0;">
+                  <div id="sim-hd-list" style="padding:4px 0;"></div>
+                </div>
+                <!-- 우측: 디테일 -->
+                <div style="flex:1;overflow-y:auto;padding:0 4px;">
+                  <div id="sim-hd-detail-empty" style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:13px;">
+                    조합을 선택하세요
+                  </div>
+                  <div id="sim-hd-detail-panel" style="display:none;">
+                    <!-- 헤더 요약 -->
+                    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:12px 16px;margin-bottom:10px;">
+                      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+                        <span style="font-family:monospace;font-weight:800;font-size:15px;color:#a78bfa;">조합 #<span id="sim-hd-detail-no"></span></span>
+                        <span class="count-badge" id="sim-hd-detail-count" style="background:rgba(167,139,250,0.15);color:#a78bfa;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;"></span>
+                      </div>
+                      <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px;">
+                        <span style="color:var(--text-muted);">호기: <b style="color:var(--text);" id="sim-hd-sum-machine">-</b></span>
+                        <span style="color:var(--text-muted);">평량: <b style="color:var(--text);" id="sim-hd-sum-bw">-</b></span>
+                        <span style="color:var(--text-muted);">점보: <b style="color:var(--text);" id="sim-hd-sum-jumbo">-</b></span>
+                        <span style="color:var(--text-muted);">로스율: <b style="color:#f87171;" id="sim-hd-sum-loss">-</b></span>
+                        <span style="color:var(--text-muted);">폭활용: <b style="color:#34d399;" id="sim-hd-sum-pok">-</b></span>
+                        <span style="color:var(--text-muted);">오더: <b style="color:#60a5fa;" id="sim-hd-sum-count">-</b></span>
+                        <span style="color:var(--text-muted);">합계TON: <b style="color:#34d399;" id="sim-hd-sum-ton">-</b></span>
+                      </div>
+                    </div>
+                    <!-- 오더 테이블 -->
+                    <div style="overflow-x:auto;">
+                      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                        <thead>
+                          <tr style="background:var(--bg-header);color:var(--text-muted);font-size:11px;">
+                            <th style="padding:6px 8px;text-align:left;border-bottom:1px solid var(--border);">오더번호</th>
+                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">거래처</th>
+                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">폭</th>
+                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">평량</th>
+                            <th style="padding:6px 8px;text-align:right;border-bottom:1px solid var(--border);">TON</th>
+                            <th style="padding:6px 8px;text-align:center;border-bottom:1px solid var(--border);">납기</th>
+                          </tr>
+                        </thead>
+                        <tbody id="sim-hd-detail-tbody"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -18474,9 +18523,9 @@ async function applyAiRecombine() {
 
   await new Promise(function(r) { setTimeout(r, 50) })
 
-  var newResult = runCombinationAlgorithm(filtered2, _simCurrentTab || 'loss')
+  var newResult = runCombinationAlgorithm(filtered2, 'loss')
   // AI 재조합 시 캐시 무효화 (재조합 결과가 달라졌으므로)
-  _simResultCache = { loss: null, productivity: null }
+  _simResultCache = { loss: null }
 
   // ── 5. 제약 원복 ─────────────────────────────────────────────
   if (prevOverride !== null) {
@@ -18551,7 +18600,7 @@ let simCombos = []      // 생성된 조합 결과 (현재 탭 기준)
 let simExcluded = []    // 분리된 예외 오더
 let simUnassigned = []  // 미배치 오더 (조합에 포함되지 못한 오더)
 // 탭별 결과 캐시: 최초 생성 시 두 mode 모두 계산해서 저장 → 탭 전환은 캐시 교체만
-var _simResultCache = { loss: null, productivity: null }  // { combos, unassigned }
+var _simResultCache = { loss: null }  // { combos, unassigned }
 let currentSimCode = '' // 현재 세션 코드 (S-YYYY-MM-DD-0001)
 var _simCsetId   = 1                 // 선택된 제약조건 세트 ID
 var _simCsetName = '기본 제약조건'   // 선택된 제약조건 세트 이름 (이력 스냅샷용)
@@ -21643,7 +21692,7 @@ async function simGenerate() {
   simSetProgress(80, '④ 지폭조합 알고리즘 실행 중 [로스율 우선]... ('+simOrders.length+'건)')
   await new Promise(r => setTimeout(r, 200))
 
-  // ① 로스율 우선 계산
+  // ① 로스율 우선 계산 (단일)
   var algoLoss
   try {
     algoLoss = runCombinationAlgorithm(simOrders, 'loss', _loadedPatterns)
@@ -21655,31 +21704,16 @@ async function simGenerate() {
     return
   }
 
-  simSetProgress(90, '④ 지폭조합 알고리즘 실행 중 [생산성 우선]... ('+simOrders.length+'건)')
+  simSetProgress(95, '④ 지폭조합 알고리즘 완료')
   await new Promise(r => setTimeout(r, 200))
 
-  // ② 생산성 우선 계산
-  var algoProd
-  try {
-    algoProd = runCombinationAlgorithm(simOrders, 'productivity', _loadedPatterns)
-  } catch(algoErr) {
-    simSetProgress(null, '')
-    if (genBtn) genBtn.disabled = false
-    console.error('[runCombinationAlgorithm productivity 오류]', algoErr)
-    alertModal('오류', '알고리즘 오류: ' + (algoErr && algoErr.message ? algoErr.message : String(algoErr)))
-    return
-  }
-
-  // 두 결과 캐시 저장
-  _simResultCache.loss         = { combos: algoLoss.combos, unassigned: algoLoss.unassigned }
-  _simResultCache.productivity = { combos: algoProd.combos, unassigned: algoProd.unassigned }
+  // Loss 단일 결과 캐시 저장
+  _simResultCache = { loss: { combos: algoLoss.combos, unassigned: algoLoss.unassigned } }
 
   // 패턴 hit_count 업데이트 (fire-and-forget)
-  // _fromPattern 이 태깅된 combo에서 패턴 ID를 수집해 /hit API 호출
   try {
     var hitPatternIds = new Set()
     ;(algoLoss.combos || []).forEach(function(cb) { if (cb._fromPattern) hitPatternIds.add(cb._fromPattern) })
-    ;(algoProd.combos || []).forEach(function(cb) { if (cb._fromPattern) hitPatternIds.add(cb._fromPattern) })
     hitPatternIds.forEach(function(pid) {
       fetch(API + '/klean-aps-api/combo-patterns/' + pid + '/hit', { method: 'PATCH' }).catch(function(){})
     })
@@ -21690,10 +21724,8 @@ async function simGenerate() {
     console.warn('[hit_count] 업데이트 실패 (무시됨):', hitErr)
   }
 
-  // 현재 탭(_simCurrentTab) 기준으로 활성 결과 설정 (기본: 'loss')
-  var activeCache = _simResultCache[_simCurrentTab] || _simResultCache.loss
-  simCombos     = activeCache.combos
-  simUnassigned = activeCache.unassigned
+  simCombos     = algoLoss.combos
+  simUnassigned = algoLoss.unassigned
 
   // ── 5단계: 결과 렌더링 (100%)
   simSetProgress(100, '⑤ 결과 렌더링 완료')
@@ -22407,89 +22439,62 @@ function calcOrderActualProduction(combo, o) {
   }
 }
 
-// ── 현재 활성 탭 상태 ('loss' | 'productivity') ─────────────
-var _simCurrentTab = 'loss'
+// ── 현재 활성 탭 상태 ('card' | 'hd') ──────────────────────────
+var _simCurrentTab = 'card'
+var _simHdCurrentId = null  // 헤더-디테일형에서 현재 선택된 comboId
 
-// ── sortCombos: 탭 기준에 따른 콤보 정렬 ───────────────────────
+// ── sortCombos: Loss 기준 단일 정렬 ────────────────────────────
 function sortCombos(combos, mode) {
-  if (mode === 'loss') {
-    // 로스율 우선 정렬
-    // ① Zero-loss 최우선 ② Loss율 낮은 순 ③ 동일 Loss → 폭수 내림차순
-    combos.sort(function(a, b) {
-      var aLoss = parseFloat(a.lossRate) || 0
-      var bLoss = parseFloat(b.lossRate) || 0
-      if (aLoss !== bLoss) return aLoss - bLoss
-      // 동일 Loss → 폭수 많은 순
-      var aPok = a._productivityScore || 1
-      var bPok = b._productivityScore || 1
-      return bPok - aPok
-    })
-  } else {
-    // 생산성 우선 정렬
-    // ① N배폭(DWIDTH) 최우선 ② 폭수 내림차순 ③ Zero-loss 우선 ④ Loss율 낮은 순
-    combos.sort(function(a, b) {
-      var aDW = a._isDWidth ? 1 : 0
-      var bDW = b._isDWidth ? 1 : 0
-      if (bDW !== aDW) return bDW - aDW
-      var aPok = a._productivityScore || 1
-      var bPok = b._productivityScore || 1
-      if (bPok !== aPok) return bPok - aPok
-      if (a.isZeroLoss && !b.isZeroLoss) return -1
-      if (!a.isZeroLoss && b.isZeroLoss) return 1
-      return parseFloat(a.lossRate) - parseFloat(b.lossRate)
-    })
-  }
+  // Loss 단일 정렬: ① Zero-loss 최우선 ② Loss율 낮은 순 ③ 동일 Loss → 폭수 내림차순
+  combos.sort(function(a, b) {
+    var aLoss = parseFloat(a.lossRate) || 0
+    var bLoss = parseFloat(b.lossRate) || 0
+    if (aLoss !== bLoss) return aLoss - bLoss
+    var aPok = a._productivityScore || 1
+    var bPok = b._productivityScore || 1
+    return bPok - aPok
+  })
 }
 
-// ── switchSimTab: 탭 전환 + 재렌더 ────────────────────────────
+// ── switchSimTab: 뷰 모드 전환 (카드형 ↔ 헤더-디테일형) ──────────
 function switchSimTab(mode) {
   _simCurrentTab = mode
-  // 탭 버튼 스타일 전환
-  var tabLoss = document.getElementById('sim-tab-loss')
-  var tabProd = document.getElementById('sim-tab-prod')
-  if (tabLoss && tabProd) {
-    if (mode === 'loss') {
-      tabLoss.style.borderBottomColor = '#f87171'; tabLoss.style.color = '#f87171'
-      tabProd.style.borderBottomColor = 'transparent'; tabProd.style.color = 'var(--text-muted)'
-    } else {
-      tabProd.style.borderBottomColor = '#34d399'; tabProd.style.color = '#34d399'
-      tabLoss.style.borderBottomColor = 'transparent'; tabLoss.style.color = 'var(--text-muted)'
-    }
+  var tabCard = document.getElementById('sim-tab-card')
+  var tabHd   = document.getElementById('sim-tab-hd')
+  var comboList = document.getElementById('sim-combo-list')
+  var hdView    = document.getElementById('sim-hd-view')
+  var selWrap   = document.getElementById('sim-selectall-wrap')
+  if (mode === 'card') {
+    if (tabCard) { tabCard.style.borderBottomColor = '#a78bfa'; tabCard.style.color = '#a78bfa' }
+    if (tabHd)   { tabHd.style.borderBottomColor = 'transparent'; tabHd.style.color = 'var(--text-muted)' }
+    if (comboList) comboList.style.display = 'block'
+    if (hdView)    hdView.style.display    = 'none'
+    if (selWrap)   selWrap.style.display   = ''
+  } else {
+    if (tabHd)   { tabHd.style.borderBottomColor = '#a78bfa'; tabHd.style.color = '#a78bfa' }
+    if (tabCard) { tabCard.style.borderBottomColor = 'transparent'; tabCard.style.color = 'var(--text-muted)' }
+    if (hdView)    hdView.style.display    = 'block'
+    if (comboList) comboList.style.display = 'none'
+    if (selWrap)   selWrap.style.display   = 'none'
+    renderSimHdList(simCombos || [])
   }
-  // 캐시가 없으면 (아직 생성 전) 패스
-  var cached = _simResultCache[mode]
-  if (!cached || !cached.combos) return
-  // 캐시된 결과로 즉시 교체 → 재계산 없음
-  simCombos     = cached.combos
-  simUnassigned = cached.unassigned || []
-  // 통계 카드 강조 갱신
-  _applySimTabStatHighlight(mode)
-  // 결과 전체 재렌더 — _keepTab=true 로 탭 상태 초기화 방지
-  renderSimResult(simCombos, simUnassigned, true)
 }
 
-// ── onSimFilterChange: 하위 호환성 유지 (라디오 전환 후 직접 호출 없음)
+// ── onSimFilterChange: 하위 호환성 유지
 function onSimFilterChange() {
   if (!simCombos || !simCombos.length) return
   renderSimComboList(simCombos)
 }
 
-// ── switchSimTabStyleOnly: 알고리즘 재실행 없이 탭 스타일만 전환 ────────────
+// ── switchSimTabStyleOnly: 카드 재렌더만 (하위호환 유지) ─────────
 function switchSimTabStyleOnly(mode) {
-  _simCurrentTab = mode
-  var tabLoss = document.getElementById('sim-tab-loss')
-  var tabProd = document.getElementById('sim-tab-prod')
-  if (tabLoss && tabProd) {
-    if (mode === 'loss') {
-      tabLoss.style.borderBottomColor = '#f87171'; tabLoss.style.color = '#f87171'
-      tabProd.style.borderBottomColor = 'transparent'; tabProd.style.color = 'var(--text-muted)'
-    } else {
-      tabProd.style.borderBottomColor = '#34d399'; tabProd.style.color = '#34d399'
-      tabLoss.style.borderBottomColor = 'transparent'; tabLoss.style.color = 'var(--text-muted)'
-    }
-  }
-  _applySimTabStatHighlight(mode)
-  sortCombos(simCombos, mode)
+  _simCurrentTab = 'card'
+  var tabCard = document.getElementById('sim-tab-card')
+  var tabHd   = document.getElementById('sim-tab-hd')
+  if (tabCard) { tabCard.style.borderBottomColor = '#a78bfa'; tabCard.style.color = '#a78bfa' }
+  if (tabHd)   { tabHd.style.borderBottomColor = 'transparent'; tabHd.style.color = 'var(--text-muted)' }
+  _applySimTabStatHighlight('card')
+  sortCombos(simCombos, 'loss')
   simCombos.forEach(function(cb, i) {
     var newId = i + 1
     if (cb.comboId !== newId) { cb.comboId = newId; cb._cachedCardHtml = null }
@@ -22497,103 +22502,150 @@ function switchSimTabStyleOnly(mode) {
   renderSimComboList(simCombos)
 }
 
-// ── _updateSimTabRerunBanner: 탭 전환 시 재실행 안내 배너 ──────────────────
-function _updateSimTabRerunBanner(mode) {
-  var bannerId = 'sim-tab-rerun-banner'
-  var existing = document.getElementById(bannerId)
-  // 배너 삽입 위치: sim-sort-tabs 바로 아래
-  var tabsEl = document.getElementById('sim-sort-tabs')
-  if (!tabsEl) return
-
-  var msgMap = {
-    loss: {
-      icon: 'fa-bullseye',
-      color: '#f87171',
-      bg: 'rgba(248,113,113,0.07)',
-      border: 'rgba(248,113,113,0.3)',
-      text: '로스율 최소화 기준으로 재실행하면 Zero Loss 조합이 늘어납니다.',
-      label: '로스율 우선 재실행'
-    },
-    productivity: {
-      icon: 'fa-tachometer-alt',
-      color: '#34d399',
-      bg: 'rgba(52,211,153,0.07)',
-      border: 'rgba(52,211,153,0.3)',
-      text: '생산성 최대화 기준으로 재실행하면 폭활용률이 높은 조합이 늘어납니다.',
-      label: '생산성 우선 재실행'
-    }
+// ── renderSimHdList: 헤더-디테일형 좌측 리스트 렌더 ──────────────
+function renderSimHdList(combos) {
+  var listEl = document.getElementById('sim-hd-list')
+  if (!listEl) return
+  if (!combos || !combos.length) {
+    listEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px;">조합 없음</div>'
+    return
   }
-  var m = msgMap[mode] || msgMap.loss
-
-  var html = '<div id="' + bannerId + '" style="' +
-    'display:flex;align-items:center;gap:10px;' +
-    'margin:6px 16px 0;padding:8px 12px;' +
-    'background:' + m.bg + ';' +
-    'border:1px solid ' + m.border + ';' +
-    'border-radius:8px;font-size:12px;color:' + m.color + ';' +
-    '">' +
-    '<i class="fas ' + m.icon + '" style="font-size:13px;flex-shrink:0;"></i>' +
-    '<span style="flex:1;">' + m.text + '</span>' +
-    '<button onclick="runSimulation()" style="' +
-      'padding:3px 10px;border-radius:5px;border:1px solid ' + m.color + ';' +
-      'background:' + m.color + ';color:#fff;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;' +
-    '">' +
-      '<i class="fas fa-redo" style="margin-right:4px;font-size:10px;"></i>' + m.label +
-    '</button>' +
-  '</div>'
-
-  if (existing) {
-    existing.outerHTML = html
-  } else {
-    tabsEl.insertAdjacentHTML('afterend', html)
-  }
+  listEl.innerHTML = combos.map(function(c) {
+    var lossRate  = parseFloat(c.lossRate) || 0
+    var lossColor = lossRate === 0 ? '#34d399' : lossRate < 3 ? '#60a5fa' : lossRate < 7 ? '#fbbf24' : '#f87171'
+    var machineStr = c.machineNo ? c.machineNo + '호기' : '-'
+    var bwStr      = c.basisWeight ? c.basisWeight + 'g' : '-'
+    var isActive   = c.comboId === _simHdCurrentId
+    return '<div onclick="simHdSelectCombo(' + c.comboId + ')" id="sim-hd-item-' + c.comboId + '" style="padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
+      (isActive ? 'background:rgba(167,139,250,0.1);border-left:3px solid #a78bfa;' : 'border-left:3px solid transparent;') +
+      '" onmouseover="this.style.background=&quot;var(--bg-hover)&quot;" onmouseout="if(_simHdCurrentId!==' + c.comboId + ')this.style.background=&quot;&quot;">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">' +
+        '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#a78bfa;">#' + c.comboId + '</span>' +
+        '<span style="font-size:10px;color:' + lossColor + ';font-weight:700;">L ' + lossRate.toFixed(1) + '%</span>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">' +
+        '<span class="machine-badge" style="font-size:10px;">' + machineStr + '</span>' +
+        '<span style="margin-left:5px;">' + bwStr + '</span>' +
+        '<span style="margin-left:5px;color:var(--text-faint);">' + c.orders.length + '오더</span>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-faint);margin-top:2px;">' +
+        '<span>' + (c.totalTon ? parseFloat(c.totalTon).toFixed(2) + 'T' : '-') + '</span>' +
+        '<span>' + (c.pokCount || c.orders.length || '-') + '폭</span>' +
+      '</div>' +
+    '</div>'
+  }).join('')
 }
 
-// ── _applySimTabStatHighlight: 탭에 맞게 stat card 강조 스타일 적용 ────────
+// ── simHdSelectCombo: 항목 클릭 시 디테일 로드 ───────────────────
+function simHdSelectCombo(comboId) {
+  // 이전 선택 스타일 제거
+  if (_simHdCurrentId !== null) {
+    var prev = document.getElementById('sim-hd-item-' + _simHdCurrentId)
+    if (prev) {
+      prev.style.background  = ''
+      prev.style.borderLeft  = '3px solid transparent'
+    }
+  }
+  _simHdCurrentId = comboId
+  // 현재 선택 스타일 적용
+  var cur = document.getElementById('sim-hd-item-' + comboId)
+  if (cur) {
+    cur.style.background = 'rgba(167,139,250,0.1)'
+    cur.style.borderLeft = '3px solid #a78bfa'
+  }
+  // 조합 데이터 찾기
+  var combo = (simCombos || []).find(function(c) { return c.comboId === comboId })
+  if (combo) simHdRenderDetail(combo)
+}
+
+// ── simHdRenderDetail: 우측 디테일 패널 렌더 ─────────────────────
+function simHdRenderDetail(combo) {
+  var lossRate = parseFloat(combo.lossRate) || 0
+  var lossColor = lossRate === 0 ? '#34d399' : lossRate < 3 ? '#60a5fa' : lossRate < 7 ? '#fbbf24' : '#f87171'
+
+  var elNo      = document.getElementById('sim-hd-detail-no')
+  var elCount   = document.getElementById('sim-hd-detail-count')
+  var elMachine = document.getElementById('sim-hd-sum-machine')
+  var elBw      = document.getElementById('sim-hd-sum-bw')
+  var elJumbo   = document.getElementById('sim-hd-sum-jumbo')
+  var elLoss    = document.getElementById('sim-hd-sum-loss')
+  var elPok     = document.getElementById('sim-hd-sum-pok')
+  var elCnt     = document.getElementById('sim-hd-sum-count')
+  var elTon     = document.getElementById('sim-hd-sum-ton')
+  var elLossEl  = document.getElementById('sim-hd-sum-loss')
+
+  if (elNo)      elNo.textContent      = combo.comboId
+  if (elCount)   elCount.textContent   = combo.orders.length + '오더'
+  if (elMachine) elMachine.textContent = combo.machineNo ? combo.machineNo + '호기' : '-'
+  if (elBw)      elBw.textContent      = combo.basisWeight ? combo.basisWeight + 'g' : '-'
+  if (elJumbo)   elJumbo.textContent   = combo.jumboWidth ? combo.jumboWidth + 'mm' : '-'
+  if (elLossEl) { elLossEl.textContent = lossRate.toFixed(2) + '%'; elLossEl.style.color = lossColor }
+  if (elPok)     elPok.textContent     = combo.pokCount || combo.orders.length || '-'
+  if (elCnt)     elCnt.textContent     = combo.orders.length + '건'
+  if (elTon)     elTon.textContent     = combo.totalTon ? parseFloat(combo.totalTon).toFixed(3) + 'T' : '-'
+
+  var tbody = document.getElementById('sim-hd-detail-tbody')
+  if (tbody) {
+    tbody.innerHTML = combo.orders.map(function(o) {
+      var ton = getOrderTon(o)
+      return '<tr style="border-bottom:1px solid var(--border);">' +
+        '<td style="padding:5px 8px;font-family:monospace;font-size:11px;color:#60a5fa;">' + (o.orderNo || o.ORD_NO || '-') + '</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.customer || o.CUST_NM || '-') + '</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.width || o.PROD_WIDTH || '-') + 'mm</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;">' + (o.basisWeight || o.BASIS_WEIGHT || '-') + 'g</td>' +
+        '<td style="padding:5px 8px;text-align:right;font-size:11px;color:#34d399;">' + ton.toFixed(3) + 'T</td>' +
+        '<td style="padding:5px 8px;text-align:center;font-size:11px;color:var(--text-muted);">' + (o.dueDate || o.DUE_DATE || '-') + '</td>' +
+      '</tr>'
+    }).join('')
+  }
+  simHdShowDetail()
+}
+
+// ── simHdShowDetail / simHdShowEmpty ────────────────────────────
+function simHdShowDetail() {
+  var empty  = document.getElementById('sim-hd-detail-empty')
+  var panel  = document.getElementById('sim-hd-detail-panel')
+  if (empty) empty.style.display = 'none'
+  if (panel) panel.style.display = 'block'
+}
+function simHdShowEmpty() {
+  var empty  = document.getElementById('sim-hd-detail-empty')
+  var panel  = document.getElementById('sim-hd-detail-panel')
+  if (empty) empty.style.display = 'flex'
+  if (panel) panel.style.display = 'none'
+}
+
+// ── _applySimTabStatHighlight: 항상 Loss 카드 강조 ──────────────
 function _applySimTabStatHighlight(mode) {
   var cardLoss = document.getElementById('sr-card-loss')
   var cardPok  = document.getElementById('sr-card-pok')
   if (!cardLoss || !cardPok) return
-
-  // 공통 기본 스타일 초기화
   var baseStyle = 'transition:box-shadow .25s,border-color .25s,background .25s;'
-  cardLoss.style.cssText = baseStyle
+  cardLoss.style.cssText    = baseStyle
+  cardLoss.style.border     = '2px solid #f87171'
+  cardLoss.style.boxShadow  = '0 0 8px rgba(248,113,113,0.4)'
+  cardLoss.style.background = 'rgba(248,113,113,0.08)'
+  cardLoss.style.borderRadius = '8px'
   cardPok.style.cssText  = baseStyle
-
-  if (mode === 'loss') {
-    // 로스율 우선: Loss 카드 강조 (빨간 테두리 + 연한 빨간 배경)
-    cardLoss.style.border      = '2px solid #f87171'
-    cardLoss.style.boxShadow   = '0 0 8px rgba(248,113,113,0.4)'
-    cardLoss.style.background  = 'rgba(248,113,113,0.08)'
-    cardLoss.style.borderRadius = '8px'
-    // 폭활용 카드는 기본 스타일
-    cardPok.style.border      = '2px solid transparent'
-    cardPok.style.borderRadius = '8px'
-  } else {
-    // 생산성 우선: 폭활용 카드 강조 (초록 테두리 + 연한 초록 배경)
-    cardPok.style.border      = '2px solid #34d399'
-    cardPok.style.boxShadow   = '0 0 8px rgba(52,211,153,0.4)'
-    cardPok.style.background  = 'rgba(52,211,153,0.08)'
-    cardPok.style.borderRadius = '8px'
-    // Loss 카드는 기본 스타일
-    cardLoss.style.border      = '2px solid transparent'
-    cardLoss.style.borderRadius = '8px'
-  }
+  cardPok.style.border   = '2px solid transparent'
+  cardPok.style.borderRadius = '8px'
 }
 
 function renderSimResult(combos, unassigned, _keepTab) {
-  // 탭 상태 초기화: 새로 생성 시 '로스율 우선' 탭으로 리셋 (_keepTab=true 이면 유지)
+  // 탭 상태 초기화: 새로 생성 시 '카드형' 탭으로 리셋 (_keepTab=true 이면 유지)
   if (!_keepTab) {
-    _simCurrentTab = 'loss'
-    var tabLoss = document.getElementById('sim-tab-loss')
-    var tabProd = document.getElementById('sim-tab-prod')
-    if (tabLoss) { tabLoss.style.borderBottomColor='#f87171'; tabLoss.style.color='#f87171' }
-    if (tabProd) { tabProd.style.borderBottomColor='transparent'; tabProd.style.color='var(--text-muted)' }
-    _applySimTabStatHighlight('loss')
+    _simCurrentTab = 'card'
+    var tabCard = document.getElementById('sim-tab-card')
+    var tabHd   = document.getElementById('sim-tab-hd')
+    if (tabCard) { tabCard.style.borderBottomColor='#a78bfa'; tabCard.style.color='#a78bfa' }
+    if (tabHd)   { tabHd.style.borderBottomColor='transparent'; tabHd.style.color='var(--text-muted)' }
+    // 카드형 표시, HD 뷰 숨김
+    var comboList = document.getElementById('sim-combo-list')
+    var hdView    = document.getElementById('sim-hd-view')
+    if (comboList) comboList.style.display = 'block'
+    if (hdView)    hdView.style.display    = 'none'
+    _applySimTabStatHighlight('card')
   }
-  // 재실행 안내 배너 제거 (신규 실행 시 초기화)
-  var oldBanner = document.getElementById('sim-tab-rerun-banner')
-  if (oldBanner) oldBanner.remove()
   // 새로 생성 시 모든 카드 HTML 캐시 초기화
   combos.forEach(function(cb) { cb._cachedCardHtml = null })
 
@@ -24136,7 +24188,6 @@ function mcAddOrder(orderId) {
 
     // 캐시 무효화
     _simResultCache.loss = null
-    _simResultCache.productivity = null
   }
 
   // ── 공통: 오더 추가 ────────────────────────────────────────────
@@ -24548,9 +24599,8 @@ function saveManualCombo() {
     toast('수기 조합 #' + newComboId + ' 추가됨 ('+orders.length+'건)', 'ok')
   }
 
-  // 두 탭 캐시 모두 무효화
+  // 캐시 무효화
   _simResultCache.loss = null
-  _simResultCache.productivity = null
 
   // 연쇄 해소로 조합이 중간에 빠졌을 경우 comboId 재정렬
   simCombos.forEach(function(c, i) { c.comboId = i + 1 })
@@ -24589,7 +24639,6 @@ function deleteCombo(comboId) {
   simCombos.forEach(function(c, i) { c.comboId = i + 1 })
 
   _simResultCache.loss = null
-  _simResultCache.productivity = null
 
   renderSimResult(simCombos, simUnassigned, true)
   renderSimUnassigned(simUnassigned)
