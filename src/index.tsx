@@ -6897,22 +6897,22 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <thead>
             <tr>
               <th class="center" style="width:36px;">#</th>
-              <th onclick="listSortBy('sapOrderNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">오더번호 <span id="sort-icon-sapOrderNo">▲</span><i id="fi-sapOrderNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapOrderNo','오더번호',this)" title="필터"></i></th>
-              <th onclick="listSortBy('sapItemNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">항목 <span id="sort-icon-sapItemNo">⇅</span><i id="fi-sapItemNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapItemNo','항목',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">오더유형 <i id="fi-orderType" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('orderType','오더유형',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">납품처 <i id="fi-customerName" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('customerName','납품처',this)" title="필터"></i></th>
-              <th class="center" style="white-space:nowrap;">플랜트 <i id="fi-plant" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('plant','플랜트',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">호기 <i id="fi-machineNo" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('machineNo','호기',this)" title="필터"></i></th>
-              <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;white-space:nowrap;">평량(g) <span id="sort-icon-basisWeight">⇅</span><i id="fi-basisWeight" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('basisWeight','평량',this)" title="필터"></i></th>
-              <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;white-space:nowrap;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><i id="fi-paperWidth" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('paperWidth','지폭',this)" title="필터"></i></th>
+              <th onclick="listSortBy('sapOrderNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">오더번호 <span id="sort-icon-sapOrderNo">▲</span><i id="tfi-sapOrderNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapOrderNo','오더번호',this)" title="필터"></i></th>
+              <th onclick="listSortBy('sapItemNo')" style="cursor:pointer;user-select:none;white-space:nowrap;">항목 <span id="sort-icon-sapItemNo">⇅</span><i id="tfi-sapItemNo" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('sapItemNo','항목',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">오더유형 <i id="tfi-orderType" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('orderType','오더유형',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">납품처 <i id="tfi-customerName" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('customerName','납품처',this)" title="필터"></i></th>
+              <th class="center" style="white-space:nowrap;">플랜트 <i id="tfi-plant" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('plant','플랜트',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">호기 <i id="tfi-machineNo" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('machineNo','호기',this)" title="필터"></i></th>
+              <th class="num" onclick="listSortBy('basisWeight')" style="cursor:pointer;user-select:none;white-space:nowrap;">평량(g) <span id="sort-icon-basisWeight">⇅</span><i id="tfi-basisWeight" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('basisWeight','평량',this)" title="필터"></i></th>
+              <th class="num" onclick="listSortBy('paperWidth')" style="cursor:pointer;user-select:none;white-space:nowrap;">지폭(mm) <span id="sort-icon-paperWidth">⇅</span><i id="tfi-paperWidth" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('paperWidth','지폭',this)" title="필터"></i></th>
               <th class="center" style="white-space:nowrap;">인치</th>
               <th class="num" onclick="listSortBy('orderQtyTon')" style="cursor:pointer;user-select:none;white-space:nowrap;">수량(TON) <span id="sort-icon-orderQtyTon">⇅</span></th>
               <th class="num">수량(R)</th>
               <th class="num">수량(SOK)</th>
-              <th class="center" style="white-space:nowrap;">포장 <i id="fi-packCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">자재코드 <i id="fi-matCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
-              <th onclick="listSortBy('createdAt')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdAt">⇅</span><i id="fi-createdAt" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdAt','생성일',this)" title="필터"></i></th>
-              <th style="white-space:nowrap;">상태 <i id="fi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
+              <th class="center" style="white-space:nowrap;">포장 <i id="tfi-packCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">자재코드 <i id="tfi-matCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
+              <th onclick="listSortBy('createdAt')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdAt">⇅</span><i id="tfi-createdAt" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdAt','생성일',this)" title="필터"></i></th>
+              <th style="white-space:nowrap;">상태 <i id="tfi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
               <th>예외</th><th class="center">액션</th>
             </tr>
           </thead>
@@ -6956,7 +6956,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
 <div id="col-filter-popup" class="col-filter-popup" onclick="event.stopPropagation()">
   <div class="fp-label" id="col-filter-title">필터</div>
+  <div id="col-filter-hint" style="display:none;font-size:11px;color:var(--text-muted,#9ca3af);margin-bottom:4px;line-height:1.4;padding:2px 0;"></div>
   <input class="fp-inp" id="col-filter-input" placeholder="검색어 입력..." oninput="colFilterPreview()" onkeydown="if(event.key==='Enter')applyColFilter();if(event.key==='Escape')closeColFilter()">
+  <div id="col-filter-preview" style="font-size:11px;color:var(--text-muted,#9ca3af);margin-top:4px;min-height:16px;"></div>
   <div class="fp-btns">
     <button class="btn btn-primary btn-xs" onclick="applyColFilter()"><i class="fas fa-check"></i> 적용</button>
     <button class="btn btn-ghost btn-xs" onclick="clearColFilter()"><i class="fas fa-times"></i> 초기화</button>
@@ -13673,15 +13675,37 @@ function applyColFilter() {
 function clearColFilter() {
   delete _colFilters[_colFilterKey]
   document.getElementById('col-filter-input').value = ''
-  var key = _colFilterKey
-  // 아이콘 active 해제
-  var iconEl = document.getElementById('fi-'+key)
-  if (iconEl) iconEl.classList.remove('active')
+  var prev = document.getElementById('col-filter-preview')
+  if (prev) prev.textContent = ''
+  // 아이콘 active 해제: _colFilterIconEl 우선, 없으면 tfi- prefix로 fallback
+  if (_colFilterIconEl) {
+    _colFilterIconEl.classList.remove('active')
+  } else {
+    var iconEl = document.getElementById('tfi-'+_colFilterKey)
+    if (iconEl) iconEl.classList.remove('active')
+  }
   closeColFilter()
   filterOrderList()
 }
 
-function colFilterPreview() { /* 실시간 미리보기 — Enter 눌러 적용 */ }
+function colFilterPreview() {
+  var val = (document.getElementById('col-filter-input').value || '').trim()
+  var prev = document.getElementById('col-filter-preview')
+  if (!prev) return
+  if (!val || !allOrders) { prev.textContent = ''; return }
+  // 현재 필터 상태 + 팝업 입력값을 합쳐 프리뷰
+  var tempFilters = Object.assign({}, _colFilters)
+  tempFilters[_colFilterKey] = val
+  var cnt = allOrders.filter(function(o) {
+    for (var fk in tempFilters) {
+      var fv = tempFilters[fk]
+      if (fv && !String(o[fk]||'').includes(fv)) return false
+    }
+    return true
+  }).length
+  prev.textContent = cnt + '건 해당'
+  prev.style.color = cnt === 0 ? '#f87171' : 'var(--accent-blue,#60a5fa)'
+}
 
 // 팝업 외부 클릭 시 닫기
 document.addEventListener('click', function() {
