@@ -8698,17 +8698,27 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
       <div>
         <div class="page-title"><i class="fas fa-history" style="color:#a78bfa;"></i>지폭조합 조회</div>
-        <div class="page-sub">확정된 시뮬레이션을 조회하고 점보롤 생산오더를 생성합니다</div>
+        <div class="page-sub">확정된 시뮬레이션 및 수기조합을 조회하고 취소합니다</div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button class="sim-action-btn sab-unconfirm" id="sh-btn-unconfirm" onclick="shUnconfirm()" disabled title="선택된 세션의 확정을 취소합니다">
-          <i class="fas fa-undo-alt"></i> 확정취소
-        </button>
-        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
-        <button class="sim-action-btn sab-order" id="sh-btn-order" onclick="shSendOrder()" disabled title="선택된 세션의 조합으로 점보롤 생산오더를 생성합니다">
-          <i class="fas fa-paper-plane"></i> 오더생성
-        </button>
-        <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+        <!-- 시뮬레이션 탭 전용 버튼 -->
+        <span id="sh-sim-btns" style="display:flex;align-items:center;gap:6px;">
+          <button class="sim-action-btn sab-unconfirm" id="sh-btn-unconfirm" onclick="shUnconfirm()" disabled title="선택된 세션의 확정을 취소합니다">
+            <i class="fas fa-undo-alt"></i> 확정취소
+          </button>
+          <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+          <button class="sim-action-btn sab-order" id="sh-btn-order" onclick="shSendOrder()" disabled title="선택된 세션의 조합으로 점보롤 생산오더를 생성합니다">
+            <i class="fas fa-paper-plane"></i> 오더생성
+          </button>
+          <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+        </span>
+        <!-- 수기조합 탭 전용 버튼 -->
+        <span id="sh-mc-btns" style="display:none;align-items:center;gap:6px;">
+          <button class="sim-action-btn sab-unconfirm" id="sh-btn-mc-cancel" onclick="shCancelManual()" disabled title="선택된 수기조합을 취소(삭제)합니다">
+            <i class="fas fa-trash-alt"></i> 취소(삭제)
+          </button>
+          <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
+        </span>
         <button class="btn btn-ghost btn-sm" onclick="loadSimHistory()">
           <i class="fas fa-sync-alt"></i> 새로고침
         </button>
@@ -8723,19 +8733,31 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <div class="stat-mini"><div class="sv" id="sh-stat-total"   style="color:#a78bfa;">0</div><div class="sl">총 세션</div></div>
       <div class="stat-mini"><div class="sv" id="sh-stat-confirm" style="color:#38bdf8;">0</div><div class="sl">확정</div></div>
       <div class="stat-mini"><div class="sv" id="sh-stat-sent"    style="color:#4ade80;">0</div><div class="sl">SAP전송</div></div>
+      <div class="stat-mini"><div class="sv" id="sh-stat-manual"  style="color:#f59e0b;">0</div><div class="sl">수기조합</div></div>
       <div class="stat-mini"><div class="sv" id="sh-stat-combos"  style="color:#f59e0b;">0</div><div class="sl">총 확정조합</div></div>
     </div>
 
+    <!-- 탭 바 -->
+    <div style="display:flex;gap:0;margin-bottom:0;border-bottom:2px solid var(--border);">
+      <button id="sh-tab-sim" onclick="shSwitchTab('sim')"
+        style="padding:8px 22px;font-size:13px;font-weight:700;border:none;border-bottom:2px solid #a78bfa;margin-bottom:-2px;background:transparent;color:#a78bfa;cursor:pointer;border-radius:6px 6px 0 0;">
+        <i class="fas fa-check-double"></i> 시뮬레이션 확정
+      </button>
+      <button id="sh-tab-mc" onclick="shSwitchTab('mc')"
+        style="padding:8px 22px;font-size:13px;font-weight:700;border:none;border-bottom:2px solid transparent;margin-bottom:-2px;background:transparent;color:var(--text-muted);cursor:pointer;border-radius:6px 6px 0 0;">
+        <i class="fas fa-pencil-ruler"></i> 수기조합
+      </button>
+    </div>
+
     <!-- 필터 바 -->
-    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;">
+    <div class="section-card" style="padding:12px 18px;margin-bottom:12px;border-radius:0 6px 6px 6px;">
       <div class="search-grid">
-        <div>
+        <div id="sh-filter-status-wrap">
           <label class="field-label">상태</label>
           <select id="sh-filter-status" class="inp" onchange="applySimHistoryFilter()">
             <option value="">전체</option>
             <option value="CONFIRMED">확정</option>
             <option value="SENT">SAP전송</option>
-            <option value="MANUAL">수기조합</option>
           </select>
         </div>
         <div>
@@ -8763,10 +8785,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 세션 목록 -->
-    <div class="section-card" style="overflow:hidden;">
+    <!-- 시뮬레이션 탭: 세션 목록 -->
+    <div id="sh-panel-sim" class="section-card" style="overflow:hidden;">
       <div class="card-header">
-        <div class="card-label"><i class="fas fa-list" style="color:#a78bfa;"></i>세션 목록</div>
+        <div class="card-label"><i class="fas fa-check-double" style="color:#a78bfa;"></i>시뮬레이션 확정 목록</div>
         <span class="count-badge" id="sh-count-badge">0 건</span>
       </div>
       <div style="overflow-x:auto;">
@@ -8789,6 +8811,34 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </thead>
           <tbody id="sh-session-tbody">
             <tr><td colspan="12" class="empty-state">확정된 시뮬레이션 세션이 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 수기조합 탭: 수기조합 목록 -->
+    <div id="sh-panel-mc" style="display:none;" class="section-card" style="overflow:hidden;">
+      <div class="card-header">
+        <div class="card-label"><i class="fas fa-pencil-ruler" style="color:#f59e0b;"></i>수기조합 목록</div>
+        <span class="count-badge" id="sh-mc-count-badge">0 건</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="center" style="width:36px;"></th>
+              <th>조합번호</th>
+              <th class="center">호기</th>
+              <th class="center">평량</th>
+              <th>지폭 조합식</th>
+              <th class="num">오더수</th>
+              <th class="num">Loss(%)</th>
+              <th>등록일시</th>
+              <th class="center">작업</th>
+            </tr>
+          </thead>
+          <tbody id="sh-mc-tbody">
+            <tr><td colspan="9" class="empty-state">수기조합이 없습니다.</td></tr>
           </tbody>
         </table>
       </div>
@@ -10630,8 +10680,50 @@ async function loadRfcLog() {
 
 // 지폭조합 조회 (sim-history)
 let _shAllSessions  = []    // 전체 세션 캐시 (필터용)
+let _shAllMcCombos  = []    // 수기조합 목록 캐시 (탭 필터용)
 let _shCurrentCode  = ''    // 현재 디테일에서 선택된 세션코드
 let _shCurrentSess  = null  // 현재 선택된 세션 헤더 객체
+let _shCurrentMcNo  = ''    // 현재 선택된 수기조합 번호 (수기탭)
+let _shCurrentTab   = 'sim' // 현재 활성 탭: 'sim' | 'mc'
+
+/* ── 탭 전환 ─────────────────────────────────────────────── */
+function shSwitchTab(tab) {
+  _shCurrentTab = tab
+  const simTab  = document.getElementById('sh-tab-sim')
+  const mcTab   = document.getElementById('sh-tab-mc')
+  const simPanel = document.getElementById('sh-panel-sim')
+  const mcPanel  = document.getElementById('sh-panel-mc')
+  const simBtns  = document.getElementById('sh-sim-btns')
+  const mcBtns   = document.getElementById('sh-mc-btns')
+  const statusWrap = document.getElementById('sh-filter-status-wrap')
+  const filterCode = document.getElementById('sh-filter-code')
+
+  if (tab === 'sim') {
+    if (simTab) { simTab.style.borderBottomColor='#a78bfa'; simTab.style.color='#a78bfa' }
+    if (mcTab)  { mcTab.style.borderBottomColor='transparent'; mcTab.style.color='var(--text-muted)' }
+    if (simPanel) simPanel.style.display = 'block'
+    if (mcPanel)  mcPanel.style.display  = 'none'
+    if (simBtns)  simBtns.style.display  = 'flex'
+    if (mcBtns)   mcBtns.style.display   = 'none'
+    if (statusWrap) statusWrap.style.display = ''
+    if (filterCode) filterCode.placeholder = 'S-2026-...'
+    closeSimHistoryDetail()
+  } else {
+    if (simTab) { simTab.style.borderBottomColor='transparent'; simTab.style.color='var(--text-muted)' }
+    if (mcTab)  { mcTab.style.borderBottomColor='#f59e0b'; mcTab.style.color='#f59e0b' }
+    if (simPanel) simPanel.style.display = 'none'
+    if (mcPanel)  mcPanel.style.display  = 'block'
+    if (simBtns)  simBtns.style.display  = 'none'
+    if (mcBtns)   mcBtns.style.display   = 'flex'
+    if (statusWrap) statusWrap.style.display = 'none'
+    if (filterCode) filterCode.placeholder = 'M-2026-...'
+    closeSimHistoryDetail()
+    _shCurrentMcNo = ''
+    const cancelBtn = document.getElementById('sh-btn-mc-cancel')
+    if (cancelBtn) cancelBtn.disabled = true
+    renderShMcTable(_shAllMcCombos, document.getElementById('sh-filter-machine')?.value || '', (document.getElementById('sh-filter-code')?.value || '').toLowerCase(), document.getElementById('sh-filter-date')?.value || '')
+  }
+}
 
 // 조합 학습 패턴 관리
 var _cpPatterns = []
@@ -10845,48 +10937,35 @@ async function loadSimHistory() {
 
     _shAllSessions = data.data || []
 
-    // 수기조합 → sim-history 호환 형태로 변환 (_isManual 플래그 추가)
-    var mcCombos = []
+    // 수기조합 원본 저장 (수기탭 전용)
+    var mcRaw = []
     if (mcRes) {
       try {
         const mcData = await mcRes.json()
         if (mcData.success) {
-          mcCombos = (mcData.data || []).map((c) => ({
-            simCode:        c.combo_no,
-            status:         'MANUAL',
-            machineNo:      c.machine_no || '',
-            basisWeight:    c.basis_weight || 0,
-            targetOrders:   c.order_count || 0,
-            combosTotal:    1,
-            confirmedCombos:1,
-            sentCombos:     0,
-            confirmedAt:    c.created_at ? c.created_at.slice(0,16).replace('T',' ') : '-',
-            sentAt:         '-',
-            jumboWidth:     c.jumbo_width || 0,
-            lossRate:       c.loss_rate   || 0,
-            _isManual:      true,
-          }))
+          mcRaw = mcData.data || []
         }
       } catch(e2) { /* 수기조합 로딩 실패 무시 */ }
     }
+    _shAllMcCombos = mcRaw
 
-    // 시뮬 세션 + 수기조합 합산
-    const combined = _shAllSessions.concat(mcCombos)
-    ;window.__shCombined = combined  // 필터 함수에서 사용
-
-    // 요약 통계 (수기조합 포함)
-    const total   = combined.length
+    // 요약 통계
+    const total   = _shAllSessions.length + mcRaw.length
     const confirm = _shAllSessions.filter(s => s.status === 'CONFIRMED').length
     const sent    = _shAllSessions.filter(s => s.status === 'SENT').length
-    const combos  = _shAllSessions.reduce((s, h) => s + (h.confirmedCombos || 0), 0) + mcCombos.length
+    const manual  = mcRaw.length
+    const combos  = _shAllSessions.reduce((s, h) => s + (h.confirmedCombos || 0), 0) + mcRaw.length
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v }
     set('sh-stat-total',   total)
     set('sh-stat-confirm', confirm)
     set('sh-stat-sent',    sent)
+    set('sh-stat-manual',  manual)
     set('sh-stat-combos',  combos)
 
-    // 테이블 렌더 (합산 목록 전달)
-    renderSimHistoryTable(combined)
+    // 시뮬레이션 탭 렌더
+    renderSimHistoryTable(_shAllSessions)
+    // 수기조합 탭 렌더
+    renderShMcTable(_shAllMcCombos, '', '', '')
 
     // 디테일 패널 닫기
     closeSimHistoryDetail()
@@ -10898,61 +10977,124 @@ async function loadSimHistory() {
   }
 }
 
+/* ── 수기조합 탭 테이블 렌더 ─────────────────────────────── */
+function renderShMcTable(list, machine, code, date) {
+  const tbody = document.getElementById('sh-mc-tbody')
+  const badge = document.getElementById('sh-mc-count-badge')
+  var filtered = list
+  if (machine) filtered = filtered.filter(c => String(c.machine_no) === String(machine))
+  if (code)    filtered = filtered.filter(c => (c.combo_no || '').toLowerCase().includes(code))
+  if (date)    filtered = filtered.filter(c => (c.created_at || '').startsWith(date))
+  if (badge) badge.textContent = filtered.length + ' 건'
+  if (!tbody) return
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty-state">수기조합이 없습니다.</td></tr>'
+    return
+  }
+  const defaultMimi = 30
+  tbody.innerHTML = filtered.map(function(c, idx) {
+    const machine2  = c.machine_no ? c.machine_no + '호기' : '-'
+    const bw2       = c.basis_weight ? c.basis_weight + 'g' : '-'
+    const lossRate  = c.loss_rate || 0
+    const lossColor = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
+    const date2     = c.created_at ? c.created_at.slice(0,16).replace('T',' ') : '-'
+    // 조합식 생성 (_details 포함 시 배폭·미미 반영)
+    var widthStr = '-'
+    if (c._details && c._details.length) {
+      var parts = [], calc = 0
+      c._details.forEach(function(d) {
+        const pw = d.paper_width || 0
+        const dw = d.double_width || 1
+        const mi = d.mimi != null ? d.mimi : defaultMimi
+        if (dw >= 2) { parts.push(pw + '×' + dw + '+' + mi); calc += pw * dw + mi * (dw - 1) }
+        else         { parts.push(pw + ''); calc += pw }
+      })
+      widthStr = parts.join('+') + ' = ' + calc.toLocaleString() + 'mm'
+    } else if (c.jumbo_width) {
+      widthStr = c.jumbo_width.toLocaleString() + 'mm'
+    }
+    const isSelected = c.combo_no === _shCurrentMcNo
+    const rowBg = isSelected ? 'var(--bg-input)' : (idx % 2 === 0 ? '' : 'rgba(255,255,255,0.02)')
+    return '<tr style="cursor:pointer;background:' + rowBg + ';" onclick="shSelectMc(&quot;' + c.combo_no + '&quot;,this)" id="sh-mc-row-' + c.combo_no + '">' +
+      '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+      '<td><span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;">' + c.combo_no + '</span></td>' +
+      '<td class="center"><span class="machine-badge" style="font-size:11px;">' + machine2 + '</span></td>' +
+      '<td class="center" style="font-weight:700;">' + bw2 + '</td>' +
+      '<td style="font-size:11px;color:#f59e0b;word-break:break-all;max-width:260px;">' + widthStr + '</td>' +
+      '<td class="num">' + (c.order_count || 0) + '</td>' +
+      '<td class="num" style="font-weight:700;color:' + lossColor + ';">' + lossRate.toFixed(2) + '%</td>' +
+      '<td style="font-size:11px;color:var(--text-muted);">' + date2 + '</td>' +
+      '<td class="center">' +
+        '<button onclick="event.stopPropagation();shSelectMc(&quot;' + c.combo_no + '&quot;,document.getElementById(&quot;sh-mc-row-' + c.combo_no + '&quot;))" ' +
+          'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b55;background:transparent;color:#f59e0b;cursor:pointer;margin-right:4px;" title="선택">' +
+          '<i class="fas fa-check"></i>' +
+        '</button>' +
+        '<button onclick="event.stopPropagation();shCancelManualByNo(&quot;' + c.combo_no + '&quot;)" ' +
+          'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f8717155;background:transparent;color:#f87171;cursor:pointer;" title="이 수기조합을 취소(삭제)합니다">' +
+          '<i class="fas fa-trash-alt"></i>' +
+        '</button>' +
+      '</td>' +
+    '</tr>'
+  }).join('')
+}
+
+/* ── 수기조합 탭 행 선택 ───────────────────────────────── */
+function shSelectMc(comboNo, rowEl) {
+  _shCurrentMcNo = comboNo
+  // 모든 행 배경 초기화
+  document.querySelectorAll('#sh-mc-tbody tr').forEach(function(r) { r.style.background = '' })
+  if (rowEl) rowEl.style.background = 'var(--bg-input)'
+  const cancelBtn = document.getElementById('sh-btn-mc-cancel')
+  if (cancelBtn) cancelBtn.disabled = false
+}
+
+/* ── 수기조합 취소 (헤더 버튼 — 선택된 행 대상) ─────────── */
+async function shCancelManual() {
+  if (!_shCurrentMcNo) { toast('수기조합을 선택하세요.', 'info'); return }
+  await shCancelManualByNo(_shCurrentMcNo)
+}
+
+/* ── 수기조합 취소 (행 버튼 직접 호출) ──────────────────── */
+async function shCancelManualByNo(comboNo) {
+  if (!comboNo) return
+  if (!confirm('[' + comboNo + '] 수기조합을 취소(삭제)하시겠습니까?\\n\\n취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원됩니다.')) return
+  try {
+    const res  = await fetch(API + '/klean-aps-api/manual-combos/' + comboNo, { method: 'DELETE' })
+    const json = await res.json()
+    if (!json.success) throw new Error(json.message || 'API 오류')
+    toast('[' + comboNo + '] 수기조합 취소 완료. 오더 ' + (json.orderIds ? json.orderIds.length : 0) + '건이 미배치로 복원되었습니다.', 'ok')
+    _shCurrentMcNo = ''
+    const cancelBtn = document.getElementById('sh-btn-mc-cancel')
+    if (cancelBtn) cancelBtn.disabled = true
+    await loadSimHistory()
+    // 수기탭 유지
+    shSwitchTab('mc')
+  } catch(e) {
+    alertModal('오류', '수기조합 취소 실패: ' + e.message)
+  }
+}
+
 function renderSimHistoryTable(list) {
   const tbody = document.getElementById('sh-session-tbody')
   const badge = document.getElementById('sh-count-badge')
-  if (badge) badge.textContent = list.length + ' 건'
+  // 시뮬레이션 전용 — _isManual 제외
+  const simList = list.filter(h => !h._isManual)
+  if (badge) badge.textContent = simList.length + ' 건'
   if (!tbody) return
 
-  if (!list.length) {
+  if (!simList.length) {
     tbody.innerHTML = '<tr><td colspan="12" class="empty-state">확정된 시뮬레이션 세션이 없습니다.<br><small style="color:var(--text-faint);">지폭조합 시뮬레이션에서 조합을 확정하면 여기에 표시됩니다.</small></td></tr>'
     return
   }
 
-  tbody.innerHTML = list.map((h, idx) => {
-    // ── 수기조합 행 ──────────────────────────────────────────────
-    if (h._isManual) {
-      const lossRate = h.lossRate || 0
-      const lossColor = lossRate >= 5 ? '#f87171' : lossRate >= 2 ? '#f59e0b' : '#34d399'
-      const machine2 = h.machineNo ? h.machineNo + '호기' : '-'
-      const bw2      = h.basisWeight ? h.basisWeight + 'g' : '-'
-      return '<tr style="cursor:pointer;background:rgba(245,158,11,0.04);" ' +
-        'data-simcode="'+h.simCode+'" ' +
-        'onclick="mcSelectFromHistory(&quot;'+h.simCode+'&quot;)" title="수기조합 클릭 → 수기등록 페이지로 이동">' +
-        '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
-        '<td>' +
-          '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#f59e0b;letter-spacing:.3px;">' + h.simCode + '</span>' +
-          '<span style="margin-left:6px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;">수기</span>' +
-        '</td>' +
-        '<td class="center"><span class="badge" style="font-size:10px;background:#2d1a00;color:#f59e0b;border:1px solid #f59e0b55;"><i class="fas fa-pencil-ruler"></i> 수기</span></td>' +
-        '<td class="center"><span class="machine-badge" style="font-size:11px;">' + machine2 + '</span></td>' +
-        '<td class="center" style="font-weight:700;">' + bw2 + '</td>' +
-        '<td class="num">' + (h.targetOrders || 0) + '</td>' +
-        '<td class="num">1</td>' +
-        '<td class="num" style="font-weight:700;color:#f59e0b;">1</td>' +
-        '<td class="num" style="color:var(--text-faint);">-</td>' +
-        '<td style="font-size:11px;color:var(--text-muted);">' + (h.confirmedAt || '-') + '</td>' +
-        '<td style="font-size:11px;color:var(--text-muted);">-</td>' +
-        '<td class="center">' +
-          '<button onclick="event.stopPropagation();mcSelectFromHistory(&quot;'+h.simCode+'&quot;)" ' +
-            'style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b55;background:transparent;color:#f59e0b;cursor:pointer;" title="수기등록 페이지에서 보기">' +
-            '<i class="fas fa-external-link-alt"></i>' +
-          '</button>' +
-        '</td>' +
-      '</tr>'
-    }
-
-    // ── 시뮬레이션 세션 행 (기존) ──────────────────────────────────
-    // 상태 뱃지 — DB 레코드 존재 = 확정 상태, SENT = SAP 전송 완료
+  tbody.innerHTML = simList.map((h, idx) => {
+    // ── 시뮬레이션 세션 행 ──────────────────────────────────
     const statusBadge = h.status === 'SENT'
       ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
       : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
 
-    // 호기/평량 표시
     const machine = h.machineNo ? h.machineNo + '호기' : '전체'
     const bw      = h.basisWeight ? h.basisWeight + 'g' : '전체'
-
-    // 전송 조합 수 색상
     const sentColor = h.sentCombos > 0 ? '#4ade80' : 'var(--text-faint)'
 
     return '<tr style="cursor:pointer;" data-simcode="'+h.simCode+'" onclick="loadSimHistoryDetail(this.dataset.simcode)" title="클릭하여 디테일 조회">'  +
@@ -11109,16 +11251,15 @@ function applySimHistoryFilter() {
   const code    = ((document.getElementById('sh-filter-code')||{}).value  || '').toLowerCase()
   const date    = (document.getElementById('sh-filter-date')||{}).value    || ''
 
-  // _shCombined: 시뮬 세션 + 수기조합 합산 목록 (loadSimHistory에서 갱신)
-  let source = window.__shCombined || _shAllSessions
-  let filtered = source
-  if (status) {
-    if (status === 'MANUAL') {
-      filtered = filtered.filter((s) => s._isManual)
-    } else {
-      filtered = filtered.filter((s) => !s._isManual && s.status === status)
-    }
+  if (_shCurrentTab === 'mc') {
+    // 수기조합 탭 필터
+    renderShMcTable(_shAllMcCombos, machine, code, date)
+    return
   }
+
+  // 시뮬레이션 탭 필터
+  let filtered = _shAllSessions.slice()
+  if (status) filtered = filtered.filter((s) => s.status === status)
   if (machine) filtered = filtered.filter((s) => String(s.machineNo) === String(machine))
   if (code)    filtered = filtered.filter((s) => (s.simCode || '').toLowerCase().includes(code))
   if (date)    filtered = filtered.filter((s) => (s.confirmedAt || '').startsWith(date))
@@ -11129,9 +11270,12 @@ function applySimHistoryFilter() {
 function resetSimHistoryFilter() {
   const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date']
   ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
-  const source = window.__shCombined || _shAllSessions
-  renderSimHistoryTable(source)
-  closeSimHistoryDetail()
+  if (_shCurrentTab === 'mc') {
+    renderShMcTable(_shAllMcCombos, '', '', '')
+  } else {
+    renderSimHistoryTable(_shAllSessions)
+    closeSimHistoryDetail()
+  }
 }
 
 // 지폭조합 수기등록 페이지 JS
