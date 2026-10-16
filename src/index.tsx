@@ -21549,12 +21549,20 @@ async function simGenerate() {
     var _noOrderMsg = '해당 기간(' + fromISO + ' ~ ' + toISO + ')에 조건에 맞는 미배치 오더가 없습니다.'
     console.warn('[simGenerate] DB 조회 0건:', _noOrderMsg)
     toast(_noOrderMsg, 'warn')
-    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> ' + _noOrderMsg + '</td></tr>'
+    if (tbody) tbody.innerHTML = [
+      '<tr><td colspan="11" class="empty-state">',
+      '<div style="padding:24px 0;display:flex;flex-direction:column;align-items:center;gap:10px;">',
+      '<i class="fas fa-calendar-times" style="font-size:32px;color:#f59e0b;"></i>',
+      '<span style="font-size:14px;font-weight:700;color:#f59e0b;">해당 기간에 미배치 오더 없음</span>',
+      '<span style="font-size:12px;color:var(--text-muted);">기간: ' + fromISO + ' ~ ' + toISO + '</span>',
+      '<span style="font-size:12px;color:var(--text-faint);">생성일 범위를 변경하거나 판매오더 불러오기를 먼저 실행해 주세요.</span>',
+      '</div></td></tr>'
+    ].join('')
     const dbIcon = document.getElementById('sim-db-icon')
     const dbText = document.getElementById('sim-db-text')
     const dbSub  = document.getElementById('sim-db-sub')
     const dbGoBtn = document.getElementById('sim-db-go-btn')
-    if (dbIcon) { dbIcon.style.color='#f59e0b'; dbIcon.className='fas fa-exclamation-triangle' }
+    if (dbIcon) { dbIcon.style.color='#f59e0b'; dbIcon.className='fas fa-calendar-times' }
     if (dbText) dbText.innerHTML='<span style="color:#f59e0b">조회 결과 없음</span>'
     if (dbSub)  dbSub.textContent=_noOrderMsg
     if (dbGoBtn) dbGoBtn.style.display=''
@@ -21589,20 +21597,41 @@ async function simGenerate() {
   if (allOrders.length === 0) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    // 0건 사유 구분: 조합유형 필터 vs DB 자체 없음
-    var _ctypeKor = _simComboType === 'roll' ? 'Roll' : _simComboType === 'sheet' ? 'Sheet' : _simComboType === 'mixed' ? 'Roll+Sheet' : '예외'
-    var _reasonMsg = _beforeTypeFilter > 0
-      ? '조합유형(' + _ctypeKor + ') 대상 오더가 없습니다. (조회 ' + _beforeTypeFilter + '건 중 ' + _ctypeKor + ' 오더 0건)'
-      : '해당 기간(' + fromISO + ' ~ ' + toISO + ')에 미배치 오더가 없습니다.'
+    // 0건 사유 구분: ① 조합유형 필터로 탈락 vs ② DB 자체 없음(이론상 여기 도달 안 함)
+    var _ctypeKor  = _simComboType === 'roll' ? 'Roll' : _simComboType === 'sheet' ? 'Sheet' : _simComboType === 'mixed' ? 'Roll+Sheet' : '예외'
+    var _ctypeIcon = _simComboType === 'roll' ? 'fa-scroll' : _simComboType === 'sheet' ? 'fa-file-alt' : 'fa-layer-group'
+    var _ctypeColor = '#fb923c'  // orange
+    var _reasonMsg: string
+    var _tableMsg: string
+    var _subMsg: string
+    if (_beforeTypeFilter > 0) {
+      // 케이스 A: DB 조회는 됐지만 조합유형 필터로 전건 탈락
+      _reasonMsg = '조합유형(' + _ctypeKor + ') 대상 오더가 없습니다. (조회 ' + _beforeTypeFilter + '건 중 ' + _ctypeKor + ' 오더 0건)'
+      _subMsg    = '해당 기간의 오더 ' + _beforeTypeFilter + '건은 모두 ' + (_simComboType === 'roll' ? 'Sheet(Ream/Bulk)' : 'Roll') + ' 유형입니다.'
+      _tableMsg  = [
+        '<tr><td colspan="11" class="empty-state">',
+        '<div style="padding:24px 0;display:flex;flex-direction:column;align-items:center;gap:10px;">',
+        '<i class="fas ' + _ctypeIcon + '" style="font-size:32px;color:' + _ctypeColor + ';"></i>',
+        '<span style="font-size:14px;font-weight:700;color:' + _ctypeColor + ';">조합유형(' + _ctypeKor + ') 대상 오더 없음</span>',
+        '<span style="font-size:12px;color:var(--text-muted);">조회 ' + _beforeTypeFilter + '건 중 ' + _ctypeKor + ' 오더: <b>0건</b></span>',
+        '<span style="font-size:12px;color:var(--text-faint);">조합유형을 변경하거나 생성일 범위를 조정해 주세요.</span>',
+        '</div></td></tr>'
+      ].join('')
+    } else {
+      // 케이스 B: 이론상 위 allOrders.length===0 블록에서 이미 처리됨
+      _reasonMsg = '해당 기간(' + fromISO + ' ~ ' + toISO + ')에 미배치 오더가 없습니다.'
+      _subMsg    = _reasonMsg
+      _tableMsg  = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> ' + _reasonMsg + '</td></tr>'
+    }
     console.warn('[simGenerate] 0건 사유:', _reasonMsg)
     toast(_reasonMsg, 'warn')
-    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> ' + _reasonMsg + '</td></tr>'
+    if (tbody) tbody.innerHTML = _tableMsg
     var dbIcon2 = document.getElementById('sim-db-icon')
     var dbText2 = document.getElementById('sim-db-text')
     var dbSub2  = document.getElementById('sim-db-sub')
-    if (dbIcon2) { dbIcon2.style.color='#f59e0b'; dbIcon2.className='fas fa-exclamation-triangle' }
-    if (dbText2) dbText2.innerHTML='<span style="color:#f59e0b">조건에 맞는 오더 없음</span>'
-    if (dbSub2)  dbSub2.textContent=_reasonMsg
+    if (dbIcon2) { dbIcon2.style.color=_ctypeColor; dbIcon2.className='fas ' + _ctypeIcon }
+    if (dbText2) dbText2.innerHTML='<span style="color:' + _ctypeColor + '">조합유형(' + _ctypeKor + ') 오더 없음</span>'
+    if (dbSub2)  dbSub2.textContent=_subMsg
     return
   }
 
