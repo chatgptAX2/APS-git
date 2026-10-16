@@ -21564,6 +21564,7 @@ async function simGenerate() {
   // Sheet 조합: prodType이 Roll이 아닌 오더 (Ream/Bulk/Sheet 등, packCode≠'0')
   // Roll+Sheet 조합: 구분 없이 전체
   // 예외조합: 아래 2단계에서 exc 규칙에 매칭되는 오더만 (여기서는 전체 통과)
+  var _beforeTypeFilter = allOrders.length
   if (_simComboType === 'roll') {
     allOrders = allOrders.filter(function(o) {
       var pt = (o.prodType || '').toLowerCase()
@@ -21577,12 +21578,29 @@ async function simGenerate() {
   }
   // mixed / exc: 필터 없음 (전체 대상)
 
+  // 개발자 로그: 단계별 건수 추적
+  var _ctypeLbl = _simComboType === 'roll' ? 'Roll' : _simComboType === 'sheet' ? 'Sheet' : _simComboType === 'mixed' ? 'Mixed' : 'Exc'
+  console.log('[simGenerate] 조회 기간:', fromISO, '~', toISO,
+    '| DB 조회:', _beforeTypeFilter, '건',
+    '| 조합유형(' + _ctypeLbl + ') 필터 후:', allOrders.length, '건')
+
   if (allOrders.length === 0) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    var ctypeMsg = _simComboType === 'roll' ? 'Roll 오더' : _simComboType === 'sheet' ? 'Sheet 오더' : '해당 오더'
-    toast('선택된 조합유형(' + ctypeMsg + ')에 해당하는 판매오더가 없습니다.','warn')
-    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> 선택된 조합유형에 해당하는 판매오더가 없습니다.</td></tr>'
+    // 0건 사유 구분: 조합유형 필터 vs DB 자체 없음
+    var _ctypeKor = _simComboType === 'roll' ? 'Roll' : _simComboType === 'sheet' ? 'Sheet' : _simComboType === 'mixed' ? 'Roll+Sheet' : '예외'
+    var _reasonMsg = _beforeTypeFilter > 0
+      ? '조합유형(' + _ctypeKor + ') 대상 오더가 없습니다. (조회 ' + _beforeTypeFilter + '건 중 ' + _ctypeKor + ' 오더 0건)'
+      : '해당 기간(' + fromISO + ' ~ ' + toISO + ')에 미배치 오더가 없습니다.'
+    console.warn('[simGenerate] 0건 사유:', _reasonMsg)
+    toast(_reasonMsg, 'warn')
+    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> ' + _reasonMsg + '</td></tr>'
+    var dbIcon2 = document.getElementById('sim-db-icon')
+    var dbText2 = document.getElementById('sim-db-text')
+    var dbSub2  = document.getElementById('sim-db-sub')
+    if (dbIcon2) { dbIcon2.style.color='#f59e0b'; dbIcon2.className='fas fa-exclamation-triangle' }
+    if (dbText2) dbText2.innerHTML='<span style="color:#f59e0b">조건에 맞는 오더 없음</span>'
+    if (dbSub2)  dbSub2.textContent=_reasonMsg
     return
   }
 
