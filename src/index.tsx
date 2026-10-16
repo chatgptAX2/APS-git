@@ -21546,15 +21546,17 @@ async function simGenerate() {
   if (allOrders.length === 0) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
-    toast('조회 조건에 해당하는 판매오더가 없습니다. 조건을 확인해 주세요.','warn')
-    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> 조회 조건에 해당하는 판매오더가 없습니다.</td></tr>'
+    var _noOrderMsg = '해당 기간(' + fromISO + ' ~ ' + toISO + ')에 조건에 맞는 미배치 오더가 없습니다.'
+    console.warn('[simGenerate] DB 조회 0건:', _noOrderMsg)
+    toast(_noOrderMsg, 'warn')
+    if (tbody) tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-exclamation-triangle" style="color:#f59e0b"></i> ' + _noOrderMsg + '</td></tr>'
     const dbIcon = document.getElementById('sim-db-icon')
     const dbText = document.getElementById('sim-db-text')
     const dbSub  = document.getElementById('sim-db-sub')
     const dbGoBtn = document.getElementById('sim-db-go-btn')
     if (dbIcon) { dbIcon.style.color='#f59e0b'; dbIcon.className='fas fa-exclamation-triangle' }
     if (dbText) dbText.innerHTML='<span style="color:#f59e0b">조회 결과 없음</span>'
-    if (dbSub)  dbSub.textContent='조회 조건을 변경하거나 생성일 범위를 확인해 주세요.'
+    if (dbSub)  dbSub.textContent=_noOrderMsg
     if (dbGoBtn) dbGoBtn.style.display=''
     return
   }
