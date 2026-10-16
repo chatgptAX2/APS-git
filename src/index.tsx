@@ -21601,9 +21601,9 @@ async function simGenerate() {
     var _ctypeKor  = _simComboType === 'roll' ? 'Roll' : _simComboType === 'sheet' ? 'Sheet' : _simComboType === 'mixed' ? 'Roll+Sheet' : '예외'
     var _ctypeIcon = _simComboType === 'roll' ? 'fa-scroll' : _simComboType === 'sheet' ? 'fa-file-alt' : 'fa-layer-group'
     var _ctypeColor = '#fb923c'  // orange
-    var _reasonMsg: string
-    var _tableMsg: string
-    var _subMsg: string
+    var _reasonMsg
+    var _tableMsg
+    var _subMsg
     if (_beforeTypeFilter > 0) {
       // 케이스 A: DB 조회는 됐지만 조합유형 필터로 전건 탈락
       _reasonMsg = '조합유형(' + _ctypeKor + ') 대상 오더가 없습니다. (조회 ' + _beforeTypeFilter + '건 중 ' + _ctypeKor + ' 오더 0건)'
