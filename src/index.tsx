@@ -6858,6 +6858,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <button class="cal-icon-btn" onclick="_calOpen(this,'lq-createdDateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
+        <div><label class="field-label">자재코드</label>
+          <input class="inp" id="lq-matCode" placeholder="자재코드 (부분 일치)" oninput="filterOrderList()">
+        </div>
+        <div><label class="field-label">자재명</label>
+          <input class="inp" id="lq-description" placeholder="자재명 (부분 일치)" oninput="filterOrderList()">
+        </div>
       </div>
     </div>
 
@@ -13556,7 +13562,8 @@ async function loadOrderList() {
 
 function resetListFilter() {
   ['lq-sapOrderNo','lq-orderType','lq-customerName','lq-plant','lq-machineNo',
-   'lq-basisWeight','lq-status','lq-excluded','lq-createdDateFrom','lq-createdDateTo'].forEach(id => {
+   'lq-basisWeight','lq-status','lq-excluded','lq-createdDateFrom','lq-createdDateTo',
+   'lq-matCode','lq-description'].forEach(id => {
     const el = document.getElementById(id); if(el) el.value = ''
   })
   // 컬럼 팝업 필터 초기화
@@ -13584,6 +13591,8 @@ function filterOrderList() {
   const excluded         = document.getElementById('lq-excluded').value
   const createdDateFrom  = (document.getElementById('lq-createdDateFrom')||{}).value || ''
   const createdDateTo    = (document.getElementById('lq-createdDateTo')||{}).value || ''
+  const matCode          = (document.getElementById('lq-matCode')||{}).value?.trim() || ''
+  const description      = (document.getElementById('lq-description')||{}).value?.trim() || ''
 
   const filtered = allOrders.filter(o => {
     if (sapOrderNo   && !o.sapOrderNo.includes(sapOrderNo)) return false
@@ -13597,6 +13606,8 @@ function filterOrderList() {
     if (excluded === 'false' &&  o.isExcluded) return false
     if (createdDateFrom && o.createdAt && o.createdAt.slice(0,10).replace(/-/g,'') < createdDateFrom.replace(/-/g,'')) return false
     if (createdDateTo   && o.createdAt && o.createdAt.slice(0,10).replace(/-/g,'') > createdDateTo.replace(/-/g,''))   return false
+    if (matCode      && !String(o.matCode||'').includes(matCode)) return false
+    if (description  && !String(o.description||'').toLowerCase().includes(description.toLowerCase())) return false
     // 팝업 컬럼 필터
     for (var fk in _colFilters) {
       var fv = _colFilters[fk]
