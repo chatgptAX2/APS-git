@@ -8479,10 +8479,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </button>
           </div>
           <!-- 요약 스탯 -->
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 16px 14px;">
+          <div style="max-width:860px;display:grid;grid-template-columns:minmax(110px,1fr) minmax(130px,1fr) minmax(200px,2fr);gap:10px;margin:0 16px 14px;">
             <div class="stat-mini"><div class="sv" id="su-count" style="color:#fb923c;">-</div><div class="sl">미배치 건수</div></div>
             <div class="stat-mini"><div class="sv" id="su-ton"   style="color:#fbbf24;">-</div><div class="sl">합계 TON</div></div>
-            <div class="stat-mini"><div class="sv" id="su-reason-top" style="color:#f87171;font-size:11px;">-</div><div class="sl">주요 사유</div></div>
+            <div class="stat-mini" style="min-width:0;"><div class="sv" id="su-reason-top" style="color:#f87171;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">-</div><div class="sl">주요 사유</div></div>
           </div>
           <div style="overflow-x:auto;padding:0 16px 16px;">
             <table class="data-table" style="font-size:12px;table-layout:fixed;width:100%;min-width:860px;">
@@ -23902,7 +23902,11 @@ function renderSimUnassigned(list) {
     if (reasonMap[r] > topCount) { topCount = reasonMap[r]; topReason = r }
   })
   var elReasonTop = document.getElementById('su-reason-top')
-  if (elReasonTop) elReasonTop.textContent = list.length > 0 ? topReason + ' ('+topCount+'건)' : '-'
+  var reasonText = list.length > 0 ? topReason + ' ('+topCount+'건) 주요 사유' : '-'
+  if (elReasonTop) {
+    elReasonTop.textContent = reasonText
+    elReasonTop.title = reasonText
+  }
 
   // ── 테이블 ───────────────────────────────────────────────────
   var tbody = document.getElementById('sim-unassigned-tbody')
