@@ -2806,7 +2806,12 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         orderDate:    o.order_date,
         createdBy:    o.created_by,
         plant:        o.plant,
-        prodType:     o.prod_type,
+        // prodType: DB값 우선, NULL이면 mat_code 첫글자(H→Roll) / pack_code(A→Ream, B→Bulk)로 파생
+        prodType:     o.prod_type || (
+          (o.mat_code || '').charAt(0).toUpperCase() === 'H' ? 'Roll' :
+          (o.pack_code || '') === 'A' ? 'Ream' :
+          (o.pack_code || '') === 'B' ? 'Bulk' : null
+        ),
         packCode:     o.pack_code,
         status:       o.status,
         isExcluded:   o.is_excluded === 1,
