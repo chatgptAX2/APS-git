@@ -8479,10 +8479,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </button>
           </div>
           <!-- 요약 스탯 -->
-          <div style="max-width:860px;display:grid;grid-template-columns:minmax(110px,1fr) minmax(130px,1fr) minmax(200px,2fr);gap:10px;margin:0 16px 14px;">
-            <div class="stat-mini"><div class="sv" id="su-count" style="color:#fb923c;">-</div><div class="sl">미배치 건수</div></div>
-            <div class="stat-mini"><div class="sv" id="su-ton"   style="color:#fbbf24;">-</div><div class="sl">합계 TON</div></div>
-            <div class="stat-mini" style="min-width:0;"><div class="sv" id="su-reason-top" style="color:#f87171;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">-</div><div class="sl">주요 사유</div></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin:0 16px 14px;">
+            <div class="stat-mini" style="flex:0 0 auto;min-width:90px;"><div class="sv" id="su-count" style="color:#fb923c;">-</div><div class="sl">미배치 건수</div></div>
+            <div class="stat-mini" style="flex:0 0 auto;min-width:110px;"><div class="sv" id="su-ton" style="color:#fbbf24;">-</div><div class="sl">합계 TON</div></div>
+            <div class="stat-mini" style="flex:1 1 auto;min-width:160px;max-width:480px;overflow:hidden;"><div class="sv" id="su-reason-top" style="color:#f87171;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">-</div><div class="sl">주요 사유</div></div>
           </div>
           <div style="overflow-x:auto;padding:0 16px 16px;">
             <table class="data-table" style="font-size:12px;table-layout:fixed;width:100%;min-width:860px;">
