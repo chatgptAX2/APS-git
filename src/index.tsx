@@ -2764,11 +2764,11 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
     const rows = await db.prepare(sql).bind(...binds).all()
     // D1 snake_case → camelCase 변환 + 자재마스터 conv_kg 조인
     const matRows = await db.prepare(
-      'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
+      'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name FROM mst_material'
     ).all()
     const convMap: Record<string, any> = {}
     for (const m of (matRows.results as any[])) {
-      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
+      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '' }
     }
 
     const orders = (rows.results as any[]).map((o: any) => {
@@ -2810,6 +2810,8 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         syncedAt:     o.synced_at,
         createdAt:    o.created_at,
         updatedAt:    o.updated_at,
+        paperTypeCode: cv?.paperTypeCode || '',
+        paperTypeName: cv?.paperTypeName || '',
         ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
       }
     })
@@ -2836,11 +2838,11 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
   ).bind(...ids).all()
 
   const matRows = await db.prepare(
-    'SELECT material_code, conv_kg, conv_r, conv_ton FROM mst_material WHERE conv_kg IS NOT NULL'
+    'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name FROM mst_material'
   ).all()
   const convMap: Record<string, any> = {}
   for (const m of (matRows.results as any[])) {
-    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton }
+    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '' }
   }
 
   const toSave = (rows.results as any[]).map((o: any) => {
@@ -2862,6 +2864,8 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
       plant: o.plant, prodType: o.prod_type, packCode: o.pack_code,
       status: o.status, isExcluded: o.is_excluded === 1, excludeReason: o.exclude_reason,
       coreInch: o.core_inch != null ? Number(o.core_inch) : null,
+      paperTypeCode: cv?.paperTypeCode || '',
+      paperTypeName: cv?.paperTypeName || '',
       ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
     }
   })
@@ -24280,10 +24284,11 @@ function renderMcSelected() {
           '<span style="font-size:10px;color:var(--text-faint);">mm</span>' +
           nwidthBlockMsg +
         '</div>'
+      var ptCode = o.paperTypeCode ? '<span style="color:#a78bfa;font-weight:700;">'+o.paperTypeCode+'</span> · ' : ''
       return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:flex-start;gap:10px;">'+
         '<div style="flex:1;min-width:0;">'+
           '<div style="font-size:12px;font-weight:700;font-family:monospace;color:#fb923c;display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+dwidthBadge+'</div>'+
-          '<div style="font-size:11px;color:var(--text-muted);">'+o.customerName+' · '+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
+          '<div style="font-size:11px;color:var(--text-muted);">'+ptCode+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
           dwidthBtns+
         '</div>'+
         '<button onclick="mcRemoveOrder('+idx+')" style="width:24px;height:24px;border-radius:5px;border:1px solid #f8717155;background:#1e0909;color:#f87171;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">×</button>'+
