@@ -18994,11 +18994,11 @@ async function loadSimulation() {
       if (dbGoBtn)  dbGoBtn.style.display=''
       if (genBtn)   genBtn.disabled = true
     } else {
-      // DB 정상
+      // DB 정상 — 이 시점은 생성 전이므로 DB 전체 건수 표시 (조합유형 미적용)
       if (dbBanner) { dbBanner.style.borderColor='#34d39944'; dbBanner.style.background='#34d3790a' }
       if (dbIcon)   { dbIcon.style.color='#34d399'; dbIcon.className='fas fa-check-circle' }
       if (dbText)   dbText.innerHTML='<span style="color:#34d399">DB 데이터 로드 완료</span>'
-      if (dbSub)    dbSub.textContent='총 '+allOrders.length+'건 (OPEN '+openCnt+'건 / 예외 '+exclCnt+'건)'
+      if (dbSub)    dbSub.textContent='DB 전체 '+allOrders.length+'건 (OPEN '+openCnt+'건 / SAP예외 '+exclCnt+'건) — 생성 시 조합유형 필터 적용됨'
       if (dbRefBtn) dbRefBtn.style.display=''
       if (genBtn)   genBtn.disabled = false
     }
@@ -21916,9 +21916,16 @@ async function simGenerate() {
     if (resultPanel) resultPanel.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, 300)
 
-  // DB 배너 최신 상태 반영
-  const openCnt = allOrders.filter(o => o.status==='OPEN' && !o.isExcluded).length
-  const exclCnt = allOrders.filter(o => o.isExcluded).length
+  // DB 배너 최신 상태 반영 — 실제 처리 결과 기준으로 표시
+  // simOrders(알고리즘 입력) + simExcluded(예외분리) + simUnassigned(미배치) 합산
+  var _totalProcessed = (simOrders ? simOrders.length : 0)
+                      + (simExcluded ? simExcluded.length : 0)
+                      + (simUnassigned ? simUnassigned.length : 0)
+  // 배치 = 알고리즘이 조합에 배정한 오더 수 (simCombos 내 orders 합산)
+  var _assignedCnt = 0
+  ;(simCombos || []).forEach(function(cb) { _assignedCnt += (cb.orders ? cb.orders.length : 0) })
+  var _unassignedCnt = simUnassigned ? simUnassigned.length : 0
+  var _excludedCnt   = simExcluded   ? simExcluded.length   : 0
   var dbIcon2  = document.getElementById('sim-db-icon')
   var dbText2  = document.getElementById('sim-db-text')
   var dbSub2   = document.getElementById('sim-db-sub')
@@ -21927,7 +21934,11 @@ async function simGenerate() {
   if (dbBanner)  { dbBanner.style.borderColor='#34d39944'; dbBanner.style.background='#34d3790a' }
   if (dbIcon2)   { dbIcon2.style.color='#34d399'; dbIcon2.className='fas fa-check-circle' }
   if (dbText2)   dbText2.innerHTML='<span style="color:#34d399">DB 데이터 로드 완료</span>'
-  if (dbSub2)    dbSub2.textContent='총 '+allOrders.length+'건 (OPEN '+openCnt+'건 / 예외 '+exclCnt+'건)'
+  var _subParts = ['총 ' + _totalProcessed + '건']
+  if (_assignedCnt  > 0) _subParts.push('배치 ' + _assignedCnt + '건')
+  if (_unassignedCnt > 0) _subParts.push('미배치 ' + _unassignedCnt + '건')
+  if (_excludedCnt  > 0) _subParts.push('예외분리 ' + _excludedCnt + '건')
+  if (dbSub2)    dbSub2.textContent = _subParts.join(' / ')
   if (dbRefBtn)  dbRefBtn.style.display=''
 
   // ── 6단계: 세션 코드 미리 예약 (확정 전까지는 DB 미저장 — 확정 시에만 저장)
