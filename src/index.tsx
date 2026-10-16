@@ -13857,7 +13857,7 @@ function renderListPage() {
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>'+
       '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.orderDate?o.orderDate.slice(0,10):'-')+'</td>'+'
+      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.orderDate?o.orderDate.slice(0,10):'-')+'</td>'+
       '<td>'+renderStatusBadge(o.status)+'</td>'+
       '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
       '<td class="center">'+(o.isExcluded
