@@ -5778,11 +5778,17 @@ input[type=checkbox]{accent-color:#3b82f6;width:14px;height:14px;cursor:pointer;
 /* ── 조회 검색바 ── */
 .search-grid{
   display:grid;
-  grid-template-columns:repeat(5,1fr);
-  gap:10px;margin-bottom:10px;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:6px 10px;margin-bottom:0;
 }
-@media(max-width:1200px){.search-grid{grid-template-columns:repeat(3,1fr);}}
-@media(max-width:900px) {.search-grid{grid-template-columns:repeat(2,1fr);}}
+/* 날짜(From/To) 셀은 달력 버튼까지 표시할 최소 폭 보장 */
+.search-grid .sg-date { min-width:148px; }
+/* 조회 그리드 내부 라벨·입력 간격 축소 */
+.search-grid .field-label { margin-bottom:3px; font-size:10.5px; }
+.search-grid .inp { padding:5px 8px; font-size:12.5px; }
+@media(max-width:1400px){.search-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
+@media(max-width:1000px){.search-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:700px) {.search-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 
 /* ════════════════════════════════
    Toss 스타일 폼 컴포넌트
@@ -6798,7 +6804,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   <div class="page-scroll" style="padding-top:10px;">
     <!-- 검색 조건 -->
-    <div class="section-card" style="padding:14px 18px;">
+    <div class="section-card" style="padding:10px 14px;">
       <div class="search-grid">
         <div><label class="field-label">오더번호</label>
           <input class="inp" id="lq-sapOrderNo" placeholder="판매문서번호" oninput="filterOrderList()">
@@ -6846,20 +6852,20 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="true">예외처리됨</option>
           </select>
         </div>
-        <div><label class="field-label">생성일 (From)</label>
+        <div class="sg-date"><label class="field-label">생성일 (From)</label>
           <div style="display:flex;align-items:center;gap:4px;">
-            <input class="inp" type="text" id="lq-createdDateFrom" placeholder="생성일 시작" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <input class="inp" type="text" id="lq-createdDateFrom" placeholder="시작일" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;min-width:0;">
             <button class="cal-icon-btn" onclick="_calOpen(this,'lq-createdDateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
-        <div><label class="field-label">생성일 (To)</label>
+        <div class="sg-date"><label class="field-label">생성일 (To)</label>
           <div style="display:flex;align-items:center;gap:4px;">
-            <input class="inp" type="text" id="lq-createdDateTo" placeholder="생성일 종료" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;">
+            <input class="inp" type="text" id="lq-createdDateTo" placeholder="종료일" maxlength="10" autocomplete="off" onchange="filterOrderList()" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="flex:1;min-width:0;">
             <button class="cal-icon-btn" onclick="_calOpen(this,'lq-createdDateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
         <div><label class="field-label">자재코드</label>
-          <input class="inp" id="lq-matCode" placeholder="자재코드 (부분 일치)" oninput="filterOrderList()">
+          <input class="inp" id="lq-matCode" placeholder="자재코드" oninput="filterOrderList()">
         </div>
         <div><label class="field-label">자재명</label>
           <input class="inp" id="lq-description" placeholder="자재명 (부분 일치)" oninput="filterOrderList()">
