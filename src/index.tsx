@@ -6534,8 +6534,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 
   <div class="page-scroll">
     <!-- RFC 조회 조건 카드 -->
-    <div class="section-card" style="padding:18px 20px;">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">
+    <div class="section-card" style="padding:10px 14px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
         <span class="card-label" style="margin-bottom:0;">
           <i class="fas fa-filter" style="color:#3b82f6;"></i> 조회 조건
         </span>
@@ -6553,7 +6553,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </div>
       </div>
 
-      <div class="filter-grid fg-8" id="import-filter-grid">
+      <div class="search-grid" id="import-filter-grid">
         <div><label class="field-label">플랜트</label>
           <select class="inp" id="fi-plant">
             <option value="">전체</option>
@@ -6581,15 +6581,15 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="3">3호기</option>
           </select>
         </div>
-        <div><label class="field-label">생성일 From <span style="color:#f87171;font-weight:900;">*</span></label>
+        <div class="sg-date"><label class="field-label">생성일 From <span style="color:#f87171;font-weight:900;">*</span></label>
           <div style="display:flex;align-items:center;gap:4px;">
-            <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+            <input class="inp" id="fi-dateFrom" type="text" placeholder="20260801" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;min-width:0;">
             <button class="cal-icon-btn" onclick="_calOpen(this,'fi-dateFrom')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
-        <div><label class="field-label">생성일 To <span style="color:#f87171;font-weight:900;">*</span></label>
+        <div class="sg-date"><label class="field-label">생성일 To <span style="color:#f87171;font-weight:900;">*</span></label>
           <div style="display:flex;align-items:center;gap:4px;">
-            <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;">
+            <input class="inp" id="fi-dateTo" type="text" placeholder="20261231" maxlength="10" autocomplete="off" onkeydown="_dateRawKey(this,event)" onblur="_dateApply(this)" style="border-color:#f8717144;flex:1;min-width:0;">
             <button class="cal-icon-btn" onclick="_calOpen(this,'fi-dateTo')" type="button" title="날짜 선택" style="background:none;border:1px solid var(--border,#2e3348);border-radius:6px;padding:4px 7px;cursor:pointer;color:var(--text-muted,#9ca3af);font-size:14px;line-height:1;flex-shrink:0;"><i class="fas fa-calendar-alt"></i></button>
           </div>
         </div>
