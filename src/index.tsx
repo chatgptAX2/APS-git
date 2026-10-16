@@ -21901,9 +21901,9 @@ async function simGenerate() {
   // DB 배너 최신 상태 반영
   const openCnt = allOrders.filter(o => o.status==='OPEN' && !o.isExcluded).length
   const exclCnt = allOrders.filter(o => o.isExcluded).length
-  const dbIcon2  = document.getElementById('sim-db-icon')
-  const dbText2  = document.getElementById('sim-db-text')
-  const dbSub2   = document.getElementById('sim-db-sub')
+  var dbIcon2  = document.getElementById('sim-db-icon')
+  var dbText2  = document.getElementById('sim-db-text')
+  var dbSub2   = document.getElementById('sim-db-sub')
   const dbRefBtn = document.getElementById('sim-db-refresh-btn')
   const dbBanner = document.getElementById('sim-db-banner')
   if (dbBanner)  { dbBanner.style.borderColor='#34d39944'; dbBanner.style.background='#34d3790a' }
