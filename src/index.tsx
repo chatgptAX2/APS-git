@@ -8485,13 +8485,31 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <div class="stat-mini"><div class="sv" id="su-reason-top" style="color:#f87171;font-size:11px;">-</div><div class="sl">주요 사유</div></div>
           </div>
           <div style="overflow-x:auto;padding:0 16px 16px;">
-            <table class="data-table" style="font-size:12px;">
+            <table class="data-table" style="font-size:12px;table-layout:fixed;width:100%;min-width:860px;">
+              <colgroup>
+                <col style="width:36px;">   <!-- 체크박스 -->
+                <col style="width:110px;">  <!-- 오더번호 -->
+                <col style="width:110px;">  <!-- 납품처 -->
+                <col style="width:70px;">   <!-- 호기 -->
+                <col style="width:90px;">   <!-- 지종 -->
+                <col style="width:56px;">   <!-- 평량 -->
+                <col style="width:56px;">   <!-- 지폭 -->
+                <col style="width:80px;">   <!-- 수량 -->
+                <col style="width:160px;">  <!-- 자재코드 -->
+                <col>                       <!-- 미배치 사유 (나머지 폭) -->
+              </colgroup>
               <thead>
                 <tr>
-                  <th style="width:36px;"><input type="checkbox" id="unassigned-chk-all" onchange="unassignedSelectAll(this.checked)" title="전체 선택" style="cursor:pointer;accent-color:#fb923c;"></th>
-                  <th>오더번호</th><th>납품처</th><th>호기</th><th>지종</th>
-                  <th>평량</th><th>지폭</th><th>수량</th><th>자재코드</th>
-                  <th>미배치 사유</th>
+                  <th style="text-align:center;"><input type="checkbox" id="unassigned-chk-all" onchange="unassignedSelectAll(this.checked)" title="전체 선택" style="cursor:pointer;accent-color:#fb923c;"></th>
+                  <th style="text-align:left;">오더번호</th>
+                  <th style="text-align:left;">납품처</th>
+                  <th style="text-align:center;">호기</th>
+                  <th style="text-align:center;">지종</th>
+                  <th style="text-align:center;">평량</th>
+                  <th style="text-align:center;">지폭</th>
+                  <th style="text-align:center;">수량</th>
+                  <th style="text-align:left;">자재코드</th>
+                  <th style="text-align:left;">미배치 사유</th>
                 </tr>
               </thead>
               <tbody id="sim-unassigned-tbody"></tbody>
@@ -23933,15 +23951,15 @@ function renderSimUnassigned(list) {
     var oid = o.sapOrderNo || o.orderId || ''
     return '<tr id="unassigned-row-'+oid+'">'+
       '<td style="text-align:center;"><input type="checkbox" class="unassigned-chk" value="'+oid+'" onchange="onUnassignedChkChange()" style="cursor:pointer;accent-color:#fb923c;"></td>'+
-      '<td style="font-family:monospace;font-size:11px;font-weight:600;color:var(--sim-order-no-txt);">'+o.sapOrderNo+'</td>'+
-      '<td style="font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+o.customerName+'">'+o.customerName+'</td>'+
-      '<td class="center">'+mnCell+'</td>'+
-      '<td class="center"><span style="background:var(--badge-spc-bg);color:var(--badge-spc-txt);padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;">'+ptName+'</span></td>'+
-      '<td class="num">'+(o.basisWeight||'-')+'</td>'+
-      '<td class="num" style="font-weight:700;color:var(--text-main);">'+(pw ? pw.toLocaleString() : '-')+'</td>'+
-      '<td class="num" style="font-weight:700;color:var(--sim-qty-txt);">'+q+'</td>'+
-      '<td style="font-family:monospace;font-size:var(--sim-matcode-size);color:var(--sim-matcode-txt);white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-      '<td><span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;'+reasonBadgeStyle(reason)+'">'+reason+'</span></td>'+
+      '<td style="text-align:left;font-family:monospace;font-size:11px;font-weight:600;color:var(--sim-order-no-txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+o.sapOrderNo+'</td>'+
+      '<td style="text-align:left;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+o.customerName+'">'+o.customerName+'</td>'+
+      '<td style="text-align:center;">'+mnCell+'</td>'+
+      '<td style="text-align:center;"><span style="background:var(--badge-spc-bg);color:var(--badge-spc-txt);padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;">'+ptName+'</span></td>'+
+      '<td style="text-align:center;font-weight:600;">'+(o.basisWeight||'-')+'</td>'+
+      '<td style="text-align:center;font-weight:700;color:var(--text-main);">'+(pw ? pw.toLocaleString() : '-')+'</td>'+
+      '<td style="text-align:center;font-weight:700;color:var(--sim-qty-txt);">'+q+'</td>'+
+      '<td style="text-align:left;font-family:monospace;font-size:var(--sim-matcode-size);color:var(--sim-matcode-txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
+      '<td style="text-align:left;"><span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;'+reasonBadgeStyle(reason)+'">'+reason+'</span></td>'+
       '</tr>'
   }).join('')
 
