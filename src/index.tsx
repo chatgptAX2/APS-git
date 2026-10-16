@@ -8473,8 +8473,8 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <div class="section-title" style="color:#fb923c;">
             <i class="fas fa-exclamation-circle" style="color:#fb923c;"></i>미배치 오더
             <span id="sim-unassigned-count" class="count-badge" style="margin-left:8px;background:var(--badge-dwidth-bg);color:var(--badge-dwidth-txt);border:1px solid var(--badge-dwidth-brd);"></span>
-            <!-- 수기 조합 버튼 -->
-            <button onclick="openManualComboModal()" style="margin-left:auto;padding:5px 14px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #fb923c55;background:#1a0e00;color:#fb923c;cursor:pointer;display:flex;align-items:center;gap:6px;transition:all .15s;" title="미배치 오더를 직접 선택해 수기 조합을 생성합니다">
+            <!-- 수기 조합 버튼 — 카운트 배지 바로 옆 -->
+            <button onclick="openManualComboModal()" style="margin-left:10px;padding:4px 12px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #fb923c55;background:#1a0e00;color:#fb923c;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;" title="미배치 오더를 직접 선택해 수기 조합을 생성합니다">
               <i class="fas fa-hand-pointer"></i> 수기 조합 만들기
             </button>
           </div>
