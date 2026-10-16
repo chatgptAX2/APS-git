@@ -6932,7 +6932,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <th class="num">수량(SOK)</th>
               <th class="center" style="white-space:nowrap;">포장 <i id="tfi-packCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('packCode','포장',this)" title="필터"></i></th>
               <th style="white-space:nowrap;">자재코드 <i id="tfi-matCode" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('matCode','자재코드',this)" title="필터"></i></th>
-              <th onclick="listSortBy('createdAt')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-createdAt">⇅</span><i id="tfi-createdAt" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('createdAt','생성일',this)" title="필터"></i></th>
+              <th onclick="listSortBy('orderDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-orderDate">⇅</span><i id="tfi-orderDate" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('orderDate','생성일',this)" title="필터"></i></th>
               <th style="white-space:nowrap;">상태 <i id="tfi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
               <th>예외</th><th class="center">액션</th>
             </tr>
@@ -13857,7 +13857,7 @@ function renderListPage() {
       '<td class="num">'+(o.orderQtySok!=null?'<span class="badge b-sok">'+o.orderQtySok.toLocaleString()+'</span>':'<span style="color:var(--border);">-</span>')+'</td>'+
       '<td class="center">'+renderPackBadge(o.packCode||'')+'</td>'+
       '<td style="font-size:13px;font-weight:500;color:var(--tbl-matcode-txt);letter-spacing:0.04em;white-space:nowrap;">'+(o.matCode||'-')+'</td>'+
-      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.createdAt?o.createdAt.slice(0,10):'-')+'</td>'+
+      '<td style="font-size:13px;font-weight:700;color:var(--tbl-date-txt);">'+(o.orderDate?o.orderDate.slice(0,10):'-')+'</td>'+'
       '<td>'+renderStatusBadge(o.status)+'</td>'+
       '<td class="center">'+(o.isExcluded?'<span class="badge b-excl" style="font-size:12px;"><i class="fas fa-ban"></i> 예외</span>':'')+'</td>'+
       '<td class="center">'+(o.isExcluded
