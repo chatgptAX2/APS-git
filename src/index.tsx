@@ -2724,18 +2724,20 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
 
   // 필터 파라미터 수신
-  const q              = c.req.query('q')             || ''
-  const orderType      = c.req.query('orderType')     || ''
-  const machineNo      = c.req.query('machineNo')     || ''
-  const basisWeight    = c.req.query('basisWeight')   || ''
-  const status         = c.req.query('status')        || ''
-  const sapOrderNo     = c.req.query('sapOrderNo')    || ''
-  const sapItemNo      = c.req.query('sapItemNo')     || ''
-  const excluded       = c.req.query('excluded')      || ''
-  const dueDateFrom    = c.req.query('dueDateFrom')   || ''
-  const dueDateTo      = c.req.query('dueDateTo')     || ''
-  const customerName   = c.req.query('customerName')  || ''
-  const plant          = c.req.query('plant')         || ''
+  const q                = c.req.query('q')               || ''
+  const orderType        = c.req.query('orderType')       || ''
+  const machineNo        = c.req.query('machineNo')       || ''
+  const basisWeight      = c.req.query('basisWeight')     || ''
+  const status           = c.req.query('status')          || ''
+  const sapOrderNo       = c.req.query('sapOrderNo')      || ''
+  const sapItemNo        = c.req.query('sapItemNo')       || ''
+  const excluded         = c.req.query('excluded')        || ''
+  const dueDateFrom      = c.req.query('dueDateFrom')     || ''
+  const dueDateTo        = c.req.query('dueDateTo')       || ''
+  const customerName     = c.req.query('customerName')    || ''
+  const plant            = c.req.query('plant')           || ''
+  const createdDateFrom  = c.req.query('createdDateFrom') || ''
+  const createdDateTo    = c.req.query('createdDateTo')   || ''
 
   const where: string[] = []
   const binds: any[]    = []
@@ -2744,16 +2746,19 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
     where.push('(sap_order_no LIKE ? OR description LIKE ? OR customer_name LIKE ?)')
     binds.push(`%${q}%`, `%${q}%`, `%${q}%`)
   }
-  if (orderType)   { where.push('order_type = ?');    binds.push(orderType) }
-  if (machineNo)   { where.push('machine_no = ?');    binds.push(machineNo) }
-  if (basisWeight) { where.push('basis_weight = ?');  binds.push(Number(basisWeight)) }
-  if (status)      { where.push('status = ?');        binds.push(status) }
-  if (sapOrderNo)  { where.push('sap_order_no LIKE ?'); binds.push(`%${sapOrderNo}%`) }
-  if (sapItemNo)   { where.push('sap_item_no LIKE ?');  binds.push(`%${sapItemNo}%`) }
-  if (customerName){ where.push('customer_name LIKE ?'); binds.push(`%${customerName}%`) }
-  if (plant)       { where.push('plant = ?');         binds.push(plant) }
-  if (dueDateFrom) { where.push('due_date >= ?');     binds.push(dueDateFrom) }
-  if (dueDateTo)   { where.push('due_date <= ?');     binds.push(dueDateTo) }
+  if (orderType)        { where.push('order_type = ?');          binds.push(orderType) }
+  if (machineNo)        { where.push('machine_no = ?');          binds.push(machineNo) }
+  if (basisWeight)      { where.push('basis_weight = ?');        binds.push(Number(basisWeight)) }
+  if (status)           { where.push('status = ?');              binds.push(status) }
+  if (sapOrderNo)       { where.push('sap_order_no LIKE ?');     binds.push(`%${sapOrderNo}%`) }
+  if (sapItemNo)        { where.push('sap_item_no LIKE ?');      binds.push(`%${sapItemNo}%`) }
+  if (customerName)     { where.push('customer_name LIKE ?');    binds.push(`%${customerName}%`) }
+  if (plant)            { where.push('plant = ?');               binds.push(plant) }
+  if (dueDateFrom)      { where.push('due_date >= ?');           binds.push(dueDateFrom) }
+  if (dueDateTo)        { where.push('due_date <= ?');           binds.push(dueDateTo) }
+  // 생성일(order_date) 기간 필터 — 시뮬레이션/판매오더 조회 양쪽에서 사용
+  if (createdDateFrom)  { where.push('order_date >= ?');         binds.push(createdDateFrom) }
+  if (createdDateTo)    { where.push('order_date <= ?');         binds.push(createdDateTo) }
   if (excluded === 'true')  { where.push('is_excluded = 1') }
   if (excluded === 'false') { where.push('is_excluded = 0') }
 
@@ -18921,12 +18926,16 @@ async function loadSimulation() {
   if (genBtn)   genBtn.disabled = true
 
   try {
-    // 판매오더번호 / 항목번호 필터 적용
-    const _simOrderNo = (document.getElementById('sim-orderNo')?.value || '').trim()
-    const _simItemNo  = (document.getElementById('sim-itemNo')?.value  || '').trim()
+    // 판매오더번호 / 항목번호 / 생성일 필터 적용 (페이지 진입 시 초기 로드)
+    const _simOrderNo        = (document.getElementById('sim-orderNo')?.value        || '').trim()
+    const _simItemNo         = (document.getElementById('sim-itemNo')?.value         || '').trim()
+    const _simCreatedFrom    = (document.getElementById('sim-createdDateFrom')?.value || '').trim()
+    const _simCreatedTo      = (document.getElementById('sim-createdDateTo')?.value   || '').trim()
     const _simQp = new URLSearchParams()
-    if (_simOrderNo) _simQp.set('sapOrderNo', _simOrderNo)
-    if (_simItemNo)  _simQp.set('sapItemNo',  _simItemNo)
+    if (_simOrderNo)     _simQp.set('sapOrderNo',      _simOrderNo)
+    if (_simItemNo)      _simQp.set('sapItemNo',        _simItemNo)
+    if (_simCreatedFrom) _simQp.set('createdDateFrom',  _simCreatedFrom)
+    if (_simCreatedTo)   _simQp.set('createdDateTo',    _simCreatedTo)
     const _simQs = _simQp.toString()
     const r = await fetch(API+'/klean-aps-api/sales-orders' + (_simQs ? '?' + _simQs : ''))
     const d = await r.json()
