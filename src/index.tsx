@@ -21336,6 +21336,133 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   })()
   // ── repackPass v3 종료 ──────────────────────────────────────
 
+  // ════════════════════════════════════════════════════════════
+  //  4단계: Cross-group BFD (G-R11 v3)
+  //  repackPass 이후에도 배치 못 한 오더들을 대상으로
+  //  ptCode 경계를 무시하고 machineNo+bw+pl+rollTag 기준으로
+  //  재그룹하여 BFD 서브셋 탐색을 한 번 더 시도.
+  //
+  //  [적용 조건]
+  //  - 호기(machineNo) 동일
+  //  - 평량(basisWeight) 동일
+  //  - 지장(pl) 동일 (Roll=0, Sheet=지장값)
+  //  - Roll/Sheet 태그(rollTag) 동일
+  //  - ptCode가 달라도 묶음 허용 (혼합 지종 조합)
+  //  - 기존 combos의 오더는 건드리지 않음
+  // ════════════════════════════════════════════════════════════
+  ;(function crossGroupBFD() {
+    // ① combos에 이미 배치된 orderId 집합
+    var _cgAssigned = {}
+    combos.forEach(function(cb) {
+      cb.orders.forEach(function(o) { _cgAssigned[o.orderId] = true })
+    })
+
+    // ② 아직 배치되지 않은 오더들만 수집
+    var _cgPending = orders.filter(function(o) {
+      return !_cgAssigned[o.orderId]
+        && !o._unassignedReason   // 이미 사유가 확정된 오더(호기미지정 등) 제외
+        && (o._pw || 0) > 0       // 지폭 없는 오더 제외
+    })
+    if (_cgPending.length === 0) return
+
+    // ③ ptCode 제거 그룹 키로 재그룹
+    var _cgGroups = {}
+    _cgPending.forEach(function(o) {
+      var mn      = o._machineNoResolved || o.machineNo || ''
+      if (!mn || mn === '0') return   // 호기 미지정은 제외
+      var bw      = Number(o.basisWeight) || 0
+      var pl      = o._pl != null ? o._pl : 0
+      var isRoll  = !!o._isRoll
+      var wjSep   = c.wjSeparate !== 'no'
+      var rollTag = wjSep ? (isRoll ? 'R' : 'S') : 'X'
+      // ptCode 제거 — machineNo+bw+pl+rollTag 만으로 그룹화
+      var cgKey = mn + '_' + bw + '_' + pl + '_' + rollTag
+      if (!_cgGroups[cgKey]) _cgGroups[cgKey] = { orders: [], mn: mn, bw: bw, pl: pl, rollTag: rollTag }
+      _cgGroups[cgKey].orders.push(o)
+    })
+
+    // ④ 각 그룹에서 BFD 서브셋 탐색
+    Object.keys(_cgGroups).forEach(function(cgKey) {
+      var grp = _cgGroups[cgKey]
+      var mn  = grp.mn
+      var bw  = grp.bw
+
+      var cgMaxW   = mn === '2' ? c.m2Max : (c.m3ExcBw.includes(bw) ? c.m3ExcMax : c.m3Max)
+      var cgMinW   = mn === '2' ? (c.m2Min || 0) : (c.m3Min || 0)
+      var cgMaxPok = mn === '2' ? c.m2MaxPok : c.m3MaxPok
+
+      // 단독 그룹이었을 때와 동일한 오더로 이루어져 있으면 이미 BFD를 거쳤으므로 스킵
+      // → 그룹 내 ptCode 종류가 2종 이상일 때만 의미 있음
+      var _cgPtCodes = {}
+      grp.orders.forEach(function(o) { _cgPtCodes[o.paperTypeCode || ''] = true })
+      if (Object.keys(_cgPtCodes).length < 2) return
+
+      // 지폭 내림차순 정렬
+      var cgOrds = grp.orders.slice().sort(function(a, b) { return (b._pw || 0) - (a._pw || 0) })
+
+      // BFD 서브셋 열거 (maxPok 제한, minW~maxW 범위)
+      var bestCombo = null
+      ;(function _cgEnum(idxArr, start, rawW, cnt) {
+        if (cnt > 0 && rawW >= cgMinW && rawW <= cgMaxW) {
+          var loss1 = cgMaxW - rawW
+          if (!bestCombo || cnt > bestCombo.cnt || (cnt === bestCombo.cnt && loss1 < bestCombo.loss)) {
+            bestCombo = { idxArr: idxArr.slice(), rawW: rawW, cnt: cnt, loss: loss1 }
+          }
+        }
+        if (cnt >= cgMaxPok) return
+        for (var i = start; i < cgOrds.length; i++) {
+          var pw = cgOrds[i]._pw || 0
+          if (pw <= 0) continue
+          var newRaw = rawW + pw
+          if (newRaw > cgMaxW) continue  // 가지치기
+          idxArr.push(i)
+          _cgEnum(idxArr, i + 1, newRaw, cnt + 1)
+          idxArr.pop()
+        }
+      })([], 0, 0, 0)
+
+      if (!bestCombo) return
+
+      // ⑤ 조합 확정 — combos에 추가
+      var cgSelOrds = bestCombo.idxArr.map(function(i) { return cgOrds[i] })
+      // 이미 다른 cross-group 조합에 쓰인 오더 중복 방지
+      var dupCheck = cgSelOrds.some(function(o) { return _cgAssigned[o.orderId] })
+      if (dupCheck) return
+
+      // 사용된 오더를 _cgAssigned에 등록
+      cgSelOrds.forEach(function(o) { _cgAssigned[o.orderId] = true })
+
+      var cgTotalW = bestCombo.rawW   // calcTotalW = rawWidth (mimi 없이)
+      var cgLoss   = cgMaxW - cgTotalW
+      var cgLossRate = cgMaxW > 0 ? (cgLoss / cgMaxW * 100) : 0
+
+      // ptCode 혼합이므로 대표 ptCode는 첫 번째 오더 기준
+      var cgPtCode = cgSelOrds[0].paperTypeCode || ''
+
+      combos.push({
+        comboId       : comboIdx++,
+        machineNo     : mn,
+        paperTypeCode : cgPtCode,
+        basisWeight   : bw,
+        paperLength   : grp.pl,
+        orders        : cgSelOrds,
+        widthSum      : cgTotalW,
+        maxWidth      : cgMaxW,
+        minWidth      : cgMinW,
+        loss          : cgLoss,
+        lossRate      : cgLossRate.toFixed(1),
+        totalTon      : cgSelOrds.reduce(function(s, o) { return s + (o.orderQtyTon || 0) }, 0).toFixed(3),
+        pokCount      : cgSelOrds.length,
+        belowMinWidth : cgTotalW < cgMinW,
+        _isCrossGroup : true,   // cross-group 조합 식별 태그
+        _crossGroupNote: 'ptCode 혼합(' + Object.keys(_cgPtCodes).join('+') + ')',
+      })
+
+      console.log('[G-R11 v3] crossGroupBFD 조합 추가: key='+cgKey+' cnt='+cgSelOrds.length+' totalW='+cgTotalW+' loss='+cgLoss+' pws=['+cgSelOrds.map(function(o){return Math.round(o._pw||0)+'('+(o.paperTypeCode||'')+')' }).join(',')+']')
+    })
+  })()
+  // ── Cross-group BFD (G-R11 v3) 종료 ─────────────────────────
+
   // ── [Filter] 최소지폭 미달 / 최대지폭 초과 조합 제거 ─────────────
   // belowMinWidth=true 또는 widthSum > maxWidth 인 조합은 생성 자체를 막음
   // 해당 조합의 오더들은 unassignedFromBelowMin 에 수집해 나중에 unassigned에 병합
