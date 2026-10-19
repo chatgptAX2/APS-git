@@ -20984,18 +20984,29 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
         }
         // 배폭 가능한 오더는 proxy로, 불가한 오더는 원본으로 repackPool에 추가
+        // ★ [G-R12] tryDouble 오더: proxy + 원본 둘 다 추가 (_tryDoublePairId로 쌍 추적)
+        //   mustDouble 오더: proxy만 (원본 단독 배치 불가)
         for (var _pri = 0; _pri < _pbSorted.length; _pri++) {
           var _priOrd = _pbSorted[_pri]
           var _priPw  = _priOrd._pw || _priOrd.paperWidth || 0
           var _priMustDouble = (_priPw < _pbThresh545)
           var _priTryDouble  = !_priMustDouble && (_priPw < _pbThresh889) && ((_priPw * 2 + _pbMimi) <= _pbMaxW)
-          if ((_priMustDouble || _priTryDouble) && (_priPw * 2 + _pbMimi) <= _pbMaxW) {
+          if (_priMustDouble && (_priPw * 2 + _pbMimi) <= _pbMaxW) {
+            // mustDouble: proxy만 push (원본 단독 배치 불가)
             repackPool[pKey].orders.push(_makePbProxy(_priOrd))
+          } else if (_priTryDouble && (_priPw * 2 + _pbMimi) <= _pbMaxW) {
+            // tryDouble: proxy + 원본 둘 다 push (subsetSum에서 하나만 선택)
+            var _pairId = 'tdp_' + (_priOrd.orderId || _priOrd.sapOrderNo)
+            var _proxy = _makePbProxy(_priOrd)
+            _proxy._tryDoublePairId = _pairId
+            repackPool[pKey].orders.push(_proxy)
+            var _origClone = Object.assign({}, _priOrd, { _tryDoublePairId: _pairId, _isTryDoubleOrigin: true })
+            repackPool[pKey].orders.push(_origClone)
           } else {
             repackPool[pKey].orders.push(_priOrd)
           }
         }
-        console.log('[DEBUG G-R] proxy변환완료 pKey='+pKey+' pool=['+repackPool[pKey].orders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
+        console.log('[DEBUG G-R] proxy변환완료 pKey='+pKey+' pool=['+repackPool[pKey].orders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)+(o._isTryDoubleOrigin?'(orig)':'')}).join(',')+']')
       } else {
         // proxy 변환으로도 minW 달성 불가 → 원본 그대로 (belowMinWidth 표시됨)
         console.log('[DEBUG G-R] proxy불가-원본그대로 pKey='+pKey+' pws=['+pb.orders.map(function(o){return o._pw||o.paperWidth||0}).join(',')+']')
@@ -21014,16 +21025,33 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var rpPool = repackPool[rpKey]
       // ── [G-R8 진입 로그] 항상 출력
       console.log('[G-R8] v2 enter key='+rpKey+' poolMinW='+rpPool.minW+' orders='+rpPool.orders.length+' hasProxy='+rpPool.orders.some(function(o){return !!o._isDWidthProxy}))
-      // 이미 proxy가 1개 이상 있으면 pendingBelowMin 처리 완료 → 건너뜀
-      if (rpPool.orders.some(function(o) { return !!o._isDWidthProxy })) return
+      // ★ [G-R12] 이미 proxy가 있더라도, tryDouble 대상 원본 오더가 미변환 상태로 있으면 처리 필요
+      // 변환 안 된 원본 = _isDWidthProxy 아니고, _isTryDoubleOrigin도 아니고, tryDouble 조건에 해당하는 오더
+      var _rpHasProxy = rpPool.orders.some(function(o) { return !!o._isDWidthProxy })
+      if (_rpHasProxy) {
+        // 미변환 tryDouble 원본 오더 존재 여부 확인
+        var _rpHasUnconverted = rpPool.orders.some(function(o) {
+          if (o._isDWidthProxy || o._isTryDoubleOrigin || o._tryDoublePairId) return false
+          var _pw = o._pw || o.paperWidth || 0
+          var _must = (_pw < _grT545)
+          var _try  = !_must && (_pw < _grT889) && ((_pw * 2 + _grMimi) <= rpMaxW)
+          return _try  // mustDouble은 이미 proxy여야 하므로 tryDouble만 체크
+        })
+        if (!_rpHasUnconverted) return  // 모두 변환 완료 → 건너뜀
+        // 미변환 tryDouble 원본만 추출하여 변환 처리
+        console.log('[G-R8] v2 unconverted tryDouble found key='+rpKey+' orders='+rpPool.orders.length)
+      }
       var rpMaxW   = rpPool.maxW
       var rpMinW   = rpPool.minW || 0
       var rpMaxPok = rpPool.maxPok
       console.log('[G-R8] v2 key='+rpKey+' rpMinW='+rpMinW+' rpMaxW='+rpMaxW+' rpMaxPok='+rpMaxPok)
       if (rpMinW <= 0) { console.log('[G-R8] v2 SKIP rpMinW=0'); return }  // minW 제약 없으면 proxy 불필요
 
-      // 원본 pw 상위 maxPok개 합산이 이미 minW 이상이면 proxy 불필요
-      var rpSorted = rpPool.orders.slice().sort(function(a, b) {
+      // ★ [G-R12] proxy가 이미 있는 경우: 미변환 원본 오더만 rpSorted 대상으로 처리
+      // (이미 proxy 변환된 오더는 rpNewOrders에서 그대로 유지)
+      var rpSorted = rpPool.orders.filter(function(o) {
+        return !o._isDWidthProxy && !o._isTryDoubleOrigin && !o._tryDoublePairId
+      }).sort(function(a, b) {
         return (b._pw || b.paperWidth || 0) - (a._pw || a.paperWidth || 0)
       })
       var rpTopSum = 0
@@ -21082,7 +21110,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       for (var _rmi = 0; _rmi < (_machinesCache || []).length; _rmi++) {
         if (_machinesCache[_rmi].machineNo === rpMachineNo) { rpMObj = _machinesCache[_rmi]; break }
       }
-      var rpNewOrders = []
+      // ★ [G-R12] 이미 proxy/변환된 오더는 그대로 rpNewOrders에 유지
+      var rpNewOrders = rpPool.orders.filter(function(o) {
+        return o._isDWidthProxy || o._isTryDoubleOrigin || !!o._tryDoublePairId
+      })
       for (var _rnoi = 0; _rnoi < rpSorted.length; _rnoi++) {
         var _rnoOrd = rpSorted[_rnoi]
         var _rnoPw  = _rnoOrd._pw || _rnoOrd.paperWidth || 0
@@ -21110,7 +21141,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               if (rpJl && rpJl.maxLen && rpProdLen > rpJl.maxLen) rpProdLen = rpJl.maxLen
             }
           }
-          rpNewOrders.push({
+          var _rpPairId = _rnoTry ? ('tdp_' + (_rnoOrd.orderId || _rnoOrd.sapOrderNo)) : null
+          var _rpProxy = {
             _isDWidthProxy: true,
             _dwidthBkt: { orders: [_rnoOrd], rawWidth: rpJumboW, locked: true, _nWidth: 2, _setCount: 1, _jumboW: rpJumboW, _prodLen: rpProdLen, _isDWidth: true },
             _pw: rpJumboW, paperWidth: rpJumboW,
@@ -21121,7 +21153,14 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             _machineNoResolved: rpMachineNo,
             sapOrderNo: '_dw_' + _rnoOrd.sapOrderNo,
             orderId: '_dw_' + (_rnoOrd.orderId || _rnoOrd.sapOrderNo)
-          })
+          }
+          if (_rpPairId) _rpProxy._tryDoublePairId = _rpPairId
+          rpNewOrders.push(_rpProxy)
+          // ★ [G-R12] tryDouble: 원본도 함께 추가 (subsetSum에서 proxy/원본 중 하나만 선택)
+          if (_rnoTry) {
+            var _rpOrigClone = Object.assign({}, _rnoOrd, { _tryDoublePairId: _rpPairId, _isTryDoubleOrigin: true })
+            rpNewOrders.push(_rpOrigClone)
+          }
         } else {
           rpNewOrders.push(_rnoOrd)
         }
@@ -21211,6 +21250,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             for (var _si = start; _si < remaining.length; _si++) {
               var _sw = remaining[_si]._pw || 0
               if (cur + _sw > maxW2) continue  // maxW 초과 skip
+              // ★ [G-R12] tryDouble 쌍 충돌 방지: 같은 pairId를 가진 오더가 이미 선택됐으면 skip
+              var _sPairId = remaining[_si]._tryDoublePairId
+              if (_sPairId) {
+                var _pairConflict = false
+                for (var _ci2 = 0; _ci2 < idxArr.length; _ci2++) {
+                  if (remaining[idxArr[_ci2]]._tryDoublePairId === _sPairId) { _pairConflict = true; break }
+                }
+                if (_pairConflict) continue
+              }
               idxArr.push(_si)
               _searchBkt(idxArr, _si + 1, cur + _sw, cnt + 1)
               idxArr.pop()
@@ -21219,11 +21267,27 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
           if (bestCombo) {
             // bestCombo.idxArr 인덱스에 해당하는 오더들로 버킷 생성
+            // ★ [G-R12] proxy 오더는 내부 실제 오더(_dwidthBkt.orders)로 교체 후 버킷에 넣음
+            //   tryDouble 원본(_isTryDoubleOrigin) 오더는 직접 사용
             var bktOrders = bestCombo.idxArr.map(function(i) { return remaining[i] })
             rBuckets.push({ orders: bktOrders, rawWidth: bestCombo.sum, locked: false })
-            console.log('[TRACE] newBkt(subsetSum) sum='+bestCombo.sum+' cnt='+bestCombo.cnt+' loss='+bestCombo.loss+' pws=['+bktOrders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
-            // 배정된 오더 제거 (뒤에서부터)
-            var sortedIdx = bestCombo.idxArr.slice().sort(function(a,b){return b-a})
+            console.log('[TRACE] newBkt(subsetSum) sum='+bestCombo.sum+' cnt='+bestCombo.cnt+' loss='+bestCombo.loss+' pws=['+bktOrders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)+(o._isTryDoubleOrigin?'(orig)':'')}).join(',')+']')
+            // ★ [G-R12] 선택된 오더의 tryDoublePairId 수집 → 반대쪽 쌍도 remaining에서 제거
+            var _selectedPairIds = {}
+            bestCombo.idxArr.forEach(function(i) {
+              var _pid = remaining[i]._tryDoublePairId
+              if (_pid) _selectedPairIds[_pid] = true
+            })
+            // 배정된 오더 제거 (뒤에서부터) + 쌍 상대방도 제거
+            var _toRemove = {}
+            bestCombo.idxArr.forEach(function(i) { _toRemove[i] = true })
+            if (Object.keys(_selectedPairIds).length > 0) {
+              for (var _rj = 0; _rj < remaining.length; _rj++) {
+                var _rjPid = remaining[_rj]._tryDoublePairId
+                if (_rjPid && _selectedPairIds[_rjPid]) _toRemove[_rj] = true
+              }
+            }
+            var sortedIdx = Object.keys(_toRemove).map(Number).sort(function(a,b){return b-a})
             sortedIdx.forEach(function(i) { remaining.splice(i, 1) })
           } else {
             // 어떤 조합도 minW≤sum≤maxW 불만족 → fallback: loss 최소 조합이라도 탐색
@@ -21241,6 +21305,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               for (var _fi = start; _fi < remaining.length; _fi++) {
                 var _fw = remaining[_fi]._pw || 0
                 if (cur + _fw > maxW2) continue
+                // tryDouble 쌍 충돌 방지
+                var _fPairId = remaining[_fi]._tryDoublePairId
+                if (_fPairId) {
+                  var _fConflict = false
+                  for (var _fci = 0; _fci < idxArr.length; _fci++) {
+                    if (remaining[idxArr[_fci]]._tryDoublePairId === _fPairId) { _fConflict = true; break }
+                  }
+                  if (_fConflict) continue
+                }
                 idxArr.push(_fi)
                 _fbSearch(idxArr, _fi + 1, cur + _fw, cnt + 1)
                 idxArr.pop()
@@ -21251,7 +21324,18 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               var _fbOrders = _fbBest.idxArr.map(function(i) { return remaining[i] })
               rBuckets.push({ orders: _fbOrders, rawWidth: _fbBest.sum, locked: false })
               console.log('[TRACE] newBkt(fallback) sum='+_fbBest.sum+' cnt='+_fbBest.cnt+' pws=['+_fbOrders.map(function(o){return (o._isDWidthProxy?'P:':'')+Math.round(o._pw||0)}).join(',')+']')
-              var _fbSortedIdx = _fbBest.idxArr.slice().sort(function(a,b){return b-a})
+              // tryDouble 쌍 상대방도 제거
+              var _fbSelectedPairs = {}
+              _fbBest.idxArr.forEach(function(i) { var _p = remaining[i]._tryDoublePairId; if (_p) _fbSelectedPairs[_p] = true })
+              var _fbToRemove = {}
+              _fbBest.idxArr.forEach(function(i) { _fbToRemove[i] = true })
+              if (Object.keys(_fbSelectedPairs).length > 0) {
+                for (var _fbj = 0; _fbj < remaining.length; _fbj++) {
+                  var _fbjPid = remaining[_fbj]._tryDoublePairId
+                  if (_fbjPid && _fbSelectedPairs[_fbjPid]) _fbToRemove[_fbj] = true
+                }
+              }
+              var _fbSortedIdx = Object.keys(_fbToRemove).map(Number).sort(function(a,b){return b-a})
               _fbSortedIdx.forEach(function(i) { remaining.splice(i, 1) })
             } else {
               // 완전 배정 불가 (모든 오더가 단독으로도 maxW 초과) → 단일 버킷
@@ -21280,7 +21364,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             rEmbeddedBkts.push(o._dwidthBkt)
             o._dwidthBkt.orders.forEach(function(realO) { rExpandedOrders.push(realO) })
           } else {
-            rExpandedOrders.push(o)
+            // ★ [G-R12] tryDouble 원본 오더: _isTryDoubleOrigin/_tryDoublePairId 플래그 제거 후 사용
+            if (o._isTryDoubleOrigin || o._tryDoublePairId) {
+              var _cleanO = Object.assign({}, o)
+              delete _cleanO._isTryDoubleOrigin
+              delete _cleanO._tryDoublePairId
+              rExpandedOrders.push(_cleanO)
+            } else {
+              rExpandedOrders.push(o)
+            }
           }
         })
         var rFinalOrders = rHasDWidthProxy ? rExpandedOrders : bkt.orders
