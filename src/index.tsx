@@ -8674,7 +8674,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 </div>
 
 <!-- ══ 수기 조합 생성/편집 모달 ══ -->
-<div id="manual-combo-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);overflow:auto;">
+<div id="manual-combo-modal" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);overflow:auto;" onclick="if(event.target===this)closeManualComboModal()" onkeydown="if(event.key==='Escape')closeManualComboModal()" tabindex="-1">
   <div style="max-width:900px;margin:40px auto;padding:0 16px;">
     <div style="background:var(--bg-card);border-radius:14px;border:1.5px solid var(--border);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6);">
       <!-- 모달 헤더 -->
@@ -24103,9 +24103,12 @@ function openManualComboModal(comboId, preSelected) {
   if (!modal) return
 
   // ── 편집 시작 스냅샷: 취소 시 원복을 위해 현재 simUnassigned / simCombos 상태 저장 ──
-  _snapUnassigned = simUnassigned ? simUnassigned.slice() : []
+  // 오더 객체 자체도 얕은 복사해야 _unassignedReason 오염이 스냅샷에 전파되지 않음
+  _snapUnassigned = simUnassigned ? simUnassigned.map(function(o) { return Object.assign({}, o) }) : []
   _snapCombos = simCombos ? simCombos.map(function(cb) {
-    return Object.assign({}, cb, { orders: cb.orders ? cb.orders.slice() : [] })
+    return Object.assign({}, cb, {
+      orders: cb.orders ? cb.orders.map(function(o) { return Object.assign({}, o) }) : []
+    })
   }) : []
 
   // 편집 vs 신규 레이블
@@ -24174,6 +24177,7 @@ function openManualComboModal(comboId, preSelected) {
   })
 
   modal.style.display = 'block'
+  modal.focus()  // ESC 키 수신을 위해 포커스 설정
   renderMcAvailable()
   renderMcSelected()
 }
@@ -24184,12 +24188,17 @@ function closeManualComboModal() {
   if (modal) modal.style.display = 'none'
 
   // 취소 원복: 모달 열 때 저장한 스냅샷으로 simUnassigned / simCombos 복원
+  // 복원 시에도 객체 복사본을 사용해 이후 편집이 스냅샷에 영향을 주지 않도록 함
   if (_snapUnassigned !== null) {
-    simUnassigned = _snapUnassigned.slice()
+    simUnassigned = _snapUnassigned.map(function(o) { return Object.assign({}, o) })
     _snapUnassigned = null
   }
   if (_snapCombos !== null) {
-    simCombos = _snapCombos.slice()
+    simCombos = _snapCombos.map(function(cb) {
+      return Object.assign({}, cb, {
+        orders: cb.orders ? cb.orders.map(function(o) { return Object.assign({}, o) }) : []
+      })
+    })
     _snapCombos = null
   }
 
