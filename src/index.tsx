@@ -20063,30 +20063,41 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // ══════════════════════════════════════════════════════════════════
       // [G-R11] Set Cover Greedy BFD — 전역 커버리지 최대화 (미배치 최소화)
       //
-      // 기존 greedy 결함:
-      //   while(rem2) { rem2에서 loss 최소 1개 선택 } 반복
-      //   → 회차별 greedy 선택이 다음 회차 오더 배치 가능성을 파괴
-      //   예) 1회차: 1194+889+788+545=3416(loss=4) 선택
-      //       → 788mm가 소비되어 787+639+1194+788=3408 조합 탐색 불가
-      //
       // 수정 전략:
       //   1단계: rem2 전체에서 모든 유효 버킷(minW≤totW≤maxW)을 완전탐색으로 열거
+      //          ★ tryDouble 오더: 원본+proxy 동시 rem2에 존재
+      //            → 같은 원본의 원본+proxy를 동일 버킷에 넣는 것 차단 (_baseId 충돌 검사)
       //   2단계: Set Cover greedy — score=(cnt×BIG - loss) 최고 combo 선택 반복
       //          → "가장 많은 오더를 커버하는 combo 우선, 동점 시 loss 최소"
-      //   → 전역 커버리지 최대화(미배치 최소화)를 달성
+      //   3단계: 선택된 combo의 오더들과 같은 원본의 쌍(원본↔proxy)도 rem2에서 제거
+      //          → proxy 선택 시 원본도 제거, 원본 선택 시 proxy도 제거 (이중배정 방지)
       // ══════════════════════════════════════════════════════════════════
       var rem2 = remaining.slice()   // remaining은 이미 mustDouble 제외된 상태
       var _fp1 = fourPokMin          // fourPokMin 캡처
       var _BIG = 100000              // cnt×BIG >> loss 이므로 cnt 우선 정렬 보장
 
+      // ── 헬퍼: 오더의 "원본 오더 ID" 반환 ──────────────────────────────
+      // proxy(_isDWidthProxy): _dwidthBkt 원본 오더의 ID
+      // 일반 오더: 자기 자신의 ID
+      // 같은 baseId = 동일 오더의 원본·proxy 쌍
+      function _baseId(o) {
+        if (o._isDWidthProxy && o._dwidthBkt && o._dwidthBkt.orders && o._dwidthBkt.orders[0]) {
+          var _bo = o._dwidthBkt.orders[0]
+          return _bo.orderId || (_bo.sapOrderNo + '_' + (_bo.sapItemNo || ''))
+        }
+        return o.orderId || (o.sapOrderNo + '_' + (o.sapItemNo || ''))
+      }
+
       // ── 헬퍼: rem2에서 모든 유효 combo를 완전탐색으로 열거 ─────────────
       // 반환: [ { idxArr, rawWidth, totalW, loss, cnt }, ... ]
       // idxArr는 rem2 내 인덱스 배열
+      // ★ 같은 원본 오더의 원본+proxy 동시 선택 차단 (_baseId 충돌)
       function _enumerateAllCombos(rem2) {
         var allCombos = []
         // 내림차순 정렬: 가지치기(상위합 상한) 유효성 보장
         rem2.sort(function(a, b) { return (b._pw || 0) - (a._pw || 0) })
         var _eStack = []
+        var _eBaseIds = {}  // 현재 조합에 포함된 baseId 집합 (충돌 방지)
         ;(function _e1(idxArr, start, rawW, cnt) {
           if (cnt > 0) {
             var totW = calcTotalW(rawW, cnt)
@@ -20117,12 +20128,17 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           }
           for (var _ei = start; _ei < rem2.length; _ei++) {
             var _eo = rem2[_ei]
+            // ★ 같은 원본 오더의 원본+proxy 동시 선택 차단
+            var _eoBase = _baseId(_eo)
+            if (_eBaseIds[_eoBase]) continue  // 이미 이 원본의 원본 또는 proxy가 선택됨
             if (!checkConstraints(_eStack, rawW, _eo)) continue
             var _enRaw = rawW + (_eo._pw || 0)
             if (calcTotalW(_enRaw, cnt + 1) > maxW) continue
             idxArr.push(_ei)
             _eStack.push(_eo)
+            _eBaseIds[_eoBase] = true
             _e1(idxArr, _ei + 1, _enRaw, cnt + 1)
+            _eBaseIds[_eoBase] = false
             _eStack.pop()
             idxArr.pop()
           }
@@ -20130,10 +20146,21 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         return allCombos
       }
 
+      // ── 헬퍼: 선택된 combo의 baseId 집합 계산 ──────────────────────────
+      // combo 선택 후 rem2에서 제거할 때: 해당 baseId를 가진 모든 항목(원본+proxy 모두) 제거
+      function _comboBaseIds(ords) {
+        var ids = {}
+        for (var _bi = 0; _bi < ords.length; _bi++) {
+          ids[_baseId(ords[_bi])] = true
+        }
+        return ids
+      }
+
       // ── 헬퍼: rem2에서 유효 combo 없을 때 fallback (폭수 최대) ─────────
       function _fallbackCombo(rem2) {
         var _fbBest = null
         var _fbStack = []
+        var _fbBaseIds = {}
         ;(function _fb(idxArr, start, rawW, cnt) {
           if (cnt > 0) {
             var _fbTot = calcTotalW(rawW, cnt)
@@ -20146,12 +20173,16 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           if (cnt >= maxPok) return
           for (var _fi = start; _fi < rem2.length; _fi++) {
             var _fo = rem2[_fi]
+            var _foBase = _baseId(_fo)
+            if (_fbBaseIds[_foBase]) continue  // 원본+proxy 충돌 방지
             if (!checkConstraints(_fbStack, rawW, _fo)) continue
             var _fnRaw = rawW + (_fo._pw || 0)
             if (calcTotalW(_fnRaw, cnt + 1) > maxW) continue
             idxArr.push(_fi)
             _fbStack.push(_fo)
+            _fbBaseIds[_foBase] = true
             _fb(idxArr, _fi + 1, _fnRaw, cnt + 1)
+            _fbBaseIds[_foBase] = false
             _fbStack.pop()
             idxArr.pop()
           }
@@ -20159,19 +20190,77 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         return _fbBest
       }
 
-      // ── 메인 루프: Set Cover greedy ──────────────────────────────────
+      // ── rem2에서 baseId 집합에 해당하는 항목을 모두 제거 ───────────────
+      // tryDouble 오더 선택 시: 원본이 선택되면 proxy도 제거, proxy가 선택되면 원본도 제거
+      function _removeByBaseIds(rem2, baseIdMap) {
+        for (var _rbi = rem2.length - 1; _rbi >= 0; _rbi--) {
+          if (baseIdMap[_baseId(rem2[_rbi])]) {
+            rem2.splice(_rbi, 1)
+          }
+        }
+      }
+
+      // ── 헬퍼: rem2에서 greedy 커버 가능한 원본 오더 수 추정 ──────────
+      // look-ahead 1단계: 이 combo를 선택했을 때 남은 rem에서 커버 가능한 수
+      function _greedyCoverCount(rem2) {
+        var covered = {}
+        var r = rem2.slice()
+        var _iter = 0
+        while (r.length > 0 && _iter < 30) {
+          _iter++
+          var combos = _enumerateAllCombos(r)
+          if (!combos.length) break
+          // score 최고 combo 선택
+          var best = combos[0]
+          var bestSc = best.cnt * _BIG - best.loss
+          for (var _gi = 1; _gi < combos.length; _gi++) {
+            var _gsc = combos[_gi].cnt * _BIG - combos[_gi].loss
+            if (_gsc > bestSc) { bestSc = _gsc; best = combos[_gi] }
+          }
+          var bestOrds = best.idxArr.map(function(i) { return r[i] })
+          var bids = {}
+          bestOrds.forEach(function(o) { bids[_baseId(o)] = true })
+          for (var _gbk in bids) covered[_gbk] = true
+          // r에서 해당 baseId 제거
+          for (var _gri = r.length - 1; _gri >= 0; _gri--) {
+            if (bids[_baseId(r[_gri])]) r.splice(_gri, 1)
+          }
+        }
+        return Object.keys(covered).length
+      }
+
+      // ── 메인 루프: Look-ahead Set Cover greedy ───────────────────────
       while (rem2.length > 0) {
-        // 1단계: rem2에서 모든 유효 combo 열거
+        // 1단계: rem2에서 모든 유효 combo 열거 (원본+proxy 충돌 제외됨)
         var allCombos = _enumerateAllCombos(rem2)
 
         if (allCombos.length > 0) {
-          // 2단계: score = cnt×BIG - loss 최고 combo 선택
-          // → cnt(커버 오더 수) 최대 우선, 동점 시 loss 최소
+          // 2단계: look-ahead score = (현재 combo baseId 수 + 남은 rem 커버 가능 수) × BIG - loss
+          // → 전체 커버리지 최대화 우선, 동점 시 loss 최소
+          //
+          // 성능 보호: combo 수가 _LA_LIMIT 초과면 1차 score(cnt*BIG-loss) 상위 _LA_LIMIT개에만 look-ahead
+          var _LA_LIMIT = 200  // look-ahead 적용 combo 상한
+          var _laPool = allCombos
+          if (allCombos.length > _LA_LIMIT) {
+            // 1차 score 내림차순 정렬 후 상위 _LA_LIMIT개만 look-ahead
+            _laPool = allCombos.slice().sort(function(a, b) {
+              return (b.cnt * _BIG - b.loss) - (a.cnt * _BIG - a.loss)
+            }).slice(0, _LA_LIMIT)
+          }
           var bestCombo1 = null
           var bestScore1 = -Infinity
-          for (var _ci = 0; _ci < allCombos.length; _ci++) {
-            var _c = allCombos[_ci]
-            var _sc = _c.cnt * _BIG - _c.loss
+          for (var _ci = 0; _ci < _laPool.length; _ci++) {
+            var _c = _laPool[_ci]
+            var _cOrds = _c.idxArr.map(function(i) { return rem2[i] })
+            // 이 combo 선택 후 남은 rem2 구성
+            var _cBids = {}
+            _cOrds.forEach(function(o) { _cBids[_baseId(o)] = true })
+            var _remAfter = rem2.filter(function(o) { return !_cBids[_baseId(o)] })
+            // 현재 combo의 원본 오더 수 (proxy도 baseId 1개로 카운트)
+            var _curOrigCnt = Object.keys(_cBids).length
+            // look-ahead: 남은 rem에서 커버 가능한 원본 오더 수
+            var _futureCnt = _greedyCoverCount(_remAfter)
+            var _sc = (_curOrigCnt + _futureCnt) * _BIG - _c.loss
             if (_sc > bestScore1) {
               bestScore1 = _sc
               bestCombo1 = _c
@@ -20180,22 +20269,28 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           var _bc1Ords = bestCombo1.idxArr.map(function(i) { return rem2[i] })
           var _bc1Raw = bestCombo1.rawWidth
           var _bc1Locked = (bestCombo1.loss === 0)
+          // proxy가 선택된 경우: 버킷에는 원본 dwidthBkt의 orders를 담음
+          // (proxy는 가상 오더이므로 그대로 bucket에 넣고 G-R10 충돌 감지에서 처리)
           buckets.push({ orders: _bc1Ords, rawWidth: _bc1Raw, locked: _bc1Locked })
-          // 배정된 오더 제거 (뒤에서부터)
-          var _bc1Sorted = bestCombo1.idxArr.slice().sort(function(a,b){return b-a})
-          _bc1Sorted.forEach(function(i) { rem2.splice(i, 1) })
+          // 3단계: 선택된 오더들의 baseId에 해당하는 모든 항목(원본+proxy 쌍 포함) 제거
+          var _bc1BaseIds = _comboBaseIds(_bc1Ords)
+          _removeByBaseIds(rem2, _bc1BaseIds)
         } else {
           // 어떤 조합도 minW≤totW≤maxW 불만족 → fallback: maxW 이내 폭수 최대 조합
           var _fb1Best = _fallbackCombo(rem2)
           if (_fb1Best && _fb1Best.cnt > 0) {
             var _fb1Ords = _fb1Best.idxArr.map(function(i) { return rem2[i] })
             buckets.push({ orders: _fb1Ords, rawWidth: _fb1Best.rawWidth, locked: false })
-            var _fb1Sorted = _fb1Best.idxArr.slice().sort(function(a,b){return b-a})
-            _fb1Sorted.forEach(function(i) { rem2.splice(i, 1) })
+            var _fb1BaseIds = _comboBaseIds(_fb1Ords)
+            _removeByBaseIds(rem2, _fb1BaseIds)
           } else {
             // 완전 배정 불가 → 첫 번째 오더 단독 버킷 (무한루프 방지)
-            buckets.push({ orders: [rem2[0]], rawWidth: rem2[0]._pw || 0, locked: false })
-            rem2.splice(0, 1)
+            // proxy이면 배폭 버킷으로 처리, 아니면 그대로
+            var _fb1First = rem2[0]
+            buckets.push({ orders: [_fb1First], rawWidth: _fb1First._pw || 0, locked: false })
+            var _fb1FirstBase = _baseId(_fb1First)
+            var _fb1FirstMap = {}; _fb1FirstMap[_fb1FirstBase] = true
+            _removeByBaseIds(rem2, _fb1FirstMap)
           }
         }
       }
