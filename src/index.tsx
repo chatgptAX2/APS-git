@@ -20230,9 +20230,20 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       }
 
       // ── 메인 루프: Look-ahead Set Cover greedy ───────────────────────
+      // [G-R11 DEBUG] BFD 진입 시 rem2 로그
+      var _debugTargetIds = ['50591940_040','50567786_060','50567786_080','50572314_040']
+      var _debugHasTarget = rem2.some(function(o){ var id=o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||'')); return _debugTargetIds.indexOf(id)>=0 })
+      if (_debugHasTarget) {
+        console.log('[G-R11 DEBUG] BFD rem2 진입 pws=['+rem2.map(function(o){return Math.round(o._pw||0)+'('+((o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||''))))+')' }).join(',')+'] maxW='+maxW+' minW='+minW+' maxPok='+maxPok)
+      }
       while (rem2.length > 0) {
         // 1단계: rem2에서 모든 유효 combo 열거 (원본+proxy 충돌 제외됨)
         var allCombos = _enumerateAllCombos(rem2)
+        // [G-R11 DEBUG] 이 그룹 rem2에 타겟 오더 있으면 로그
+        var _dbgHas = rem2.some(function(o){ var id=o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||'')); return _debugTargetIds.indexOf(id)>=0 })
+        if (_dbgHas) {
+          console.log('[G-R11 DEBUG] rem2='+rem2.length+'개 allCombos='+allCombos.length+'개 pws=['+rem2.map(function(o){return Math.round(o._pw||0)}).join(',')+']')
+        }
 
         if (allCombos.length > 0) {
           // 2단계: look-ahead score = (현재 combo baseId 수 + 남은 rem 커버 가능 수) × BIG - loss
@@ -20269,6 +20280,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           var _bc1Ords = bestCombo1.idxArr.map(function(i) { return rem2[i] })
           var _bc1Raw = bestCombo1.rawWidth
           var _bc1Locked = (bestCombo1.loss === 0)
+          // [G-R11 DEBUG] 선택된 combo 로그
+          if (_dbgHas) {
+            console.log('[G-R11 DEBUG] 선택combo score='+bestScore1+' loss='+bestCombo1.loss+' pws=['+_bc1Ords.map(function(o){return Math.round(o._pw||0)+'('+((o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||''))))+')' }).join(',')+']')
+          }
           // proxy가 선택된 경우: 버킷에는 원본 dwidthBkt의 orders를 담음
           // (proxy는 가상 오더이므로 그대로 bucket에 넣고 G-R10 충돌 감지에서 처리)
           buckets.push({ orders: _bc1Ords, rawWidth: _bc1Raw, locked: _bc1Locked })
