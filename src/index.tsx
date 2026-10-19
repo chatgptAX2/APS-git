@@ -21192,9 +21192,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
                   })
                 }
                 if (_fpOk) {
+                  // G-R11 v3: cnt 우선 (더 많은 오더 커버) → 동점 시 loss 최소
                   if (!bestCombo
-                    || loss < bestCombo.loss
-                    || (loss === bestCombo.loss && cnt > bestCombo.cnt)) {
+                    || cnt > bestCombo.cnt
+                    || (cnt === bestCombo.cnt && loss < bestCombo.loss)) {
                     bestCombo = { idxArr: idxArr.slice(), sum: cur, loss: loss, cnt: cnt }
                   }
                 }
