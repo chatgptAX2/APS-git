@@ -20060,70 +20060,123 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // → 모든 조합을 탐색하여 loss 최소/폭수 최대인 버킷을 반복적으로 생성
     // calcTotalW 를 사용하는 버킷과 달리 repackPool은 rawWidth 직접 사용 — 여기서도 calcTotalW 사용
     ;(function _bfd2SubsetSum() {
+      // ══════════════════════════════════════════════════════════════════
+      // [G-R11] Set Cover Greedy BFD — 전역 커버리지 최대화 (미배치 최소화)
+      //
+      // 기존 greedy 결함:
+      //   while(rem2) { rem2에서 loss 최소 1개 선택 } 반복
+      //   → 회차별 greedy 선택이 다음 회차 오더 배치 가능성을 파괴
+      //   예) 1회차: 1194+889+788+545=3416(loss=4) 선택
+      //       → 788mm가 소비되어 787+639+1194+788=3408 조합 탐색 불가
+      //
+      // 수정 전략:
+      //   1단계: rem2 전체에서 모든 유효 버킷(minW≤totW≤maxW)을 완전탐색으로 열거
+      //   2단계: Set Cover greedy — score=(cnt×BIG - loss) 최고 combo 선택 반복
+      //          → "가장 많은 오더를 커버하는 combo 우선, 동점 시 loss 최소"
+      //   → 전역 커버리지 최대화(미배치 최소화)를 달성
+      // ══════════════════════════════════════════════════════════════════
       var rem2 = remaining.slice()   // remaining은 이미 mustDouble 제외된 상태
       var _fp1 = fourPokMin          // fourPokMin 캡처
+      var _BIG = 100000              // cnt×BIG >> loss 이므로 cnt 우선 정렬 보장
 
-      while (rem2.length > 0) {
-        var bestCombo1 = null  // { idxArr, rawWidth, totalW, loss, cnt }
-
-        // ── [G-R10] rem2를 _pw 내림차순 정렬 ────────────────────────────────
-        // 가지치기(start 이후 상위 pw 합산)가 올바르게 동작하려면
-        // rem2[start..] 가 내림차순이어야 함. 정렬 안 하면 proxy(1470mm)가 뒤에 있을 때
-        // 가지치기가 오발동 → 595+595+720+1470 조합 탐색 경로 조기 차단 버그 발생.
+      // ── 헬퍼: rem2에서 모든 유효 combo를 완전탐색으로 열거 ─────────────
+      // 반환: [ { idxArr, rawWidth, totalW, loss, cnt }, ... ]
+      // idxArr는 rem2 내 인덱스 배열
+      function _enumerateAllCombos(rem2) {
+        var allCombos = []
+        // 내림차순 정렬: 가지치기(상위합 상한) 유효성 보장
         rem2.sort(function(a, b) { return (b._pw || 0) - (a._pw || 0) })
-
-        // 현재 조합에 포함된 오더를 별도 배열로 관리 → checkConstraints 인자로 직접 전달
-        var _curOrdStack = []
-        ;(function _s1(idxArr, start, rawW, cnt) {
+        var _eStack = []
+        ;(function _e1(idxArr, start, rawW, cnt) {
           if (cnt > 0) {
             var totW = calcTotalW(rawW, cnt)
-            var loss1 = maxW - totW
             if (totW >= (minW || 0) && totW <= maxW) {
-              // fourPokMin 조건: maxPok 채웠을 때 모든 폭이 fourPokMin 이상
-              // proxy 오더는 내부 실제 폭(원본 pw)으로 체크
-              var _fpOk1 = true
+              var loss1 = maxW - totW
+              var _fpOk = true
               if (_fp1 > 0 && cnt === maxPok) {
-                _fpOk1 = _curOrdStack.every(function(o) {
+                _fpOk = _eStack.every(function(o) {
                   if (o._isDWidthProxy && o._dwidthBkt && o._dwidthBkt.orders) {
-                    // proxy: 내부 실제 오더들의 폭이 모두 fp1 이상인지 체크
                     return o._dwidthBkt.orders.every(function(ro) { return (ro._pw || ro.paperWidth || 0) >= _fp1 })
                   }
                   return (o._pw || 0) >= _fp1
                 })
               }
-              if (_fpOk1) {
-                if (!bestCombo1
-                  || loss1 < bestCombo1.loss
-                  || (loss1 === bestCombo1.loss && cnt > bestCombo1.cnt)) {
-                  bestCombo1 = { idxArr: idxArr.slice(), rawWidth: rawW, totalW: totW, loss: loss1, cnt: cnt }
-                }
+              if (_fpOk) {
+                allCombos.push({ idxArr: idxArr.slice(), rawWidth: rawW, totalW: totW, loss: loss1, cnt: cnt })
               }
             }
             if (cnt >= maxPok) return
           }
-          // 가지치기: rem2[start..] 가 내림차순 정렬됐으므로 상위 (maxPok-cnt)개 합산이 올바른 상한값
+          // 가지치기: 남은 오더 상위합 + 현재 rawW 로 최대 도달 가능 totW 계산
           if ((minW || 0) > 0) {
-            var _remSum = 0, _remCnt2 = 0
-            for (var _ri1 = start; _ri1 < rem2.length && _remCnt2 < (maxPok - cnt); _ri1++) {
-              _remSum += (rem2[_ri1]._pw || 0); _remCnt2++
+            var _rs = 0, _rc = 0
+            for (var _ri = start; _ri < rem2.length && _rc < (maxPok - cnt); _ri++) {
+              _rs += (rem2[_ri]._pw || 0); _rc++
             }
-            if (calcTotalW(rawW + _remSum, cnt + _remCnt2) < (minW || 0)) return
+            if (calcTotalW(rawW + _rs, cnt + _rc) < (minW || 0)) return
           }
-          for (var _si1 = start; _si1 < rem2.length; _si1++) {
-            var _ord1 = rem2[_si1]
-            if (!checkConstraints(_curOrdStack, rawW, _ord1)) continue
-            var _nRaw = rawW + (_ord1._pw || 0)
-            var _nTot = calcTotalW(_nRaw, cnt + 1)
-            if (_nTot > maxW) continue  // maxW 초과 skip
-            idxArr.push(_si1)
-            _curOrdStack.push(_ord1)
-            _s1(idxArr, _si1 + 1, _nRaw, cnt + 1)
-            _curOrdStack.pop()
+          for (var _ei = start; _ei < rem2.length; _ei++) {
+            var _eo = rem2[_ei]
+            if (!checkConstraints(_eStack, rawW, _eo)) continue
+            var _enRaw = rawW + (_eo._pw || 0)
+            if (calcTotalW(_enRaw, cnt + 1) > maxW) continue
+            idxArr.push(_ei)
+            _eStack.push(_eo)
+            _e1(idxArr, _ei + 1, _enRaw, cnt + 1)
+            _eStack.pop()
             idxArr.pop()
           }
         })([], 0, 0, 0)
+        return allCombos
+      }
 
-        if (bestCombo1) {
+      // ── 헬퍼: rem2에서 유효 combo 없을 때 fallback (폭수 최대) ─────────
+      function _fallbackCombo(rem2) {
+        var _fbBest = null
+        var _fbStack = []
+        ;(function _fb(idxArr, start, rawW, cnt) {
+          if (cnt > 0) {
+            var _fbTot = calcTotalW(rawW, cnt)
+            if (_fbTot <= maxW) {
+              if (!_fbBest || cnt > _fbBest.cnt || (cnt === _fbBest.cnt && rawW > _fbBest.rawWidth)) {
+                _fbBest = { idxArr: idxArr.slice(), rawWidth: rawW, cnt: cnt }
+              }
+            }
+          }
+          if (cnt >= maxPok) return
+          for (var _fi = start; _fi < rem2.length; _fi++) {
+            var _fo = rem2[_fi]
+            if (!checkConstraints(_fbStack, rawW, _fo)) continue
+            var _fnRaw = rawW + (_fo._pw || 0)
+            if (calcTotalW(_fnRaw, cnt + 1) > maxW) continue
+            idxArr.push(_fi)
+            _fbStack.push(_fo)
+            _fb(idxArr, _fi + 1, _fnRaw, cnt + 1)
+            _fbStack.pop()
+            idxArr.pop()
+          }
+        })([], 0, 0, 0)
+        return _fbBest
+      }
+
+      // ── 메인 루프: Set Cover greedy ──────────────────────────────────
+      while (rem2.length > 0) {
+        // 1단계: rem2에서 모든 유효 combo 열거
+        var allCombos = _enumerateAllCombos(rem2)
+
+        if (allCombos.length > 0) {
+          // 2단계: score = cnt×BIG - loss 최고 combo 선택
+          // → cnt(커버 오더 수) 최대 우선, 동점 시 loss 최소
+          var bestCombo1 = null
+          var bestScore1 = -Infinity
+          for (var _ci = 0; _ci < allCombos.length; _ci++) {
+            var _c = allCombos[_ci]
+            var _sc = _c.cnt * _BIG - _c.loss
+            if (_sc > bestScore1) {
+              bestScore1 = _sc
+              bestCombo1 = _c
+            }
+          }
           var _bc1Ords = bestCombo1.idxArr.map(function(i) { return rem2[i] })
           var _bc1Raw = bestCombo1.rawWidth
           var _bc1Locked = (bestCombo1.loss === 0)
@@ -20133,31 +20186,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           _bc1Sorted.forEach(function(i) { rem2.splice(i, 1) })
         } else {
           // 어떤 조합도 minW≤totW≤maxW 불만족 → fallback: maxW 이내 폭수 최대 조합
-          var _fb1Best = null
-          var _fb1OrdStack = []
-          ;(function _fb1(idxArr, start, rawW, cnt) {
-            if (cnt > 0) {
-              var _fbTot = calcTotalW(rawW, cnt)
-              if (_fbTot <= maxW) {
-                if (!_fb1Best || cnt > _fb1Best.cnt || (cnt === _fb1Best.cnt && rawW > _fb1Best.rawWidth)) {
-                  _fb1Best = { idxArr: idxArr.slice(), rawWidth: rawW, cnt: cnt }
-                }
-              }
-            }
-            if (cnt >= maxPok) return
-            for (var _fi1 = start; _fi1 < rem2.length; _fi1++) {
-              var _fo1 = rem2[_fi1]
-              if (!checkConstraints(_fb1OrdStack, rawW, _fo1)) continue
-              var _fnRaw = rawW + (_fo1._pw || 0)
-              if (calcTotalW(_fnRaw, cnt + 1) > maxW) continue
-              idxArr.push(_fi1)
-              _fb1OrdStack.push(_fo1)
-              _fb1(idxArr, _fi1 + 1, _fnRaw, cnt + 1)
-              _fb1OrdStack.pop()
-              idxArr.pop()
-            }
-          })([], 0, 0, 0)
-
+          var _fb1Best = _fallbackCombo(rem2)
           if (_fb1Best && _fb1Best.cnt > 0) {
             var _fb1Ords = _fb1Best.idxArr.map(function(i) { return rem2[i] })
             buckets.push({ orders: _fb1Ords, rawWidth: _fb1Best.rawWidth, locked: false })
