@@ -24265,20 +24265,29 @@ function renderMcAvailable() {
   var sqBw    = ((document.getElementById('mc-search-bw')      || {}).value || '').toLowerCase().trim()
 
   // ── 탭 카운트 배지 갱신 ───────────────────────────────────────────────
-  // 미배치 탭
-  var unassignedSrc = simUnassigned ? simUnassigned.slice() : []
+  // 배치된 오더 탭: 현재 편집 중인 조합을 제외한 모든 조합의 오더
+  var assignedSrc = []
+  var assignedOrderIdSet = {}  // simCombos 내 배치된 orderId 집합 (미배치 탭 중복 제거용)
+  simCombos.forEach(function(cb) {
+    if (cb.comboId !== _editComboId && cb.orders) {
+      cb.orders.forEach(function(o) {
+        assignedSrc.push(o)
+        assignedOrderIdSet[o.orderId] = true
+      })
+    }
+  })
+
+  // 미배치 탭: simUnassigned 에서 simCombos 에 이미 배치된 오더를 제외
+  // (AI 시뮬 결과와 미배치 목록 간 데이터 불일치 방어 — 동일 orderId 가 양쪽에 존재하는 경우)
+  var unassignedSrc = (simUnassigned ? simUnassigned.slice() : []).filter(function(o) {
+    return !assignedOrderIdSet[o.orderId]
+  })
+
   var selIds = _editComboOrders.map(function(o) { return o.orderId })
   var unassignedCnt = unassignedSrc.filter(function(o) { return selIds.indexOf(o.orderId) < 0 }).length
   var cntU = document.getElementById('mc-tab-unassigned-cnt')
   if (cntU) cntU.textContent = '(' + unassignedCnt + ')'
 
-  // 배치된 오더 탭: 현재 편집 중인 조합을 제외한 모든 조합의 오더
-  var assignedSrc = []
-  simCombos.forEach(function(cb) {
-    if (cb.comboId !== _editComboId && cb.orders) {
-      cb.orders.forEach(function(o) { assignedSrc.push(o) })
-    }
-  })
   var assignedCnt = assignedSrc.filter(function(o) { return selIds.indexOf(o.orderId) < 0 }).length
   var cntA = document.getElementById('mc-tab-assigned-cnt')
   if (cntA) cntA.textContent = '(' + assignedCnt + ')'
