@@ -20231,7 +20231,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
       // ── 메인 루프: Look-ahead Set Cover greedy ───────────────────────
       // [G-R11 DEBUG] BFD 진입 시 rem2 로그
-      var _debugTargetIds = ['50591940_040','50567786_060','50567786_080','50572314_040']
+      var _debugTargetIds = ['50591940_040','50572450_040','50591940_010','50591940_050']
       var _debugHasTarget = rem2.some(function(o){ var id=o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||'')); return _debugTargetIds.indexOf(id)>=0 })
       if (_debugHasTarget) {
         console.log('[G-R11 DEBUG] BFD rem2 진입 pws=['+rem2.map(function(o){return Math.round(o._pw||0)+'('+((o.orderId||(o.sapOrderNo+'_'+(o.sapItemNo||''))))+')' }).join(',')+'] maxW='+maxW+' minW='+minW+' maxPok='+maxPok)
