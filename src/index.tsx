@@ -8490,11 +8490,12 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <col style="width:36px;">   <!-- 체크박스 -->
                 <col style="width:110px;">  <!-- 오더번호 -->
                 <col style="width:110px;">  <!-- 납품처 -->
+                <col style="width:50px;">   <!-- 항목 -->
                 <col style="width:70px;">   <!-- 호기 -->
                 <col style="width:90px;">   <!-- 지종 -->
                 <col style="width:56px;">   <!-- 평량 -->
                 <col style="width:56px;">   <!-- 지폭 -->
-                <col style="width:80px;">   <!-- 수량 -->
+                <col style="width:80px;">  <!-- 수량 -->
                 <col style="width:160px;">  <!-- 자재코드 -->
                 <col>                       <!-- 미배치 사유 (나머지 폭) -->
               </colgroup>
@@ -8502,6 +8503,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <tr>
                   <th style="text-align:center;"><input type="checkbox" id="unassigned-chk-all" onchange="unassignedSelectAll(this.checked)" title="전체 선택" style="cursor:pointer;accent-color:#fb923c;"></th>
                   <th style="text-align:left;">오더번호</th>
+                  <th style="text-align:center;color:#a78bfa;">항목</th>
                   <th style="text-align:left;">납품처</th>
                   <th style="text-align:center;">호기</th>
                   <th style="text-align:center;">지종</th>
@@ -18574,8 +18576,9 @@ async function applyAiRecombine() {
   } else if (f.includeUnassigned) {
     // 미배치 오더 추가 (중복 방지)
     var assignedSet = {}
-    simOrders.forEach(function(o) { assignedSet[o.orderId || o.sapOrderNo] = true })
-    var extra = simUnassigned.filter(function(o) { return !assignedSet[o.orderId || o.sapOrderNo] })
+    // orderId(DB PK) 기준 중복 방지 — 동일 오더번호의 다른 항목을 오판하지 않음
+    simOrders.forEach(function(o) { assignedSet[o.orderId] = true })
+    var extra = simUnassigned.filter(function(o) { return !assignedSet[o.orderId] })
     basePool = simOrders.concat(extra)
   }
 
@@ -18975,9 +18978,9 @@ async function loadSimulation() {
       // (orderId 기준으로 추가 — isExcluded 처럼 필터링됨)
       allOrders.forEach(function(o) {
         if (mcAssignedIds.indexOf(Number(o.orderId)) >= 0) {
-          // orderId, sapOrderNo 모두 등록 (기존 confirmed와 동일 방식)
-          if (o.orderId)    _confirmedOrderIds.add(o.orderId)
-          if (o.sapOrderNo) _confirmedOrderIds.add(o.sapOrderNo)
+          // 복합키(sapOrderNo|sapItemNo)로 등록 — 오더번호 단독 등록 시 동일 오더의 다른 항목도 잠기는 버그 방지
+          var mcKey = (o.sapOrderNo && o.sapItemNo) ? o.sapOrderNo + '|' + o.sapItemNo : o.sapOrderNo || String(o.orderId)
+          if (mcKey) _confirmedOrderIds.add(mcKey)
         }
       })
     } catch(e2) { /* 수기조합 제외 실패 시 무시 (시뮬레이션은 계속) */ }
@@ -21228,20 +21231,21 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
   // ── 미배치 오더 계산 ─────────────────────────────────────────
   // combos에 포함된 orderId Set을 만들고, 원본 orders와 비교하여 누락된 오더를 반환
+  // orderId(DB PK) 기준 — 동일 오더번호의 다른 항목을 오판하지 않음
   var assignedIds = {}
   combos.forEach(function(cb) {
     cb.orders.forEach(function(o) {
-      assignedIds[o.orderId || o.sapOrderNo] = true
+      assignedIds[o.orderId] = true
     })
   })
   var unassigned = orders.filter(function(o) {
-    return !assignedIds[o.orderId || o.sapOrderNo]
+    return !assignedIds[o.orderId]
   })
   // 최소지폭 미달 / 최대지폭 초과로 제거된 조합의 오더를 unassigned에 병합 (중복 방지)
   var unassignedIdSet = {}
-  unassigned.forEach(function(o) { unassignedIdSet[o.orderId || o.sapOrderNo] = true })
+  unassigned.forEach(function(o) { unassignedIdSet[o.orderId] = true })
   unassignedFromInvalid.forEach(function(o) {
-    var key = o.orderId || o.sapOrderNo
+    var key = o.orderId
     if (!unassignedIdSet[key]) {
       unassignedIdSet[key] = true
       unassigned.push(o)
@@ -23963,10 +23967,15 @@ function renderSimUnassigned(list) {
               ? '<span title="matCode에서 호기 보완" style="font-size:9px;color:#fbbf24;margin-left:2px;vertical-align:super;">*</span>'
               : ''))
       : '<span style="color:var(--text-muted);">-</span>'
-    var oid = o.sapOrderNo || o.orderId || ''
-    return '<tr id="unassigned-row-'+oid+'">'+
-      '<td style="text-align:center;"><input type="checkbox" class="unassigned-chk" value="'+oid+'" onchange="onUnassignedChkChange()" style="cursor:pointer;accent-color:#fb923c;"></td>'+
+    // 행 고유키: sapOrderNo+sapItemNo 복합키 (동일 오더번호의 다른 항목을 구분)
+    var itemNo   = o.sapItemNo || o.itemNo || o.orderItem || ''
+    var rowKey   = (o.sapOrderNo && itemNo) ? o.sapOrderNo + '|' + itemNo : o.sapOrderNo || String(o.orderId || '')
+    // 항목번호 표시: 000010 → 010 (앞 3자리 0 제거해 간결하게)
+    var itemNoDisp = itemNo ? (itemNo.replace(/^0+(\d{3})$/, '$1') || itemNo) : '-'
+    return '<tr id="unassigned-row-'+rowKey+'">'+
+      '<td style="text-align:center;"><input type="checkbox" class="unassigned-chk" value="'+rowKey+'" onchange="onUnassignedChkChange()" style="cursor:pointer;accent-color:#fb923c;"></td>'+
       '<td style="text-align:left;font-family:monospace;font-size:11px;font-weight:600;color:var(--sim-order-no-txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+o.sapOrderNo+'</td>'+
+      '<td style="text-align:center;font-family:monospace;font-size:11px;font-weight:600;color:#a78bfa;">'+itemNoDisp+'</td>'+
       '<td style="text-align:left;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+o.customerName+'">'+o.customerName+'</td>'+
       '<td style="text-align:center;">'+mnCell+'</td>'+
       '<td style="text-align:center;"><span style="background:var(--badge-spc-bg);color:var(--badge-spc-txt);padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;">'+ptName+'</span></td>'+
@@ -24139,11 +24148,23 @@ function openManualComboModal(comboId, preSelected) {
     if (title) title.textContent = '수기 조합 생성'
     if (saveLabel) saveLabel.textContent = '조합 추가'
     // 미배치에서 선택된 오더 미리 로드
+    // preSelected 값은 체크박스 value = "sapOrderNo|sapItemNo" 복합키 형식
     _editComboOrders = []
     if (preSelected && preSelected.length) {
-      preSelected.forEach(function(id) {
-        var oid = Number(id)
-        var o = simUnassigned.find(function(u) { return u.orderId === oid })
+      preSelected.forEach(function(rowKey) {
+        var o = null
+        if (String(rowKey).indexOf('|') >= 0) {
+          // 복합키: sapOrderNo|sapItemNo
+          var parts = String(rowKey).split('|')
+          var no = parts[0]; var item = parts[1]
+          o = simUnassigned.find(function(u) {
+            return u.sapOrderNo === no && (u.sapItemNo || u.itemNo || u.orderItem || '') === item
+          })
+        } else {
+          // 레거시: orderId 단독
+          var oid = Number(rowKey)
+          o = simUnassigned.find(function(u) { return u.orderId === oid })
+        }
         if (o) _editComboOrders.push(o)
       })
     }
@@ -24322,10 +24343,16 @@ function renderMcAvailable() {
         var ptLabel = o.paperTypeCode ? ('<span style="color:#a78bfa;font-weight:700;">'+o.paperTypeCode+'</span>' + (o.paperTypeName ? ' <span style="color:var(--text-faint);font-size:10px;">'+o.paperTypeName+'</span>' : '')) : ''
         var hoverCol  = isAssigned ? '#4ade80' : '#fb923c'
         var iconColor = isAssigned ? '#4ade80' : '#fb923c'
+        // 항목번호 배지 (동일 오더번호의 다른 항목 구분용)
+        var mcItemNo    = o.sapItemNo || o.itemNo || o.orderItem || ''
+        var mcItemNoDisp = mcItemNo ? (mcItemNo.replace(/^0+(\d{3})$/, '$1') || mcItemNo) : ''
+        var mcItemBadge  = mcItemNoDisp
+          ? '<span style="font-size:10px;padding:1px 5px;border-radius:3px;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa44;margin-left:5px;font-family:monospace;">'+mcItemNoDisp+'</span>'
+          : ''
         return '<div data-mcid="'+o.orderId+'" onclick="mcAddOrder(this.dataset.mcid)" onmouseover="this.style.borderColor=this.dataset.hov" onmouseout="this.style.borderColor=this.dataset.out" data-hov="'+hoverCol+'" data-out="var(--border)" style="padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);cursor:pointer;display:flex;align-items:center;gap:10px;transition:border-color .1s;user-select:none;">'+
           '<i class="fas fa-plus-circle" style="color:'+iconColor+';font-size:14px;flex-shrink:0;"></i>'+
           '<div style="flex:1;min-width:0;">'+
-            '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+comboBadge+'</div>'+
+            '<div style="font-size:12px;font-weight:700;font-family:monospace;color:var(--sim-order-no-txt);display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+mcItemBadge+comboBadge+'</div>'+
             '<div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">'+
               (ptLabel ? ptLabel + ' · ' : '')+
               pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+
@@ -24407,9 +24434,15 @@ function renderMcSelected() {
           nwidthBlockMsg +
         '</div>'
       var ptCode = o.paperTypeCode ? '<span style="color:#a78bfa;font-weight:700;">'+o.paperTypeCode+'</span> · ' : ''
+      // 항목번호 배지 (선택된 오더 카드)
+      var selItemNo    = o.sapItemNo || o.itemNo || o.orderItem || ''
+      var selItemNoDisp = selItemNo ? (selItemNo.replace(/^0+(\d{3})$/, '$1') || selItemNo) : ''
+      var selItemBadge  = selItemNoDisp
+        ? '<span style="font-size:10px;padding:1px 5px;border-radius:3px;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa44;margin-left:5px;font-family:monospace;">'+selItemNoDisp+'</span>'
+        : ''
       return '<div style="padding:8px 12px;border-radius:7px;border:1px solid #fb923c44;background:#1a0e00;display:flex;align-items:flex-start;gap:10px;">'+
         '<div style="flex:1;min-width:0;">'+
-          '<div style="font-size:12px;font-weight:700;font-family:monospace;color:#fb923c;display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+dwidthBadge+'</div>'+
+          '<div style="font-size:12px;font-weight:700;font-family:monospace;color:#fb923c;display:flex;align-items:center;flex-wrap:wrap;">'+o.sapOrderNo+selItemBadge+dwidthBadge+'</div>'+
           '<div style="font-size:11px;color:var(--text-muted);">'+ptCode+pw.toLocaleString()+'mm · '+o.basisWeight+'g · '+q+'</div>'+
           dwidthBtns+
         '</div>'+
@@ -24470,9 +24503,10 @@ function mcAddOrder(orderId) {
 
     var addOrderItem = targetOrder || { orderId: oid }
     var addOrderNo   = addOrderItem.sapOrderNo || String(oid)
-    var addOrderItem2 = addOrderItem
-    var addItemNo    = addOrderItem2.itemNo || addOrderItem2.orderItem || ''
-    var addLabel     = addOrderNo + (addItemNo ? '/' + addItemNo : '')
+    var addItemNo    = addOrderItem.sapItemNo || addOrderItem.itemNo || addOrderItem.orderItem || ''
+    // 항목번호 표시: 000010 → 010
+    var addItemNoDisp = addItemNo ? (addItemNo.replace(/^0+(\d{3})$/, '$1') || addItemNo) : ''
+    var addLabel     = addOrderNo + (addItemNoDisp ? ' / ' + addItemNoDisp : '')
 
     var cascadeCount = cascadeOrders.length
     var msgLine1 = '선택한 오더(' + addLabel + ')가 기존 조합(#' + ownerCombo.comboId + ')에 배치되어 있습니다.'
@@ -24794,18 +24828,18 @@ function saveManualCombo() {
 
     // ── [방어] 새 조합에 포함된 오더 중 타 조합에 아직 남아있는 것 검사 ──
     // mcAddOrder에서 이미 연쇄 해소했어도, 혹시 남은 중복 배치가 있으면 여기서 최종 정리
-    var newIds = orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    // orderId(DB PK)를 복합키로 사용 — 동일 오더번호의 다른 항목을 오판하지 않음
+    var newIds = orders.map(function(o) { return o.orderId })
     newIds.forEach(function(id) {
       simCombos.forEach(function(cb) {
         if (cb.comboId === _editComboId) return  // 현재 편집 중인 조합은 건너뜀
         if (!cb.orders) return
-        var found = cb.orders.some(function(o) { return (o.sapOrderNo || o.orderId) === id })
+        var found = cb.orders.some(function(o) { return o.orderId === id })
         if (!found) return
         // 중복 발견 → 해당 타 조합의 나머지 오더 미배치 복원 후 조합 해소
         cb.orders.forEach(function(o) {
-          var uid = o.sapOrderNo || o.orderId
-          if (uid === id) return  // 현재 이동 대상 오더는 미배치 복원 불필요
-          if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+          if (o.orderId === id) return  // 현재 이동 대상 오더는 미배치 복원 불필요
+          if (!simUnassigned.find(function(u) { return u.orderId === o.orderId })) {
             o._unassignedReason = '조합 #' + cb.comboId + ' 해소 (저장 시 정합성 보정)'
             simUnassigned.push(o)
           }
@@ -24817,21 +24851,21 @@ function saveManualCombo() {
     })
 
     // 수정 전 이 조합에 있던 오더 중 새로 빠진 오더를 미배치로 복원
-    var prevIds = combo.orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    var prevIds = combo.orders.map(function(o) { return o.orderId })
     prevIds.forEach(function(id) {
       if (newIds.indexOf(id) < 0) {
         // 이전 조합에 있었지만 새 조합엔 없음 → 미배치 복원
-        var o = combo.orders.find(function(x) { return (x.sapOrderNo || x.orderId) === id })
-        if (o && !simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === id })) {
+        var o = combo.orders.find(function(x) { return x.orderId === id })
+        if (o && !simUnassigned.find(function(u) { return u.orderId === id })) {
           o._unassignedReason = '수기 조합에서 제거'
           simUnassigned.push(o)
         }
       }
     })
 
-    // 새 조합에 추가된 오더 중 미배치에 있던 오더는 미배치에서 제거
+    // 새 조합에 추가된 오더 중 미배치에 있던 오더는 미배치에서 제거 (orderId 기준)
     newIds.forEach(function(id) {
-      simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== id })
+      simUnassigned = simUnassigned.filter(function(u) { return u.orderId !== id })
     })
 
     // 조합 오브젝트 갱신
@@ -24878,17 +24912,17 @@ function saveManualCombo() {
     simCombos.push(newCombo)
 
     // ── [방어] 신규 조합에 포함된 오더 중 타 조합에 아직 남아있는 것 최종 정리 ──
-    var newOrdIds = orders.map(function(o) { return o.sapOrderNo || o.orderId })
+    // orderId(DB PK) 기준 비교 — 동일 오더번호의 다른 항목을 오판하지 않음
+    var newOrdIds = orders.map(function(o) { return o.orderId })
     newOrdIds.forEach(function(id) {
       simCombos.forEach(function(cb) {
         if (cb.comboId === newComboId) return  // 방금 추가한 조합은 건너뜀
         if (!cb.orders) return
-        var found = cb.orders.some(function(o) { return (o.sapOrderNo || o.orderId) === id })
+        var found = cb.orders.some(function(o) { return o.orderId === id })
         if (!found) return
         cb.orders.forEach(function(o) {
-          var uid = o.sapOrderNo || o.orderId
-          if (uid === id) return
-          if (!simUnassigned.find(function(u) { return (u.sapOrderNo || u.orderId) === uid })) {
+          if (o.orderId === id) return
+          if (!simUnassigned.find(function(u) { return u.orderId === o.orderId })) {
             o._unassignedReason = '조합 #' + cb.comboId + ' 해소 (신규 수기 조합 편입)'
             simUnassigned.push(o)
           }
@@ -24898,10 +24932,9 @@ function saveManualCombo() {
       simCombos = simCombos.filter(function(cb) { return !cb._dissolvedByEdit })
     })
 
-    // 선택된 오더를 미배치에서 제거
+    // 선택된 오더를 미배치에서 제거 (orderId 기준 — 동일 오더번호 다른 항목은 유지)
     orders.forEach(function(o) {
-      var id = o.sapOrderNo || o.orderId
-      simUnassigned = simUnassigned.filter(function(u) { return (u.sapOrderNo || u.orderId) !== id })
+      simUnassigned = simUnassigned.filter(function(u) { return u.orderId !== o.orderId })
     })
 
     toast('수기 조합 #' + newComboId + ' 추가됨 ('+orders.length+'건)', 'ok')
