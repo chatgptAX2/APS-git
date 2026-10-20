@@ -3612,17 +3612,27 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
           )
         )
         // order_details: 각 오더의 주요 정보 JSON 저장
+        // ★ prodLen: combo._prodLen (조합 전체 공통 생산길이 m)
+        const _comboProdLen = (combo as any)._prodLen || null
         const orderDetails = JSON.stringify(
           (combo.orders || []).map((o: any) => ({
             orderId      : o.orderId      || '',
             sapOrderNo   : o.sapOrderNo   || '',
             sapItemNo    : o.sapItemNo    || '',
+            customerName : o.customerName || '',
             paperWidth   : o.paperWidth   || 0,
             basisWeight  : o.basisWeight  || 0,
             paperTypeCode: o.paperTypeCode|| '',
             paperTypeName: o.paperTypeName|| '',
             doubleWidth  : o.doubleWidth  || false,
             isMimi       : o.isMimi       || false,
+            // 오더단위 및 수량 (조회 화면 생산수량 표시용)
+            unit         : o.unit         || '',
+            orderQtyR    : o.orderQtyR    != null ? Number(o.orderQtyR)   : null,
+            orderQtyKg   : o.orderQtyKg   != null ? Number(o.orderQtyKg)  : null,
+            orderQtyTon  : o.orderQtyTon  != null ? Number(o.orderQtyTon) : null,
+            // 생산길이(m): 조합 레벨 값 — 모든 오더 공통 (Roll/Sheet 구분 없이 저장)
+            prodLen      : _comboProdLen,
           }))
         )
         return db.prepare(`
@@ -9034,7 +9044,45 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 시뮬레이션 탭: 세션 목록 -->
+    <!-- 조합유형 라디오 필터 (시뮬레이션 탭 전용) -->
+    <div id="sh-combo-type-bar" class="section-card" style="padding:10px 18px;margin-bottom:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <span style="font-size:11px;font-weight:700;color:var(--text-faint);margin-right:4px;white-space:nowrap;"><i class="fas fa-filter" style="margin-right:3px;"></i>조합유형</span>
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;border:1.5px solid var(--border);background:var(--bg-input);color:var(--text-main);" id="sh-ctr-all-lbl">
+        <input type="radio" name="sh-combo-type-radio" value="" checked onchange="shOnComboTypeRadio(this.value)" style="display:none;" id="sh-ctr-all">
+        <i class="fas fa-layer-group" style="font-size:10px;"></i> 전체
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;border:1.5px solid #38bdf855;background:#1e3a5f;color:#38bdf8;" id="sh-ctr-roll-lbl">
+        <input type="radio" name="sh-combo-type-radio" value="roll" onchange="shOnComboTypeRadio(this.value)" style="display:none;" id="sh-ctr-roll">
+        <i class="fas fa-circle" style="font-size:9px;"></i> Roll 조합
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;border:1.5px solid #c084fc55;background:#2d1a5f;color:#c084fc;" id="sh-ctr-sheet-lbl">
+        <input type="radio" name="sh-combo-type-radio" value="sheet" onchange="shOnComboTypeRadio(this.value)" style="display:none;" id="sh-ctr-sheet">
+        <i class="fas fa-square" style="font-size:9px;"></i> Sheet 조합
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;border:1.5px solid #4ade8055;background:#14401f;color:#4ade80;" id="sh-ctr-mixed-lbl">
+        <input type="radio" name="sh-combo-type-radio" value="mixed" onchange="shOnComboTypeRadio(this.value)" style="display:none;" id="sh-ctr-mixed">
+        <i class="fas fa-layer-group" style="font-size:9px;"></i> Roll+Sheet 조합
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;border:1.5px solid #fb923c55;background:#3d1a00;color:#fb923c;" id="sh-ctr-exc-lbl">
+        <input type="radio" name="sh-combo-type-radio" value="exc" onchange="shOnComboTypeRadio(this.value)" style="display:none;" id="sh-ctr-exc">
+        <i class="fas fa-exclamation-triangle" style="font-size:9px;"></i> 예외조합
+      </label>
+      <span id="sh-ctr-result-info" style="margin-left:8px;font-size:11px;color:var(--text-faint);"></span>
+    </div>
+
+    <!-- 시뮬레이션 뷰 전환 탭 버튼 -->
+    <div id="sh-view-tab-bar" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+      <button id="sh-vtab-list" onclick="shSwitchViewTab('list')"
+        style="display:inline-flex;align-items:center;gap:5px;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid #a78bfa;background:#3b1f7f;color:#a78bfa;transition:all .15s;">
+        <i class="fas fa-table"></i> 목록형
+      </button>
+      <button id="sh-vtab-hd" onclick="shSwitchViewTab('hd')"
+        style="display:inline-flex;align-items:center;gap:5px;padding:5px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid var(--border);background:var(--bg-base);color:var(--text-muted);transition:all .15s;">
+        <i class="fas fa-columns"></i> 헤더-디테일형
+      </button>
+    </div>
+
+    <!-- 시뮬레이션 탭: 세션 목록 (목록형 뷰) -->
     <div id="sh-panel-sim" class="section-card" style="overflow:hidden;">
       <div class="card-header">
         <div class="card-label"><i class="fas fa-check-double" style="color:#a78bfa;"></i>시뮬레이션 확정 목록</div>
@@ -9065,6 +9113,93 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         </table>
       </div>
     </div>
+
+    <!-- 헤더-디테일형 뷰 (HD형) -->
+    <div id="sh-panel-hd" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:flex-start;min-height:420px;">
+
+        <!-- 좌측: 세션 목록 (심플 리스트) -->
+        <div style="width:clamp(160px,16vw,220px);flex-shrink:0;flex-grow:0;">
+          <div class="section-card" style="overflow:hidden;">
+            <div class="card-header" style="padding:10px 14px;">
+              <div class="card-label" style="font-size:13px;"><i class="fas fa-check-double" style="color:#a78bfa;"></i>세션 목록</div>
+              <span class="count-badge" id="sh-hd-count-badge">0 건</span>
+            </div>
+            <div id="sh-hd-session-list" style="overflow-y:auto;max-height:560px;">
+              <div style="padding:28px 12px;text-align:center;color:var(--text-faint);font-size:12px;">
+                <i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>
+                확정된 세션이 없습니다.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 우측: 선택 세션 조합 디테일 -->
+        <div style="flex:1;min-width:0;">
+          <!-- 빈 상태 -->
+          <div id="sh-hd-detail-empty" class="section-card" style="padding:60px 20px;text-align:center;">
+            <i class="fas fa-hand-pointer" style="font-size:32px;color:var(--text-faint);display:block;margin-bottom:10px;"></i>
+            <div style="font-size:13px;font-weight:700;color:var(--text-muted);margin-bottom:6px;">세션을 선택하세요</div>
+            <div style="font-size:12px;color:var(--text-faint);">좌측 목록에서 세션을 클릭하면 조합 디테일이 표시됩니다.</div>
+          </div>
+          <!-- 선택된 세션 디테일 -->
+          <div id="sh-hd-detail-panel" style="display:none;">
+            <!-- 세션 헤더 요약 -->
+            <div class="section-card" style="margin-bottom:10px;">
+              <div class="card-header" style="padding:10px 16px;">
+                <div class="card-label">
+                  <i class="fas fa-sitemap" style="color:#38bdf8;"></i>
+                  조합 디테일
+                  <span id="sh-hd-simcode" style="margin-left:8px;font-family:monospace;font-size:11px;font-weight:800;color:#a78bfa;"></span>
+                  <span id="sh-hd-combo-type-badge" style="margin-left:8px;"></span>
+                </div>
+                <span class="count-badge" id="sh-hd-detail-count">0 건</span>
+              </div>
+              <div id="sh-hd-summary" style="padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--border);font-size:12px;">
+                <div><span style="color:var(--text-faint);">상태:</span> <span id="sh-hd-sum-status" style="font-weight:700;"></span></div>
+                <div><span style="color:var(--text-faint);">호기:</span> <span id="sh-hd-sum-machine" style="font-weight:700;color:var(--text);"></span></div>
+                <div><span style="color:var(--text-faint);">평량:</span> <span id="sh-hd-sum-bw" style="font-weight:700;color:var(--text);"></span></div>
+                <div><span style="color:var(--text-faint);">대상오더:</span> <span id="sh-hd-sum-orders" style="font-weight:700;color:var(--text);"></span></div>
+                <div><span style="color:var(--text-faint);">확정조합:</span> <span id="sh-hd-sum-combos" style="font-weight:700;color:#38bdf8;"></span></div>
+                <div><span style="color:var(--text-faint);">확정일시:</span> <span id="sh-hd-sum-date" style="color:var(--text-muted);font-size:11px;"></span></div>
+              </div>
+            </div>
+            <!-- 조합 디테일 테이블 -->
+            <div class="section-card" style="overflow:hidden;">
+              <div class="card-header" style="padding:10px 16px;">
+                <div class="card-label"><i class="fas fa-table" style="color:#60a5fa;"></i>조합 구성</div>
+              </div>
+              <div style="overflow-x:auto;max-height:460px;overflow-y:auto;">
+                <table class="data-table" style="min-width:1100px;">
+                  <thead>
+                    <tr>
+                      <th class="center" style="width:30px;">#</th>
+                      <th class="center" style="width:52px;">호기</th>
+                      <th class="num" style="width:54px;">평량(g)</th>
+                      <th class="num" style="width:76px;">합계지폭(mm)</th>
+                      <th style="min-width:120px;">폭 구성</th>
+                      <th class="center" style="width:42px;">폭수</th>
+                      <th class="num" style="width:72px;">생산길이(m)</th>
+                      <th class="num" style="width:80px;">생산수량</th>
+                      <th class="num" style="width:72px;">생산무게(T)</th>
+                      <th class="num" style="width:56px;">Loss(%)</th>
+                      <th class="num" style="width:40px;">오더수</th>
+                      <th style="min-width:100px;">포함 오더번호</th>
+                      <th class="center" style="width:52px;">상태</th>
+                      <th style="width:88px;">점보롤 오더</th>
+                      <th class="center" style="width:52px;">취소</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sh-hd-detail-tbody">
+                    <tr><td colspan="15" class="empty-state">조합 디테일이 없습니다.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div><!-- /sh-hd-detail-panel -->
+        </div><!-- /우측 -->
+      </div><!-- /flex -->
+    </div><!-- /sh-panel-hd -->
 
     <!-- 수기조합 탭: 헤더-디테일 2단 레이아웃 -->
     <div id="sh-panel-mc" style="display:none;">
@@ -9183,27 +9318,29 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <span>이 세션은 확정 취소되었습니다. 포함된 오더는 미배치 상태로 복원되어 재시뮬레이션에 사용 가능합니다.</span>
           <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">취소일시: <span id="sh-unconf-at"></span></span>
         </div>
-        <div style="overflow-x:auto;max-height:400px;overflow-y:auto;">
-          <table class="data-table">
+        <div style="overflow-x:auto;max-height:500px;overflow-y:auto;">
+          <table class="data-table" style="min-width:1100px;">
             <thead>
               <tr>
-                <th class="center">#</th>
-                <th class="center">호기</th>
-                <th class="num">평량(g)</th>
-                <th class="num">전체지폭(mm)</th>
-                <th>폭 구성</th>
-                <th class="center">폭수</th>
-                <th class="num">총량(T)</th>
-                <th class="num">Loss(%)</th>
-                <th class="num">오더수</th>
-                <th>포함 오더번호</th>
-                <th class="center">상태</th>
-                <th>점보롤 오더</th>
-                <th class="center">취소</th>
+                <th class="center" style="width:30px;">#</th>
+                <th class="center" style="width:52px;">호기</th>
+                <th class="num" style="width:54px;">평량(g)</th>
+                <th class="num" style="width:76px;">합계지폭(mm)</th>
+                <th style="min-width:120px;">폭 구성</th>
+                <th class="center" style="width:42px;">폭수</th>
+                <th class="num" style="width:72px;">생산길이(m)</th>
+                <th class="num" style="width:80px;">생산수량</th>
+                <th class="num" style="width:72px;">생산무게(T)</th>
+                <th class="num" style="width:56px;">Loss(%)</th>
+                <th class="num" style="width:40px;">오더수</th>
+                <th style="min-width:100px;">포함 오더번호</th>
+                <th class="center" style="width:52px;">상태</th>
+                <th style="width:88px;">점보롤 오더</th>
+                <th class="center" style="width:52px;">취소</th>
               </tr>
             </thead>
             <tbody id="sh-detail-tbody">
-              <tr><td colspan="12" class="empty-state">세션을 선택하면 디테일을 조회합니다.</td></tr>
+              <tr><td colspan="15" class="empty-state">세션을 선택하면 디테일을 조회합니다.</td></tr>
             </tbody>
           </table>
         </div>
@@ -11450,7 +11587,10 @@ function renderSimHistoryTable(list) {
   if (!tbody) return
 
   if (!simList.length) {
-    tbody.innerHTML = '<tr><td colspan="13" class="empty-state">확정된 시뮬레이션 세션이 없습니다.<br><small style="color:var(--text-faint);">지폭조합 시뮬레이션에서 조합을 확정하면 여기에 표시됩니다.</small></td></tr>'
+    var emptyMsg = _shComboTypeFilter
+      ? ('<b>' + ({ roll:'Roll 조합', sheet:'Sheet 조합', mixed:'Roll+Sheet 조합', exc:'예외조합' }[_shComboTypeFilter] || _shComboTypeFilter) + '</b>에 해당하는 조합이 없습니다.<br><small style="color:var(--text-faint);">다른 조합유형을 선택하거나 [전체]로 변경하세요.</small>')
+      : '확정된 시뮬레이션 세션이 없습니다.<br><small style="color:var(--text-faint);">지폭조합 시뮬레이션에서 조합을 확정하면 여기에 표시됩니다.</small>'
+    tbody.innerHTML = '<tr><td colspan="13" class="empty-state">' + emptyMsg + '</td></tr>'
     return
   }
 
@@ -11536,7 +11676,7 @@ async function loadSimHistoryDetail(simCode) {
     panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
 
     if (!details.length) {
-      tbody.innerHTML = '<tr><td colspan="12" class="empty-state">확정된 조합 디테일이 없습니다.</td></tr>'
+      tbody.innerHTML = '<tr><td colspan="15" class="empty-state">확정된 조합 디테일이 없습니다.</td></tr>'
       return
     }
 
@@ -11579,6 +11719,52 @@ async function loadSimHistoryDetail(simCode) {
           '</button>'
         : '<span style="font-size:10px;color:var(--text-faint);">-</span>'
 
+      // ── 생산길이 · 생산수량 · 생산무게 ──────────────────────────
+      // order_details JSON 파싱 → 오더단위(unit) 기반 생산수량/무게 집계
+      var odList = []
+      try { odList = JSON.parse(d.orderDetails || '[]') } catch(_) {}
+
+      // prodLen: 오더별 공통값(조합레벨), null 이면 '-'
+      var prodLenM  = odList.length > 0 && odList[0].prodLen != null ? Number(odList[0].prodLen) : null
+      var prodLenCell = prodLenM != null
+        ? '<span style="font-weight:700;color:#38bdf8;">' + prodLenM.toLocaleString() + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">m</span>'
+        : '<span style="color:var(--text-faint);">-</span>'
+
+      // 생산수량: 단위별 집계 (단위가 다르면 분리 표기)
+      // 단위 우선순위: unit 필드 → orderQtyR>0→'R', orderQtyKg>0→'KG', orderQtyTon>0→'T'
+      var qtyMap = {}  // { unit: totalQty }
+      odList.forEach(function(o) {
+        var u = (o.unit || '').toUpperCase()
+        if (!u) {
+          if (o.orderQtyR   != null) u = 'R'
+          else if (o.orderQtyKg  != null) u = 'KG'
+          else if (o.orderQtyTon != null) u = 'T'
+        }
+        if (!u) return
+        var qty = 0
+        if (u === 'R')  qty = o.orderQtyR   != null ? Number(o.orderQtyR)   : 0
+        else if (u === 'KG') qty = o.orderQtyKg  != null ? Number(o.orderQtyKg)  : 0
+        else if (u === 'T')  qty = o.orderQtyTon != null ? Number(o.orderQtyTon) : 0
+        else qty = o.orderQtyR != null ? Number(o.orderQtyR) : (o.orderQtyKg != null ? Number(o.orderQtyKg) : (o.orderQtyTon != null ? Number(o.orderQtyTon) : 0))
+        if (!qtyMap[u]) qtyMap[u] = 0
+        qtyMap[u] += qty
+      })
+      var qtyParts = Object.keys(qtyMap).map(function(u) {
+        var v = qtyMap[u]
+        var disp = u === 'T' ? v.toFixed(3) : v.toLocaleString()
+        var uLabel = u === 'KG' ? 'kg' : u  // KG→kg 표기 통일
+        return '<span style="font-weight:700;">' + disp + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">' + uLabel + '</span>'
+      })
+      var prodQtyCell = qtyParts.length > 0
+        ? qtyParts.join('<span style="font-size:10px;color:var(--text-faint);margin:0 3px;">+</span>')
+        : '<span style="color:var(--text-faint);">-</span>'
+
+      // 생산무게: DB의 total_ton (T 단위) — order_details와 독립적으로 저장된 값 사용
+      var totalTonVal = Number(d.totalTon)
+      var prodWeightCell = totalTonVal > 0
+        ? '<span style="font-weight:700;color:#34d399;" title="(지폭/1000) × 생산길이 × 평량 / 1,000,000 × 오더수">' + totalTonVal.toFixed(3) + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">T</span>'
+        : '<span style="color:var(--text-faint);">-</span>'
+
       return '<tr>' +
         '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
         '<td class="center"><span class="machine-badge" style="font-size:11px;">' + d.machineNo + '호기</span></td>' +
@@ -11586,10 +11772,12 @@ async function loadSimHistoryDetail(simCode) {
         '<td class="num" style="font-weight:800;color:var(--text-main);">' + (d.jumboWidth || 0).toLocaleString() + '</td>' +
         '<td style="white-space:nowrap;">' + widthTags + '</td>' +
         '<td class="center" style="font-weight:700;">' + d.pokCount + '폭</td>' +
-        '<td class="num" style="font-weight:700;color:#34d399;">' + Number(d.totalTon).toFixed(3) + '</td>' +
+        '<td class="num">' + prodLenCell + '</td>' +
+        '<td class="num">' + prodQtyCell + '</td>' +
+        '<td class="num">' + prodWeightCell + '</td>' +
         '<td class="num" style="font-weight:700;color:' + lossColor + ';">' + d.lossRate + '%</td>' +
         '<td class="num">' + d.orderCount + '</td>' +
-        '<td style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + orderTags + '</td>' +
+        '<td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + orderTags + '</td>' +
         '<td class="center">' + statusBadge + '</td>' +
         '<td class="center">' + jumboCell + '</td>' +
         '<td class="center">' + cancelBtn + '</td>' +
@@ -11628,6 +11816,308 @@ function mcSelectFromHistory(comboNo) {
   }, 600)
 }
 
+// ── 뷰 전환 (목록형 / 헤더-디테일형) ────────────────────────
+var _shViewTab = 'list'  // 'list' | 'hd'
+var _shHdCurrentCode = ''  // HD형에서 현재 선택된 세션코드
+
+function shSwitchViewTab(tab) {
+  _shViewTab = tab
+  var listBtn  = document.getElementById('sh-vtab-list')
+  var hdBtn    = document.getElementById('sh-vtab-hd')
+  var listPanel = document.getElementById('sh-panel-sim')
+  var hdPanel   = document.getElementById('sh-panel-hd')
+  var detPanel  = document.getElementById('sh-detail-panel')
+
+  if (tab === 'list') {
+    if (listBtn) {
+      listBtn.style.background  = '#3b1f7f'
+      listBtn.style.color       = '#a78bfa'
+      listBtn.style.borderColor = '#a78bfa'
+    }
+    if (hdBtn) {
+      hdBtn.style.background  = 'var(--bg-base)'
+      hdBtn.style.color       = 'var(--text-muted)'
+      hdBtn.style.borderColor = 'var(--border)'
+    }
+    if (listPanel) listPanel.style.display = ''
+    if (hdPanel)   hdPanel.style.display   = 'none'
+    // 목록형 디테일 패널도 유지 (이미 선택된 세션이 있으면)
+  } else {
+    if (hdBtn) {
+      hdBtn.style.background  = '#1a2f5f'
+      hdBtn.style.color       = '#60a5fa'
+      hdBtn.style.borderColor = '#60a5fa'
+    }
+    if (listBtn) {
+      listBtn.style.background  = 'var(--bg-base)'
+      listBtn.style.color       = 'var(--text-muted)'
+      listBtn.style.borderColor = 'var(--border)'
+    }
+    if (listPanel) listPanel.style.display = 'none'
+    if (hdPanel)   hdPanel.style.display   = ''
+    if (detPanel)  detPanel.style.display  = 'none'  // 목록형 디테일 숨김
+    // HD형 목록 렌더 (현재 필터 결과 적용)
+    _shRenderHdList()
+    // HD형에서도 이전 선택 세션 복원
+    if (_shHdCurrentCode) {
+      setTimeout(function() { shHdSelectSession(_shHdCurrentCode) }, 50)
+    }
+  }
+}
+
+function _shRenderHdList() {
+  // 현재 applySimHistoryFilter 결과를 _shHdFilteredList 에 적용해 렌더링
+  // renderSimHistoryTable과 동일한 필터 로직 재사용 — 필터링된 목록 기준
+  var listEl  = document.getElementById('sh-hd-session-list')
+  var cntEl   = document.getElementById('sh-hd-count-badge')
+  if (!listEl) return
+
+  // 현재 필터 조건 기준으로 목록 추출
+  var status   = (document.getElementById('sh-filter-status')||{}).value   || ''
+  var machine  = (document.getElementById('sh-filter-machine')||{}).value  || ''
+  var code     = ((document.getElementById('sh-filter-code')||{}).value    || '').toLowerCase()
+  var dateFrom = (document.getElementById('sh-filter-date-from')||{}).value || ''
+  var dateTo   = (document.getElementById('sh-filter-date-to')||{}).value   || ''
+  var simOnly  = _shAllSessions.filter(function(h) { return !h._isManual })
+  var filtered = simOnly.slice()
+  if (status && status !== 'MANUAL') filtered = filtered.filter(function(s) { return s.status === status })
+  if (machine)  filtered = filtered.filter(function(s) { return String(s.machineNo) === String(machine) })
+  if (code)     filtered = filtered.filter(function(s) { return (s.simCode || '').toLowerCase().includes(code) })
+  if (dateFrom) filtered = filtered.filter(function(s) { return (s.confirmedAt || '') >= dateFrom })
+  if (dateTo)   filtered = filtered.filter(function(s) { return (s.confirmedAt || '') <= dateTo + 'z' })
+  if (_shComboTypeFilter) {
+    filtered = filtered.filter(function(s) { return (s.comboType || 'roll') === _shComboTypeFilter })
+  }
+
+  if (cntEl) cntEl.textContent = filtered.length + ' 건'
+
+  if (!filtered.length) {
+    var emptyMsg2 = _shComboTypeFilter
+      ? ('<b>' + ({ roll:'Roll 조합', sheet:'Sheet 조합', mixed:'Roll+Sheet 조합', exc:'예외조합' }[_shComboTypeFilter] || _shComboTypeFilter) + '</b> 없음')
+      : '확정된 세션이 없습니다.'
+    listEl.innerHTML = '<div style="padding:28px 12px;text-align:center;color:var(--text-faint);font-size:12px;"><i class="fas fa-inbox" style="font-size:22px;display:block;margin-bottom:8px;"></i>' + emptyMsg2 + '</div>'
+    return
+  }
+
+  var _ctColors = { roll:'#38bdf8', sheet:'#c084fc', mixed:'#4ade80', exc:'#fb923c' }
+  listEl.innerHTML = filtered.map(function(h) {
+    var isActive = h.simCode === _shHdCurrentCode
+    var ctColor = _ctColors[h.comboType || 'roll'] || '#38bdf8'
+    var machine2 = h.machineNo ? h.machineNo + '호기' : '전체'
+    var bw2 = h.basisWeight ? h.basisWeight + 'g' : '전체'
+    return '<div onclick="shHdSelectSession(\'' + h.simCode + '\')" ' +
+      'style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border);' +
+        'background:' + (isActive ? 'var(--bg-input)' : 'transparent') + ';' +
+        'border-left:3px solid ' + (isActive ? ctColor : 'transparent') + ';' +
+        'transition:background .1s;" ' +
+      'onmouseover="if(this.dataset.active!==\'1\')this.style.background=\'var(--bg-hover,#ffffff08)\'" ' +
+      'onmouseout="if(this.dataset.active!==\'1\')this.style.background=\'transparent\'" ' +
+      'data-active="' + (isActive ? '1' : '0') + '" ' +
+      'data-simcode="' + h.simCode + '">' +
+      '<div style="font-family:monospace;font-size:11px;font-weight:800;color:#a78bfa;margin-bottom:3px;">' + h.simCode + '</div>' +
+      '<div style="font-size:10px;color:var(--text-muted);">' +
+        '<span style="color:' + ctColor + ';font-weight:700;font-size:9px;">' +
+          ({ roll:'Roll', sheet:'Sheet', mixed:'R+S', exc:'예외' }[h.comboType || 'roll'] || h.comboType || 'Roll') +
+        '</span> ' + machine2 + ' / ' + bw2 +
+      '</div>' +
+      '<div style="font-size:10px;color:var(--text-faint);margin-top:2px;">' +
+        '확정 ' + (h.confirmedCombos || 0) + '건 · ' + ((h.confirmedAt || '-').substring(0, 16)) +
+      '</div>' +
+    '</div>'
+  }).join('')
+}
+
+async function shHdSelectSession(simCode) {
+  _shHdCurrentCode = simCode
+  // 좌측 목록 active 상태 갱신
+  var items = document.querySelectorAll('#sh-hd-session-list [data-simcode]')
+  items.forEach(function(el) {
+    var isActive = el.dataset.simcode === simCode
+    var ctColor = '#38bdf8'  // default
+    var targetSess = _shAllSessions.find(function(s) { return s.simCode === el.dataset.simcode })
+    if (targetSess) {
+      ctColor = { roll:'#38bdf8', sheet:'#c084fc', mixed:'#4ade80', exc:'#fb923c' }[targetSess.comboType || 'roll'] || '#38bdf8'
+    }
+    el.dataset.active = isActive ? '1' : '0'
+    el.style.background  = isActive ? 'var(--bg-input)' : 'transparent'
+    el.style.borderLeft  = isActive ? '3px solid ' + ctColor : '3px solid transparent'
+  })
+
+  try {
+    var emptyEl = document.getElementById('sh-hd-detail-empty')
+    var panelEl = document.getElementById('sh-hd-detail-panel')
+    var scodeEl = document.getElementById('sh-hd-simcode')
+    var ctEl    = document.getElementById('sh-hd-combo-type-badge')
+    var cntEl2  = document.getElementById('sh-hd-detail-count')
+    var tbodyEl = document.getElementById('sh-hd-detail-tbody')
+
+    if (emptyEl) emptyEl.style.display = 'none'
+    if (panelEl) panelEl.style.display = ''
+
+    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + simCode)
+    const data = await res.json()
+    if (!data.success) { alertModal('오류', '세션 디테일 조회 실패'); return }
+
+    const details  = data.details || []
+    const header   = data.header  || {}
+
+    if (scodeEl) scodeEl.textContent = simCode
+    if (ctEl)    ctEl.innerHTML      = _comboTypeBadge(header.comboType)
+    if (cntEl2)  cntEl2.textContent  = details.length + ' 건'
+
+    // 헤더 요약 갱신
+    var statusBadgeHtml = header.status === 'SENT'
+      ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
+      : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
+    var sumStatusEl  = document.getElementById('sh-hd-sum-status')
+    var sumMachineEl = document.getElementById('sh-hd-sum-machine')
+    var sumBwEl      = document.getElementById('sh-hd-sum-bw')
+    var sumOrdersEl  = document.getElementById('sh-hd-sum-orders')
+    var sumCombosEl  = document.getElementById('sh-hd-sum-combos')
+    var sumDateEl    = document.getElementById('sh-hd-sum-date')
+    if (sumStatusEl)  sumStatusEl.innerHTML  = statusBadgeHtml
+    if (sumMachineEl) sumMachineEl.textContent = header.machineNo ? header.machineNo + '호기' : '전체'
+    if (sumBwEl)      sumBwEl.textContent     = header.basisWeight ? header.basisWeight + 'g' : '전체'
+    if (sumOrdersEl)  sumOrdersEl.textContent = (header.targetOrders || 0) + '건'
+    if (sumCombosEl)  sumCombosEl.textContent = (header.confirmedCombos || 0) + '건'
+    if (sumDateEl)    sumDateEl.textContent   = header.confirmedAt || '-'
+
+    if (!tbodyEl) return
+
+    if (!details.length) {
+      tbodyEl.innerHTML = '<tr><td colspan="15" class="empty-state">확정된 조합 디테일이 없습니다.</td></tr>'
+      return
+    }
+
+    tbodyEl.innerHTML = details.map(function(d, idx) {
+      var widthsArr2 = []
+      try { widthsArr2 = JSON.parse(d.widths || '[]') } catch(_) {}
+      var widthTags2 = widthsArr2.map(function(w) {
+        return '<span style="display:inline-block;padding:1px 6px;margin:1px;background:var(--bg-input);border:1px solid var(--border);border-radius:3px;font-size:10px;font-weight:700;">' + w + 'mm</span>'
+      }).join('<span style="font-size:9px;color:var(--text-faint);"> + </span>')
+
+      var orderNosArr2 = []
+      try { orderNosArr2 = JSON.parse(d.orderNos || '[]') } catch(_) {}
+      var orderTags2 = orderNosArr2.map(function(no) {
+        return '<span style="font-family:monospace;font-size:10px;color:#60a5fa;margin-right:4px;">' + no + '</span>'
+      }).join('')
+
+      var statusBadge2 = d.status === 'SENT'
+        ? '<span class="badge b-assigned" style="font-size:10px;"><i class="fas fa-paper-plane"></i> SAP전송</span>'
+        : '<span class="badge" style="font-size:10px;background:var(--badge-info-bg,#1e3a5f);color:#38bdf8;border:1px solid #38bdf855;"><i class="fas fa-check-double"></i> 확정</span>'
+
+      var lossColor2 = Number(d.lossRate) === 0 ? '#34d399' : Number(d.lossRate) < 2 ? '#f59e0b' : '#f87171'
+
+      var jumboCell2 = d.jumboOrderNo
+        ? '<span style="font-family:monospace;font-size:11px;font-weight:700;color:#34d399;">' + d.jumboOrderNo + '</span>'
+        : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
+
+      var isSent2 = d.status === 'SENT'
+      var cancelBtn2 = d.detailId && !isSent2
+        ? '<button onclick="shUnconfirmDetail(\'' + simCode + '\',' + d.detailId + ')" ' +
+            'title="이 조합만 확정 취소" ' +
+            'style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #f59e0b88;background:#2d1a00;color:#f59e0b;cursor:pointer;font-weight:700;white-space:nowrap;">' +
+            '<i class="fas fa-undo-alt"></i> 취소</button>'
+        : '<span style="font-size:10px;color:var(--text-faint);">-</span>'
+
+      // 생산길이·수량·무게
+      var odList2 = []
+      try { odList2 = JSON.parse(d.orderDetails || '[]') } catch(_) {}
+      var prodLenM2  = odList2.length > 0 && odList2[0].prodLen != null ? Number(odList2[0].prodLen) : null
+      var prodLenCell2 = prodLenM2 != null
+        ? '<span style="font-weight:700;color:#38bdf8;">' + prodLenM2.toLocaleString() + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">m</span>'
+        : '<span style="color:var(--text-faint);">-</span>'
+
+      var qtyMap2 = {}
+      odList2.forEach(function(o) {
+        var u2 = (o.unit || '').toUpperCase()
+        if (!u2) {
+          if (o.orderQtyR   != null) u2 = 'R'
+          else if (o.orderQtyKg  != null) u2 = 'KG'
+          else if (o.orderQtyTon != null) u2 = 'T'
+        }
+        if (!u2) return
+        var qty2 = 0
+        if (u2 === 'R')       qty2 = o.orderQtyR   != null ? Number(o.orderQtyR)   : 0
+        else if (u2 === 'KG') qty2 = o.orderQtyKg  != null ? Number(o.orderQtyKg)  : 0
+        else if (u2 === 'T')  qty2 = o.orderQtyTon != null ? Number(o.orderQtyTon) : 0
+        else qty2 = o.orderQtyR != null ? Number(o.orderQtyR) : (o.orderQtyKg != null ? Number(o.orderQtyKg) : (o.orderQtyTon != null ? Number(o.orderQtyTon) : 0))
+        if (!qtyMap2[u2]) qtyMap2[u2] = 0
+        qtyMap2[u2] += qty2
+      })
+      var qtyParts2 = Object.keys(qtyMap2).map(function(u2) {
+        var v2 = qtyMap2[u2]
+        var disp2 = u2 === 'T' ? v2.toFixed(3) : v2.toLocaleString()
+        var uLabel2 = u2 === 'KG' ? 'kg' : u2
+        return '<span style="font-weight:700;">' + disp2 + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">' + uLabel2 + '</span>'
+      })
+      var prodQtyCell2 = qtyParts2.length > 0
+        ? qtyParts2.join('<span style="font-size:10px;color:var(--text-faint);margin:0 3px;">+</span>')
+        : '<span style="color:var(--text-faint);">-</span>'
+
+      var totalTonVal2 = Number(d.totalTon)
+      var prodWeightCell2 = totalTonVal2 > 0
+        ? '<span style="font-weight:700;color:#34d399;">' + totalTonVal2.toFixed(3) + '</span><span style="font-size:10px;color:var(--text-faint);margin-left:2px;">T</span>'
+        : '<span style="color:var(--text-faint);">-</span>'
+
+      return '<tr>' +
+        '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
+        '<td class="center"><span class="machine-badge" style="font-size:11px;">' + d.machineNo + '호기</span></td>' +
+        '<td class="num" style="font-weight:700;">' + d.basisWeight + '</td>' +
+        '<td class="num" style="font-weight:800;color:var(--text-main);">' + (d.jumboWidth || 0).toLocaleString() + '</td>' +
+        '<td style="white-space:nowrap;">' + widthTags2 + '</td>' +
+        '<td class="center" style="font-weight:700;">' + d.pokCount + '폭</td>' +
+        '<td class="num">' + prodLenCell2 + '</td>' +
+        '<td class="num">' + prodQtyCell2 + '</td>' +
+        '<td class="num">' + prodWeightCell2 + '</td>' +
+        '<td class="num" style="font-weight:700;color:' + lossColor2 + ';">' + d.lossRate + '%</td>' +
+        '<td class="num">' + d.orderCount + '</td>' +
+        '<td style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + orderTags2 + '</td>' +
+        '<td class="center">' + statusBadge2 + '</td>' +
+        '<td class="center">' + jumboCell2 + '</td>' +
+        '<td class="center">' + cancelBtn2 + '</td>' +
+      '</tr>'
+    }).join('')
+
+  } catch(e) {
+    console.error('shHdSelectSession error:', e)
+    alertModal('오류', '세션 디테일 조회 실패')
+  }
+}
+
+// ── 조합유형 라디오 선택 상태 ────────────────────────────────
+var _shComboTypeFilter = ''  // ''=전체 | 'roll' | 'sheet' | 'mixed' | 'exc'
+
+function shOnComboTypeRadio(val) {
+  _shComboTypeFilter = val || ''
+  // 라디오 라벨 선택 강조 갱신
+  var allLabels = [
+    { id: 'sh-ctr-all-lbl',   val: '' },
+    { id: 'sh-ctr-roll-lbl',  val: 'roll' },
+    { id: 'sh-ctr-sheet-lbl', val: 'sheet' },
+    { id: 'sh-ctr-mixed-lbl', val: 'mixed' },
+    { id: 'sh-ctr-exc-lbl',   val: 'exc' },
+  ]
+  var styleMap = {
+    ''     : { border:'var(--border)',  bg:'var(--bg-input)',  color:'var(--text-main)' },
+    'roll' : { border:'#38bdf8',       bg:'#1e3a5f',          color:'#38bdf8' },
+    'sheet': { border:'#c084fc',       bg:'#2d1a5f',          color:'#c084fc' },
+    'mixed': { border:'#4ade80',       bg:'#14401f',          color:'#4ade80' },
+    'exc'  : { border:'#fb923c',       bg:'#3d1a00',          color:'#fb923c' },
+  }
+  allLabels.forEach(function(l) {
+    var el = document.getElementById(l.id)
+    if (!el) return
+    var isSelected = l.val === _shComboTypeFilter
+    var s = styleMap[l.val]
+    el.style.borderColor = isSelected ? s.border : (s.border === 'var(--border)' ? 'var(--border)' : s.border + '55')
+    el.style.background  = isSelected ? s.bg : (l.val === '' ? 'var(--bg-base)' : s.bg)
+    el.style.opacity     = isSelected ? '1' : '0.55'
+    el.style.fontWeight  = isSelected ? '800' : '600'
+  })
+  applySimHistoryFilter()
+}
+
 function applySimHistoryFilter() {
   const status   = (document.getElementById('sh-filter-status')||{}).value   || ''
   const machine  = (document.getElementById('sh-filter-machine')||{}).value  || ''
@@ -11654,15 +12144,43 @@ function applySimHistoryFilter() {
   if (code)     filtered = filtered.filter((s) => (s.simCode || '').toLowerCase().includes(code))
   if (dateFrom) filtered = filtered.filter((s) => (s.confirmedAt || '') >= dateFrom)
   if (dateTo)   filtered = filtered.filter((s) => (s.confirmedAt || '') <= dateTo + 'z')
-  renderSimHistoryTable(filtered)
-  closeSimHistoryDetail()
+
+  // 조합유형 라디오 필터
+  if (_shComboTypeFilter) {
+    var beforeFilter = filtered.length
+    filtered = filtered.filter((s) => (s.comboType || 'roll') === _shComboTypeFilter)
+    var infoEl = document.getElementById('sh-ctr-result-info')
+    if (infoEl) {
+      var typeLabel = { roll:'Roll 조합', sheet:'Sheet 조합', mixed:'Roll+Sheet 조합', exc:'예외조합' }[_shComboTypeFilter] || ''
+      infoEl.textContent = typeLabel + ' ' + filtered.length + '건 / 전체 ' + beforeFilter + '건'
+      infoEl.style.color = filtered.length === 0 ? '#f87171' : 'var(--text-faint)'
+    }
+  } else {
+    var infoEl2 = document.getElementById('sh-ctr-result-info')
+    if (infoEl2) infoEl2.textContent = ''
+  }
+
+  // 뷰 전환 상태에 따라 렌더링
+  if (_shViewTab === 'hd') {
+    _shRenderHdList()
+  } else {
+    renderSimHistoryTable(filtered)
+    closeSimHistoryDetail()
+  }
 }
 
 function resetSimHistoryFilter() {
   const ids = ['sh-filter-status','sh-filter-machine','sh-filter-code','sh-filter-date-from','sh-filter-date-to']
   ids.forEach(id => { const el = document.getElementById(id); if (el) el.value = '' })
+  // 라디오도 초기화
+  _shComboTypeFilter = ''
+  var allRadio = document.querySelector('input[name="sh-combo-type-radio"][value=""]')
+  if (allRadio) allRadio.checked = true
+  shOnComboTypeRadio('')  // 라디오 스타일 갱신
   if (_shCurrentTab === 'mc') {
     renderShMcTable(_shAllMcCombos, '', '', '', '')
+  } else if (_shViewTab === 'hd') {
+    _shRenderHdList()
   } else {
     renderSimHistoryTable(_shAllSessions)
     closeSimHistoryDetail()
