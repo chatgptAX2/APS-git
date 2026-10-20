@@ -3158,6 +3158,7 @@ function _dbRowToHeader(row: any): any {
     operator        : row.operator        || '사용자',
     constraintSetId : row.constraint_set_id   || 1,
     constraintSetName:row.constraint_set_name || '기본 제약조건',
+    comboType       : row.combo_type          || null,  // 'roll'|'sheet'|'mixed'|'exc'|null
     createdAt       : row.created_at,
     confirmedAt     : row.confirmed_at,
     sentAt          : row.sent_at,
@@ -3582,15 +3583,16 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
       INSERT INTO aps_sim_sessions
         (sim_code, status, plant, machine_no, basis_weight,
          target_orders, excluded_orders, combos_total, confirmed_combos, sent_combos,
-         operator, constraint_set_id, constraint_set_name,
+         operator, constraint_set_id, constraint_set_name, combo_type,
          created_at, confirmed_at)
-      VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?, ?,?)
+      VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?)
     `).bind(
       simCode, 'CONFIRMED',
       body.plant || '', body.machineNo || '', body.basisWeight || 0,
       body.targetOrders || 0, body.excludedOrders || 0,
       body.combosTotal || confirmedCount, confirmedCount, 0,
       '사용자', body.constraintSetId || 1, body.constraintSetName || '기본 제약조건',
+      body.comboType || null,
       ts, ts,
     ).run()
 
@@ -9045,6 +9047,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <th class="center" style="width:36px;"></th>
               <th>세션코드</th>
               <th class="center">상태</th>
+              <th class="center">조합유형</th>
               <th class="center">호기</th>
               <th class="center">평량</th>
               <th class="num">대상오더</th>
@@ -9057,7 +9060,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             </tr>
           </thead>
           <tbody id="sh-session-tbody">
-            <tr><td colspan="12" class="empty-state">확정된 시뮬레이션 세션이 없습니다.</td></tr>
+            <tr><td colspan="13" class="empty-state">확정된 시뮬레이션 세션이 없습니다.</td></tr>
           </tbody>
         </table>
       </div>
@@ -9168,6 +9171,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <i class="fas fa-sitemap" style="color:#38bdf8;"></i>
             조합 디테일
             <span id="sh-detail-simcode" style="margin-left:8px;font-family:monospace;font-size:11px;font-weight:800;color:#a78bfa;"></span>
+            <span id="sh-detail-combo-type-badge" style="margin-left:8px;"></span>
           </div>
           <span class="count-badge" id="sh-detail-count-badge">0 건</span>
           <button onclick="closeSimHistoryDetail()" style="margin-left:10px;padding:2px 8px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:transparent;color:var(--text-muted);cursor:pointer;">
@@ -11423,6 +11427,20 @@ async function shCancelManualByNo(comboNo) {
   }
 }
 
+// ── 조합유형 뱃지 헬퍼 ─────────────────────────────────────────────
+function _comboTypeBadge(comboType) {
+  var map = {
+    'roll'  : { label: 'Roll',       bg: '#1e3a5f', color: '#38bdf8', border: '#38bdf855', icon: 'fa-circle' },
+    'sheet' : { label: 'Sheet',      bg: '#2d1a5f', color: '#c084fc', border: '#c084fc55', icon: 'fa-square' },
+    'mixed' : { label: 'Roll+Sheet', bg: '#14401f', color: '#4ade80', border: '#4ade8055', icon: 'fa-layer-group' },
+    'exc'   : { label: '예외',       bg: '#3d1a00', color: '#fb923c', border: '#fb923c55', icon: 'fa-exclamation-triangle' }
+  }
+  var t = map[comboType] || map['roll']
+  return '<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;' +
+    'background:' + t.bg + ';color:' + t.color + ';border:1px solid ' + t.border + ';white-space:nowrap;">' +
+    '<i class="fas ' + t.icon + '" style="font-size:9px;"></i>' + t.label + '</span>'
+}
+
 function renderSimHistoryTable(list) {
   const tbody = document.getElementById('sh-session-tbody')
   const badge = document.getElementById('sh-count-badge')
@@ -11432,7 +11450,7 @@ function renderSimHistoryTable(list) {
   if (!tbody) return
 
   if (!simList.length) {
-    tbody.innerHTML = '<tr><td colspan="12" class="empty-state">확정된 시뮬레이션 세션이 없습니다.<br><small style="color:var(--text-faint);">지폭조합 시뮬레이션에서 조합을 확정하면 여기에 표시됩니다.</small></td></tr>'
+    tbody.innerHTML = '<tr><td colspan="13" class="empty-state">확정된 시뮬레이션 세션이 없습니다.<br><small style="color:var(--text-faint);">지폭조합 시뮬레이션에서 조합을 확정하면 여기에 표시됩니다.</small></td></tr>'
     return
   }
 
@@ -11445,11 +11463,13 @@ function renderSimHistoryTable(list) {
     const machine = h.machineNo ? h.machineNo + '호기' : '전체'
     const bw      = h.basisWeight ? h.basisWeight + 'g' : '전체'
     const sentColor = h.sentCombos > 0 ? '#4ade80' : 'var(--text-faint)'
+    const ctBadge  = _comboTypeBadge(h.comboType)
 
     return '<tr style="cursor:pointer;" data-simcode="'+h.simCode+'" onclick="loadSimHistoryDetail(this.dataset.simcode)" title="클릭하여 디테일 조회">'  +
       '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
       '<td><span style="font-family:monospace;font-weight:800;font-size:12px;color:#a78bfa;letter-spacing:.3px;">' + h.simCode + '</span></td>' +
       '<td class="center">' + statusBadge + '</td>' +
+      '<td class="center">' + ctBadge + '</td>' +
       '<td class="center"><span class="machine-badge" style="font-size:11px;">' + machine + '</span></td>' +
       '<td class="center" style="font-weight:700;">' + bw + '</td>' +
       '<td class="num">' + (h.targetOrders || 0) + '</td>' +
@@ -11503,6 +11523,9 @@ async function loadSimHistoryDetail(simCode) {
 
     if (codeEl) codeEl.textContent = simCode
     if (badge)  badge.textContent  = details.length + ' 건'
+    // 조합유형 뱃지 — 디테일 패널 헤더에 표시
+    var ctBadgeEl = document.getElementById('sh-detail-combo-type-badge')
+    if (ctBadgeEl) ctBadgeEl.innerHTML = _comboTypeBadge(header.comboType)
     panel.style.display = 'block'
 
     // 삭제 방식: DB에 레코드 존재 = 확정 상태이므로 배너 불필요 — 항상 숨김
@@ -25653,6 +25676,7 @@ async function simConfirm() {
         combos           : confirmedCombos,
         constraintSetId  : _simCsetId,
         constraintSetName: _simCsetName,
+        comboType        : _simComboType || 'roll',  // 'roll'|'sheet'|'mixed'|'exc'
       })
     })
     const sessJson = await sessRes.json()
