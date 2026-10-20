@@ -3502,6 +3502,70 @@ app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
   }
 })
 
+// DELETE /klean-aps-api/sim-sessions/:code/details/:id
+// 단건 조합 디테일 확정취소: 해당 detail row 삭제 + 세션 confirmed_combos -1
+// SAP 전송(sent_at 존재) 조합은 삭제 불가
+app.delete('/klean-aps-api/sim-sessions/:code/details/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('code')
+  const id   = Number(c.req.param('id'))
+  if (!id) return c.json({ success: false, message: '유효하지 않은 detail id' }, 400)
+  try {
+    // ① 세션 헤더 확인
+    const hRow = await db.prepare(
+      'SELECT * FROM aps_sim_sessions WHERE sim_code = ?'
+    ).bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '세션 없음' }, 404)
+
+    // ② 디테일 행 조회
+    const dRow = await db.prepare(
+      'SELECT * FROM aps_sim_session_details WHERE id = ? AND sim_code = ?'
+    ).bind(id, code).first()
+    if (!dRow) return c.json({ success: false, message: '조합 디테일 없음' }, 404)
+    if ((dRow as any).sent_at)
+      return c.json({ success: false, message: 'SAP 전송 완료된 조합은 취소할 수 없습니다.' }, 400)
+
+    // ③ 해당 디테일의 오더 번호 수집 (미배치 복원용)
+    let orderNos: string[] = []
+    try { orderNos = JSON.parse((dRow as any).order_nos || '[]') } catch(_) {}
+
+    // ④ 디테일 삭제 + 세션 confirmed_combos -1 (0 미만으로 내려가지 않도록)
+    await db.batch([
+      db.prepare('DELETE FROM aps_sim_session_details WHERE id = ?').bind(id),
+      db.prepare(`UPDATE aps_sim_sessions
+                    SET confirmed_combos = MAX(0, confirmed_combos - 1),
+                        updated_at = ?
+                  WHERE sim_code = ?`).bind(_nowTs(), code),
+    ])
+
+    // ⑤ 삭제 후 남은 디테일 수 조회 (0이면 세션 전체 삭제 안내)
+    const remaining = await db.prepare(
+      'SELECT COUNT(*) as cnt FROM aps_sim_session_details WHERE sim_code = ?'
+    ).bind(code).first()
+    const remainingCount = (remaining as any)?.cnt ?? 0
+
+    // 남은 조합이 없으면 세션 헤더도 삭제
+    if (remainingCount === 0) {
+      await db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code).run()
+    }
+
+    return c.json({
+      success        : true,
+      simCode        : code,
+      detailId       : id,
+      orderNos,
+      remainingCount,
+      sessionDeleted : remainingCount === 0,
+      message        : remainingCount === 0
+        ? '마지막 조합 취소 — 세션이 삭제되었습니다.'
+        : '조합 취소 완료. 오더 ' + orderNos.length + '건이 미배치로 복원됩니다.',
+    })
+  } catch(e: any) {
+    return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
+  }
+})
+
 // 세션 생성 + 확정 (simConfirm 호출 시 — 확정 조합만 전달받아 DB 저장)
 // status 컬럼은 레거시로 남아있지만 'CONFIRMED' 고정값만 입력
 app.post('/klean-aps-api/sim-sessions', async (c) => {
@@ -9131,6 +9195,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                 <th>포함 오더번호</th>
                 <th class="center">상태</th>
                 <th>점보롤 오더</th>
+                <th class="center">취소</th>
               </tr>
             </thead>
             <tbody id="sh-detail-tbody">
@@ -11481,6 +11546,16 @@ async function loadSimHistoryDetail(simCode) {
         ? '<span style="font-family:monospace;font-size:11px;font-weight:700;color:#34d399;">' + d.jumboOrderNo + '</span>'
         : '<span style="color:var(--text-faint);font-size:11px;">-</span>'
 
+      // 개별 취소 버튼 (SENT 상태 및 detailId 없으면 비활성)
+      const isSent = d.status === 'SENT'
+      const cancelBtn = d.detailId && !isSent
+        ? '<button onclick="shUnconfirmDetail(\'' + _shCurrentCode + '\',' + d.detailId + ')" ' +
+            'title="이 조합만 확정 취소" ' +
+            'style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #f59e0b88;background:#2d1a00;color:#f59e0b;cursor:pointer;font-weight:700;white-space:nowrap;">' +
+            '<i class="fas fa-undo-alt"></i> 취소' +
+          '</button>'
+        : '<span style="font-size:10px;color:var(--text-faint);">-</span>'
+
       return '<tr>' +
         '<td class="center" style="color:var(--text-faint);font-size:11px;">' + (idx+1) + '</td>' +
         '<td class="center"><span class="machine-badge" style="font-size:11px;">' + d.machineNo + '호기</span></td>' +
@@ -11494,6 +11569,7 @@ async function loadSimHistoryDetail(simCode) {
         '<td style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + orderTags + '</td>' +
         '<td class="center">' + statusBadge + '</td>' +
         '<td class="center">' + jumboCell + '</td>' +
+        '<td class="center">' + cancelBtn + '</td>' +
       '</tr>'
     }).join('')
 
@@ -12285,6 +12361,38 @@ async function shUnconfirm() {
     await loadSimHistory()   // 목록 새로고침 (삭제된 항목 사라짐)
   } catch(e) {
     alertModal('오류', '확정취소 실패: ' + e.message)
+  }
+}
+
+/* ── 지폭조합 조회 화면 — 단건 조합 확정취소 ──────────────────── */
+async function shUnconfirmDetail(simCode, detailId) {
+  if (!simCode || !detailId) return
+  if (!confirm('조합 #' + detailId + ' 을 확정 취소하시겠습니까?\n\n포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
+
+  try {
+    const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + simCode + '/details/' + detailId, { method: 'DELETE' })
+    const json = await res.json()
+    if (!json.success) throw new Error(json.message || 'API 오류')
+
+    // 오더 미배치 복원
+    if (json.orderNos && json.orderNos.length) {
+      removeConfirmedOrderIds(json.orderNos)
+    }
+
+    if (json.sessionDeleted) {
+      // 세션 전체가 삭제됨 → 디테일 패널 닫기 + 목록 새로고침
+      closeSimHistoryDetail()
+      toast('[' + simCode + '] 마지막 조합 취소 — 세션이 삭제되었습니다. 오더 ' + (json.orderNos ? json.orderNos.length : 0) + '건 미배치 복원.', 'ok')
+      await loadSimHistory()
+    } else {
+      // 세션 유지 → 디테일만 새로고침
+      toast('조합 취소 완료. 오더 ' + (json.orderNos ? json.orderNos.length : 0) + '건이 미배치로 복원되었습니다.', 'ok')
+      await loadSimHistoryDetail(simCode)
+      // 세션 목록 카운트도 갱신
+      await loadSimHistory()
+    }
+  } catch(e) {
+    alertModal('오류', '조합 확정취소 실패: ' + e.message)
   }
 }
 
