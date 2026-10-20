@@ -8410,8 +8410,18 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <div id="sim-hd-view" style="display:none;">
               <div style="display:flex;gap:12px;height:calc(100vh - 320px);min-height:400px;">
                 <!-- 좌측: 조합 리스트 -->
-                <div style="width:clamp(150px,15vw,220px);overflow-y:auto;border-right:1px solid var(--border);flex-shrink:0;">
-                  <div id="sim-hd-list" style="padding:4px 0;"></div>
+                <div style="width:clamp(160px,16vw,230px);display:flex;flex-direction:column;border-right:1px solid var(--border);flex-shrink:0;">
+                  <!-- 전체선택 헤더 -->
+                  <div style="padding:7px 10px;border-bottom:1px solid var(--border);background:var(--th-bg);flex-shrink:0;display:flex;align-items:center;gap:7px;">
+                    <input type="checkbox" id="sim-hd-chk-all" checked
+                      onchange="simHdSelectAll(this.checked)"
+                      style="width:14px;height:14px;cursor:pointer;accent-color:#7c3aed;flex-shrink:0;">
+                    <label for="sim-hd-chk-all" style="font-size:11px;color:var(--text-muted);cursor:pointer;flex:1;user-select:none;">
+                      전체선택
+                    </label>
+                    <span id="sim-hd-chk-count" style="font-size:10px;font-weight:700;color:#a78bfa;"></span>
+                  </div>
+                  <div id="sim-hd-list" style="padding:4px 0;overflow-y:auto;flex:1;"></div>
                 </div>
                 <!-- 우측: 디테일 -->
                 <div style="flex:1;overflow-y:auto;padding:0 4px;">
@@ -23006,6 +23016,11 @@ function switchSimTab(mode) {
     if (comboList) comboList.style.display = 'none'
     if (selWrap)   selWrap.style.display   = 'none'
     renderSimHdList(simCombos || [])
+    // hd 전환 시 확정 버튼 상태 갱신
+    var confBtn = document.getElementById('btn-sim-confirm')
+    if (confBtn && simState === 'generated') {
+      confBtn.disabled = getCheckedComboIds().length === 0
+    }
   }
 }
 
@@ -23037,6 +23052,7 @@ function renderSimHdList(combos) {
   if (!listEl) return
   if (!combos || !combos.length) {
     listEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12px;">조합 없음</div>'
+    _simHdUpdateChkAll()
     return
   }
   listEl.innerHTML = combos.map(function(c) {
@@ -23045,24 +23061,72 @@ function renderSimHdList(combos) {
     var machineStr = c.machineNo ? c.machineNo + '호기' : '-'
     var bwStr      = c.basisWeight ? c.basisWeight + 'g' : '-'
     var isActive   = c.comboId === _simHdCurrentId
-    return '<div onclick="simHdSelectCombo(' + c.comboId + ')" id="sim-hd-item-' + c.comboId + '" style="padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .12s;' +
-      (isActive ? 'background:rgba(167,139,250,0.1);border-left:3px solid #a78bfa;' : 'border-left:3px solid transparent;') +
-      '" onmouseover="this.style.background=&quot;var(--bg-hover)&quot;" onmouseout="if(_simHdCurrentId!==' + c.comboId + ')this.style.background=&quot;&quot;">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">' +
-        '<span style="font-family:monospace;font-weight:800;font-size:12px;color:#a78bfa;">#' + c.comboId + '</span>' +
+    return '<div id="sim-hd-item-' + c.comboId + '" style="padding:8px 10px;border-bottom:1px solid var(--border);transition:background .12s;' +
+      (isActive ? 'background:rgba(167,139,250,0.1);border-left:3px solid #a78bfa;' : 'border-left:3px solid transparent;') + '">' +
+      // 체크박스 + 조합번호 행
+      '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
+        '<input type="checkbox" id="sim-hd-chk-' + c.comboId + '" checked' +
+          ' onclick="event.stopPropagation();simHdOnCheckChange(' + c.comboId + ')"' +
+          ' style="width:13px;height:13px;cursor:pointer;accent-color:#7c3aed;flex-shrink:0;">' +
+        '<span onclick="simHdSelectCombo(' + c.comboId + ')" style="font-family:monospace;font-weight:800;font-size:12px;color:#a78bfa;cursor:pointer;flex:1;">#' + c.comboId + '</span>' +
         '<span style="font-size:10px;color:' + lossColor + ';font-weight:700;">L ' + lossRate.toFixed(1) + '%</span>' +
       '</div>' +
-      '<div style="font-size:11px;color:var(--text-muted);margin-bottom:2px;">' +
+      // 호기·평량·오더수 행
+      '<div onclick="simHdSelectCombo(' + c.comboId + ')" style="font-size:11px;color:var(--text-muted);margin-bottom:2px;cursor:pointer;padding-left:19px;">' +
         '<span class="machine-badge" style="font-size:10px;">' + machineStr + '</span>' +
         '<span style="margin-left:5px;">' + bwStr + '</span>' +
         '<span style="margin-left:5px;color:var(--text-faint);">' + c.orders.length + '오더</span>' +
       '</div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-faint);margin-top:2px;">' +
+      '<div onclick="simHdSelectCombo(' + c.comboId + ')" style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-faint);margin-top:2px;cursor:pointer;padding-left:19px;">' +
         '<span>' + (c.totalTon ? parseFloat(c.totalTon).toFixed(2) + 'T' : '-') + '</span>' +
         '<span>' + (c.pokCount || c.orders.length || '-') + '폭</span>' +
       '</div>' +
     '</div>'
   }).join('')
+  _simHdUpdateChkAll()
+}
+
+// ── simHdOnCheckChange: 개별 체크박스 변경 시 전체선택 상태 갱신 + 확정버튼 갱신 ──
+function simHdOnCheckChange(comboId) {
+  _simHdUpdateChkAll()
+  var confBtn = document.getElementById('btn-sim-confirm')
+  if (confBtn) confBtn.disabled = getCheckedComboIds().length === 0
+}
+
+// ── simHdSelectAll: 헤더-디테일 전체선택 체크박스 ────────────────
+function simHdSelectAll(checked) {
+  (simCombos || []).forEach(function(c) {
+    var cb = document.getElementById('sim-hd-chk-' + c.comboId)
+    if (cb) cb.checked = checked
+  })
+  var confBtn = document.getElementById('btn-sim-confirm')
+  if (confBtn) confBtn.disabled = !checked || !(simCombos && simCombos.length)
+  _simHdUpdateChkAll()
+}
+
+// ── _simHdUpdateChkAll: 전체선택 체크박스 indeterminate 상태 갱신 ─
+function _simHdUpdateChkAll() {
+  var allChk = document.getElementById('sim-hd-chk-all')
+  var countEl = document.getElementById('sim-hd-chk-count')
+  if (!simCombos || !simCombos.length) {
+    if (allChk) { allChk.checked = false; allChk.indeterminate = false }
+    if (countEl) countEl.textContent = ''
+    return
+  }
+  var checkedCount = simCombos.filter(function(c) {
+    var cb = document.getElementById('sim-hd-chk-' + c.comboId)
+    return cb && cb.checked
+  }).length
+  if (allChk) {
+    if (checkedCount === 0) {
+      allChk.checked = false; allChk.indeterminate = false
+    } else if (checkedCount === simCombos.length) {
+      allChk.checked = true; allChk.indeterminate = false
+    } else {
+      allChk.checked = false; allChk.indeterminate = true
+    }
+  }
+  if (countEl) countEl.textContent = checkedCount + '/' + simCombos.length
 }
 
 // ── simHdSelectCombo: 항목 클릭 시 디테일 로드 ───────────────────
@@ -24397,7 +24461,12 @@ function comboSelectAll(checked) {
   simCombos.forEach(c => {
     const cb = document.getElementById('combo-check-' + c.comboId)
     if (cb) { cb.checked = checked; onComboCheckChange(c.comboId) }
+    // 헤더-디테일형 체크박스도 동기화
+    const cbHd = document.getElementById('sim-hd-chk-' + c.comboId)
+    if (cbHd) cbHd.checked = checked
   })
+  // hd 전체선택 체크박스 상태도 갱신
+  _simHdUpdateChkAll()
   // 확정 버튼 상태 갱신
   const confBtn = document.getElementById('btn-sim-confirm')
   if (confBtn) confBtn.disabled = getCheckedComboIds().length === 0
@@ -24438,11 +24507,17 @@ function onComboCheckChange(comboId) {
   if (confBtn) confBtn.disabled = checkedCount === 0
 }
 
-// 선택된 comboId 목록 반환
+// 선택된 comboId 목록 반환 (카드형: combo-check-N, 헤더-디테일형: sim-hd-chk-N)
 function getCheckedComboIds() {
   return simCombos
-    .filter(c => { var cb = document.getElementById('combo-check-' + c.comboId); return cb && cb.checked })
-    .map(c => c.comboId)
+    .filter(function(c) {
+      // 헤더-디테일형 탭이면 hd 체크박스 우선, 없으면 카드형 체크박스 폴백
+      var cbHd   = document.getElementById('sim-hd-chk-'   + c.comboId)
+      var cbCard = document.getElementById('combo-check-' + c.comboId)
+      if (_simCurrentTab === 'hd') return cbHd ? cbHd.checked : (cbCard ? cbCard.checked : true)
+      return cbCard ? cbCard.checked : (cbHd ? cbHd.checked : true)
+    })
+    .map(function(c) { return c.comboId })
 }
 
 // ═══════════════════════════════════════════════════════════════
