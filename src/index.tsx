@@ -13243,7 +13243,7 @@ async function loadSimHistoryDetail(simCode) {
       // 개별 취소 버튼 (SENT 상태 및 detailId 없으면 비활성)
       const isSent = d.status === 'SENT'
       const cancelBtn = d.detailId && !isSent
-        ? '<button onclick="shUnconfirmDetail(\'' + _shCurrentCode + '\',' + d.detailId + ')" ' +
+        ? '<button onclick="shUnconfirmDetail(&apos;' + _shCurrentCode + '&apos;,' + d.detailId + ')" ' +
             'title="이 조합만 확정 취소" ' +
             'style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #f59e0b88;background:#2d1a00;color:#f59e0b;cursor:pointer;font-weight:700;white-space:nowrap;">' +
             '<i class="fas fa-undo-alt"></i> 취소' +
@@ -13436,13 +13436,13 @@ function _shRenderHdList() {
     var ctColor = _ctColors[h.comboType || 'roll'] || '#38bdf8'
     var machine2 = h.machineNo ? h.machineNo + '호기' : '전체'
     var bw2 = h.basisWeight ? h.basisWeight + 'g' : '전체'
-    return '<div onclick="shHdSelectSession(\'' + h.simCode + '\')" ' +
+    return '<div onclick="shHdSelectSession(&apos;' + h.simCode + '&apos;)" ' +
       'style="padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border);' +
         'background:' + (isActive ? 'var(--bg-input)' : 'transparent') + ';' +
         'border-left:3px solid ' + (isActive ? ctColor : 'transparent') + ';' +
         'transition:background .1s;" ' +
-      'onmouseover="if(this.dataset.active!==\'1\')this.style.background=\'var(--bg-hover,#ffffff08)\'" ' +
-      'onmouseout="if(this.dataset.active!==\'1\')this.style.background=\'transparent\'" ' +
+      'onmouseover="if(this.dataset.active!==&apos;1&apos;)this.style.background=&apos;var(--bg-hover,#ffffff08)&apos;" ' +
+      'onmouseout="if(this.dataset.active!==&apos;1&apos;)this.style.background=&apos;transparent&apos;" ' +
       'data-active="' + (isActive ? '1' : '0') + '" ' +
       'data-simcode="' + h.simCode + '">' +
       '<div style="font-family:monospace;font-size:11px;font-weight:800;color:#a78bfa;margin-bottom:3px;">' + h.simCode + '</div>' +
@@ -13545,7 +13545,7 @@ async function shHdSelectSession(simCode) {
 
       var isSent2 = d.status === 'SENT'
       var cancelBtn2 = d.detailId && !isSent2
-        ? '<button onclick="shUnconfirmDetail(\'' + simCode + '\',' + d.detailId + ')" ' +
+        ? '<button onclick="shUnconfirmDetail(&apos;' + simCode + '&apos;,' + d.detailId + ')" ' +
             'title="이 조합만 확정 취소" ' +
             'style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid #f59e0b88;background:#2d1a00;color:#f59e0b;cursor:pointer;font-weight:700;white-space:nowrap;">' +
             '<i class="fas fa-undo-alt"></i> 취소</button>'
@@ -14374,7 +14374,7 @@ async function mcSaveNewCombo() {
 // ── 조합 확정 (SAVED → CONFIRMED) ──────────────────────────
 async function mcConfirmCombo() {
   if (!_mcCurrentNo) { toast('확정할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 확정하시겠습니까?\\n\\n확정 후에는 [지폭조합 조회]에서만 조회·취소 가능하며,\\n이 화면(수기등록)에서는 더 이상 표시되지 않습니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 확정하시겠습니까?\ \ 확정 후에는 [지폭조합 조회]에서만 조회·취소 가능하며,\ 이 화면(수기등록)에서는 더 이상 표시되지 않습니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo + '/confirm', { method: 'POST' })
     const data = await res.json()
@@ -14391,7 +14391,7 @@ async function mcConfirmCombo() {
 // ── 조합 삭제 ──────────────────────────────────────────
 async function mcDeleteCombo() {
   if (!_mcCurrentNo) { toast('삭제할 조합을 선택하세요.', 'info'); return }
-  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\\n\\n저장 상태 조합은 아직 확정되지 않아 오더 미배치 복원 없이 삭제됩니다.')) return
+  if (!confirm('[' + _mcCurrentNo + '] 수기조합을 삭제하시겠습니까?\ \ 저장 상태 조합은 아직 확정되지 않아 오더 미배치 복원 없이 삭제됩니다.')) return
 
   try {
     const res  = await fetch(API + '/klean-aps-api/manual-combos/' + _mcCurrentNo, { method: 'DELETE' })
@@ -14413,7 +14413,7 @@ async function shUnconfirm() {
   if (!_shCurrentSess || _shCurrentSess.status !== 'CONFIRMED') {
     toast('CONFIRMED 상태인 세션만 확정취소 할 수 있습니다.', 'info'); return
   }
-  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까?\\n\\n확정 취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
+  if (!confirm('[' + _shCurrentCode + '] 세션의 확정을 취소하시겠습니까?\ \ 확정 취소 시 DB 레코드가 삭제되고, 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
     // DELETE → DB 레코드 삭제 + orderNos 반환
@@ -14439,7 +14439,7 @@ async function shUnconfirm() {
 /* ── 지폭조합 조회 화면 — 단건 조합 확정취소 ──────────────────── */
 async function shUnconfirmDetail(simCode, detailId) {
   if (!simCode || !detailId) return
-  if (!confirm('조합 #' + detailId + ' 을 확정 취소하시겠습니까?\n\n포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
+  if (!confirm('조합 #' + detailId + ' 을 확정 취소하시겠습니까? 포함된 오더들이 미배치 상태로 복원되어 재시뮬레이션에 사용됩니다.')) return
 
   try {
     const res  = await fetch(API + '/klean-aps-api/sim-sessions/' + simCode + '/details/' + detailId, { method: 'DELETE' })
@@ -15410,7 +15410,7 @@ function resetImportResultFilter() {
 }
 
 async function confirmResetAllData() {
-  if (!confirm('판매오더 · 점보롤 생산오더 · 생산오더 전체를 삭제합니다.\\n\\n이 작업은 되돌릴 수 없습니다. 계속하시겠습니까?')) return
+  if (!confirm('판매오더 · 점보롤 생산오더 · 생산오더 전체를 삭제합니다.\ \ 이 작업은 되돌릴 수 없습니다. 계속하시겠습니까?')) return
   try {
     const r = await fetch(API+'/klean-aps-api/reset-all-data', { method:'DELETE' })
     const d = await r.json()
