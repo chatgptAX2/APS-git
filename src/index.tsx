@@ -24753,10 +24753,8 @@ function renderMcSelected() {
       var dwidthBadge = ''
       if (dn >= 2) {
         var jumboW = pw * dn + orderMimi * (dn - 1)
-        var cuttingCount = dn - 1  // ×2=1컷, ×3=2컷, ×4=3컷
         dwidthBadge =
-          '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>' +
-          '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1c1000;color:#f59e0b;border:1px solid #f59e0b55;margin-left:4px;" title="배폭 ×'+dn+' 생산 시 지장 방향 컷팅 횟수">✂ '+cuttingCount+'컷</span>'
+          '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
       }
       // N배폭 불가 기준(thresh889) 체크: pw >= thresh889 이면 N배폭 버튼 비활성화
       var thresh889mc = cc.thresh889 != null ? cc.thresh889 : 899
