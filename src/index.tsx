@@ -4980,6 +4980,1073 @@ app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
 })
 
 // ============================================================
+// 생산수량 시뮬레이션 (PQS) API
+// ============================================================
+
+// ── 공통 헬퍼 ──────────────────────────────────────────────
+function _pqsNow() {
+  return new Date().toISOString().replace('T',' ').substring(0,19)
+}
+
+// 계산식 마스터 행 → 응답 객체
+function _pqsFormulaRow(r: any) {
+  if (!r) return null
+  return {
+    id            : r.id,
+    comboType     : r.combo_type,
+    formulaName   : r.formula_name,
+    formulaExpr   : r.formula_expr,
+    variables     : _jsonParse(r.variables, []),
+    constants     : _jsonParse(r.constants, {}),
+    decimalPlaces : r.decimal_places,
+    version       : r.version,
+    validFrom     : r.valid_from,
+    validTo       : r.valid_to,
+    isActive      : !!r.is_active,
+    note          : r.note || '',
+    createdBy     : r.created_by,
+    createdAt     : r.created_at,
+    updatedAt     : r.updated_at,
+  }
+}
+
+// 헤더 행 → 응답 객체
+function _pqsHeaderRow(r: any) {
+  if (!r) return null
+  return {
+    id             : r.id,
+    pqsCode        : r.pqs_code,
+    simCode        : r.sim_code,
+    detailId       : r.detail_id,
+    comboType      : r.combo_type,
+    formulaId      : r.formula_id,
+    formulaVersion : r.formula_version,
+    formulaConstants: _jsonParse(r.formula_constants, {}),
+    machineNo      : r.machine_no,
+    basisWeight    : r.basis_weight,
+    paperTypeCode  : r.paper_type_code,
+    jumboWidth     : r.jumbo_width,
+    lossRate       : r.loss_rate,
+    meterVal       : r.meter_val,
+    rollCount      : r.roll_count,
+    meterAuto      : r.meter_auto,
+    rollCountAuto  : r.roll_count_auto,
+    isManualMeter  : !!r.is_manual_meter,
+    isManualRoll   : !!r.is_manual_roll,
+    status         : r.status,
+    isRecombo      : !!r.is_recombo,
+    parentPqsCode  : r.parent_pqs_code,
+    pokCount       : r.pok_count,
+    orderCount     : r.order_count,
+    totalExpectedQty: r.total_expected_qty,
+    totalOrderQty  : r.total_order_qty,
+    totalShortage  : r.total_shortage,
+    shortageCount  : r.shortage_count,
+    surplusCount   : r.surplus_count,
+    exactCount     : r.exact_count,
+    note           : r.note || '',
+    createdBy      : r.created_by,
+    createdAt      : r.created_at,
+    confirmedAt    : r.confirmed_at,
+    updatedAt      : r.updated_at,
+  }
+}
+
+// 디테일 행 → 응답 객체
+function _pqsDetailRow(r: any) {
+  if (!r) return null
+  return {
+    id            : r.id,
+    pqsCode       : r.pqs_code,
+    seonCode      : r.seon_code,
+    seqNo         : r.seq_no,
+    sapOrderNo    : r.sap_order_no,
+    sapItemNo     : r.sap_item_no,
+    customerName  : r.customer_name,
+    paperWidth    : r.paper_width,
+    realWidth     : r.real_width,
+    paperHeight   : r.paper_height,
+    orderQtyR     : r.order_qty_r,
+    pokCount      : r.pok_count,
+    unit          : r.unit,
+    paperTypeCode : r.paper_type_code,
+    meterVal      : r.meter_val,
+    rollCount     : r.roll_count,
+    isIndividual  : !!r.is_individual,
+    sheetsPerUnit : r.sheets_per_unit,
+    expectedQty   : r.expected_qty,
+    shortageQty   : r.shortage_qty,
+    judgment      : r.judgment,
+    widthMismatch : !!r.width_mismatch,
+    widthExpected : r.width_expected,
+    formulaId     : r.formula_id,
+    formulaConstants: _jsonParse(r.formula_constants, {}),
+    formulaVersion: r.formula_version,
+    note          : r.note || '',
+    createdAt     : r.created_at,
+    updatedAt     : r.updated_at,
+  }
+}
+
+// Sheet 조합 예상수량 계산 (계산식 상수 기반)
+function _calcExpectedQty(
+  meterVal: number,   // I: 미터수(m)
+  paperHeight: number, // E: 지장(mm)
+  pokCount: number,   // H: 폭수
+  rollCount: number,  // J: 반영롤수
+  constants: any      // {reams_per_unit:500, mm_per_m:1000}
+): number {
+  const rpU = Number(constants?.reams_per_unit || 500)
+  const mmM = Number(constants?.mm_per_m       || 1000)
+  if (!paperHeight || !rpU) return 0
+  // 매수 = (I × 1000) / E
+  // 예상수량(R) = 매수 / 500 × H × J
+  return (meterVal * mmM / paperHeight / rpU) * pokCount * rollCount
+}
+
+// 판정
+function _pqsJudgment(shortageQty: number): string {
+  if (shortageQty < -0.001) return 'shortage'
+  if (shortageQty >  0.001) return 'surplus'
+  return 'exact'
+}
+
+// ─────────────────────────────────────────────────────────────
+// 1. 계산식 마스터 CRUD
+// ─────────────────────────────────────────────────────────────
+
+// 전체 계산식 목록
+app.get('/klean-aps-api/pqs/formulas', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const rows = await db.prepare(
+      'SELECT * FROM pqs_formula_master ORDER BY combo_type, version DESC'
+    ).all()
+    return c.json({ success: true, formulas: (rows.results||[]).map(_pqsFormulaRow) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// 특정 조합유형의 활성 계산식
+app.get('/klean-aps-api/pqs/formulas/:comboType/active', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const ct = c.req.param('comboType')
+  try {
+    const row = await db.prepare(
+      'SELECT * FROM pqs_formula_master WHERE combo_type=? AND is_active=1 ORDER BY version DESC LIMIT 1'
+    ).bind(ct).first()
+    return c.json({ success: true, formula: _pqsFormulaRow(row) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// 계산식 등록 (신규 버전)
+app.post('/klean-aps-api/pqs/formulas', async (c) => {
+  const db   = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body = await c.req.json()
+    const now  = _pqsNow()
+    const ct   = body.comboType || 'sheet'
+    // 기존 활성 버전 비활성화
+    await db.prepare(
+      'UPDATE pqs_formula_master SET is_active=0, valid_to=?, updated_at=? WHERE combo_type=? AND is_active=1'
+    ).bind(now.substring(0,10), now, ct).run()
+    // 현재 최대 버전 조회
+    const maxVer: any = await db.prepare(
+      'SELECT MAX(version) as mv FROM pqs_formula_master WHERE combo_type=?'
+    ).bind(ct).first()
+    const newVer = ((maxVer?.mv as number) || 0) + 1
+    const r = await db.prepare(`
+      INSERT INTO pqs_formula_master
+        (combo_type, formula_name, formula_expr, variables, constants,
+         decimal_places, version, valid_from, valid_to, is_active, note, created_by, created_at, updated_at)
+      VALUES (?,?,?,?,?, ?,?,?,NULL,1,?,?,?,?)
+    `).bind(
+      ct, body.formulaName||'', body.formulaExpr||'',
+      JSON.stringify(body.variables||[]), JSON.stringify(body.constants||{}),
+      body.decimalPlaces ?? 2, newVer,
+      body.validFrom || now.substring(0,10),
+      body.note || '', body.createdBy || '사용자', now, now
+    ).run()
+    const newRow = await db.prepare('SELECT * FROM pqs_formula_master WHERE id=?').bind(r.meta.last_row_id).first()
+    return c.json({ success: true, formula: _pqsFormulaRow(newRow) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// 계산식 수정
+app.put('/klean-aps-api/pqs/formulas/:id', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const id = Number(c.req.param('id'))
+  try {
+    const body = await c.req.json()
+    const now  = _pqsNow()
+    await db.prepare(`
+      UPDATE pqs_formula_master
+      SET formula_name=?, formula_expr=?, variables=?, constants=?,
+          decimal_places=?, is_active=?, note=?, updated_at=?
+      WHERE id=?
+    `).bind(
+      body.formulaName, body.formulaExpr,
+      JSON.stringify(body.variables||[]), JSON.stringify(body.constants||{}),
+      body.decimalPlaces ?? 2, body.isActive ? 1 : 0,
+      body.note||'', now, id
+    ).run()
+    const row = await db.prepare('SELECT * FROM pqs_formula_master WHERE id=?').bind(id).first()
+    return c.json({ success: true, formula: _pqsFormulaRow(row) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 2. 생산수량 시뮬레이션 목록 조회
+// ─────────────────────────────────────────────────────────────
+app.get('/klean-aps-api/pqs/sims', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const ct     = c.req.query('comboType') || ''
+  const status = c.req.query('status')    || ''
+  const limit  = Number(c.req.query('limit') || 100)
+  try {
+    let sql = 'SELECT * FROM pqs_sim_header WHERE 1=1'
+    const binds: any[] = []
+    if (ct)     { sql += ' AND combo_type=?'; binds.push(ct) }
+    if (status) { sql += ' AND status=?';     binds.push(status) }
+    sql += ' ORDER BY created_at DESC LIMIT ?'
+    binds.push(limit)
+    const rows = await db.prepare(sql).bind(...binds).all()
+    return c.json({ success: true, sims: (rows.results||[]).map(_pqsHeaderRow) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// 특정 PQS 헤더 + 디테일 조회
+app.get('/klean-aps-api/pqs/sims/:pqsCode', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const code = c.req.param('pqsCode')
+  try {
+    const hRow = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(code).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    const dRows = await db.prepare(
+      'SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no'
+    ).bind(code).all()
+    const hist = await db.prepare(
+      'SELECT * FROM pqs_var_history WHERE pqs_code=? ORDER BY modified_at DESC'
+    ).bind(code).all()
+    return c.json({
+      success : true,
+      header  : _pqsHeaderRow(hRow),
+      details : (dRows.results||[]).map(_pqsDetailRow),
+      history : (hist.results||[]).map((r:any) => ({
+        id           : r.id,
+        pqsCode      : r.pqs_code,
+        detailId     : r.detail_id,
+        fieldName    : r.field_name,
+        oldVal       : r.old_val,
+        newVal       : r.new_val,
+        autoSuggested: r.auto_suggested,
+        modifiedBy   : r.modified_by,
+        modifiedAt   : r.modified_at,
+        reason       : r.reason,
+        judgmentBefore: r.judgment_before,
+        judgmentAfter : r.judgment_after,
+      })),
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 3. 지폭조합 확정 세션에서 생산수량 시뮬레이션 신규 생성
+//    POST /pqs/sims/from-sim-session
+//    body: { simCode, detailId? }  → 해당 세션의 Sheet 조합 라인 목록으로 PQS 생성
+// ─────────────────────────────────────────────────────────────
+app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const body     = await c.req.json()
+    const simCode  = body.simCode as string
+    const detailId = body.detailId ? Number(body.detailId) : null
+
+    if (!simCode) return c.json({ success: false, message: 'simCode 필수' }, 400)
+
+    // 지폭조합 헤더 조회
+    const hRow: any = await db.prepare(
+      'SELECT * FROM aps_sim_sessions WHERE sim_code=?'
+    ).bind(simCode).first()
+    if (!hRow) return c.json({ success: false, message: '지폭조합 세션 없음' }, 404)
+    if (hRow.status !== 'CONFIRMED') return c.json({ success: false, message: '확정된 세션만 가능' }, 400)
+
+    // 디테일 목록 (단일 또는 전체)
+    let dRows: any[]
+    if (detailId) {
+      const r: any = await db.prepare(
+        'SELECT * FROM aps_sim_session_details WHERE id=? AND sim_code=?'
+      ).bind(detailId, simCode).first()
+      dRows = r ? [r] : []
+    } else {
+      const rs = await db.prepare(
+        'SELECT * FROM aps_sim_session_details WHERE sim_code=? ORDER BY seq_no'
+      ).bind(simCode).all()
+      dRows = rs.results || []
+    }
+    if (!dRows.length) return c.json({ success: false, message: '디테일 없음' }, 404)
+
+    // 조합유형 확인 (Sheet만)
+    const comboType = (hRow.combo_type || 'sheet') as string
+
+    // 활성 계산식 조회
+    const fRow: any = await db.prepare(
+      'SELECT * FROM pqs_formula_master WHERE combo_type=? AND is_active=1 ORDER BY version DESC LIMIT 1'
+    ).bind(comboType).first()
+
+    const formulaId      = fRow?.id || null
+    const formulaVer     = fRow?.version || null
+    const formulaConst   = fRow ? _jsonParse(fRow.constants, {}) : {}
+    const formulaConstStr= JSON.stringify(formulaConst)
+
+    const now = _pqsNow()
+
+    // PQS 코드 채번 (PQS-YYYYMMDD-NNNN)
+    const dateStr = now.substring(0,10).replace(/-/g,'')
+    const cntRow: any = await db.prepare(
+      "SELECT COUNT(*) as cnt FROM pqs_sim_header WHERE pqs_code LIKE ?"
+    ).bind(`PQS-${dateStr}-%`).first()
+    const seq = String(((cntRow?.cnt as number)||0) + 1).padStart(4,'0')
+    const pqsCode = `PQS-${dateStr}-${seq}`
+
+    // 첫 번째 디테일에서 공통 변수 추정 (prodLen = meter_val 초기값)
+    const firstOd = (() => {
+      try { return JSON.parse(dRows[0].order_details || '[]') } catch { return [] }
+    })()
+    const autoMeter = firstOd.length > 0 && firstOd[0].prodLen != null
+      ? Number(firstOd[0].prodLen) : 7000
+    const autoRoll  = 1
+
+    // 헤더 INSERT
+    await db.prepare(`
+      INSERT INTO pqs_sim_header
+        (pqs_code, sim_code, detail_id, combo_type, formula_id, formula_version, formula_constants,
+         machine_no, basis_weight, paper_type_code, jumbo_width, loss_rate,
+         meter_val, roll_count, meter_auto, roll_count_auto,
+         is_manual_meter, is_manual_roll, status, is_recombo, parent_pqs_code,
+         pok_count, order_count, total_expected_qty, total_order_qty, total_shortage,
+         shortage_count, surplus_count, exact_count, note,
+         created_by, created_at, confirmed_at, updated_at)
+      VALUES (?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, 0,0,'DRAFT',0,NULL, ?,?,0,0,0, 0,0,0,'', ?,?,NULL,?)
+    `).bind(
+      pqsCode, simCode, detailId,
+      comboType, formulaId, formulaVer, formulaConstStr,
+      hRow.machine_no||'', hRow.basis_weight||0,
+      dRows[0].paper_type_code||'',
+      dRows[0].jumbo_width||0, dRows[0].loss_rate||0,
+      autoMeter, autoRoll, autoMeter, autoRoll,
+      dRows[0].pok_count||0, dRows.length,
+      '사용자', now, now
+    ).run()
+
+    // 디테일 INSERT — 각 조합 라인(order_details 내 각 오더)을 세선코드로 매핑
+    let seqNo = 0
+    const detailStmts: any[] = []
+    for (const d of dRows) {
+      const odList: any[] = (() => {
+        try { return JSON.parse(d.order_details || '[]') } catch { return [] }
+      })()
+      const seqBase = d.seq_no  // 조합 번호 (e.g. 1)
+      for (let i = 0; i < odList.length; i++) {
+        const od = odList[i]
+        seqNo++
+        // 세선코드: S-YYYY-MM-DD-NNNN#N
+        const headCode    = simCode             // e.g. S-2026-10-20-0001
+        const detailCode  = `#${seqBase}`       // e.g. #1
+        const seonCode    = `${headCode}${detailCode}`
+
+        const paperWidth  = Number(od.paperWidth  || 0)
+        const pokCount    = Number(d.pok_count    || 1)
+        const bw          = Number(od.basisWeight || d.basis_weight || 0)
+
+        // 실지폭 — 가능하면 jumbo_width 사용, 없으면 규칙 계산
+        const realWidth   = d.jumbo_width ? Number(d.jumbo_width) : 0
+        const mimiMm      = Number(formulaConst?.mimi_mm || 30)
+        const expectedRealWidth = pokCount <= 1
+          ? paperWidth
+          : paperWidth * pokCount + mimiMm
+        const widthMismatch = realWidth > 0 && Math.abs(realWidth - expectedRealWidth) > 1 ? 1 : 0
+
+        // 지장(E) — order_details에 없으면 0 (Sheet 주문의 세로 치수)
+        // order_details에는 paperHeight가 없을 수 있음 → 일단 0으로 저장 (사용자가 입력해야 함)
+        // ※ 실제로는 판매오더에 지장(paper_height) 컬럼이 있어야 함 — 추후 연동
+        const paperHeight  = Number(od.paperHeight || 0)
+        const orderQtyR    = Number(od.orderQtyR ?? od.orderQtyKg ?? od.orderQtyTon ?? 0)
+        const unit         = od.unit || 'R'
+
+        // 예상수량 계산 (계산식 미등록 시 0)
+        let expectedQty = 0, sheetsPerUnit = 0
+        if (fRow && paperHeight > 0) {
+          sheetsPerUnit = autoMeter * Number(formulaConst?.mm_per_m||1000) / paperHeight
+          expectedQty   = _calcExpectedQty(autoMeter, paperHeight, pokCount, autoRoll, formulaConst)
+        }
+        const shortageQty = expectedQty - orderQtyR
+        const judgment    = paperHeight > 0 ? _pqsJudgment(shortageQty) : 'exact'
+
+        detailStmts.push(db.prepare(`
+          INSERT INTO pqs_sim_detail
+            (pqs_code, seon_code, seq_no, sap_order_no, sap_item_no, customer_name,
+             paper_width, real_width, paper_height, order_qty_r, pok_count, unit, paper_type_code,
+             meter_val, roll_count, is_individual,
+             sheets_per_unit, expected_qty, shortage_qty, judgment,
+             width_mismatch, width_expected, formula_id, formula_constants, formula_version,
+             note, created_at, updated_at)
+          VALUES (?,?,?,?,?,?, ?,?,?,?,?,?,?, NULL,NULL,0, ?,?,?,?, ?,?,?,?,?, '',?,?)
+        `).bind(
+          pqsCode, seonCode, seqNo,
+          od.sapOrderNo||'', od.sapItemNo||'', od.customerName||'',
+          paperWidth, realWidth, paperHeight, orderQtyR, pokCount, unit,
+          od.paperTypeCode||d.paper_type_code||'',
+          paperHeight > 0 ? sheetsPerUnit : null,
+          paperHeight > 0 ? expectedQty   : null,
+          paperHeight > 0 ? shortageQty   : null,
+          judgment,
+          widthMismatch, expectedRealWidth,
+          formulaId, formulaConstStr, formulaVer,
+          now, now
+        ))
+      }
+    }
+    if (detailStmts.length > 0) await db.batch(detailStmts)
+
+    // 헤더 집계 업데이트
+    await _pqsUpdateHeaderStats(db, pqsCode, autoMeter, autoRoll, formulaConst)
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    return c.json({
+      success  : true,
+      pqsCode,
+      header   : _pqsHeaderRow(newH),
+      details  : (newD.results||[]).map(_pqsDetailRow),
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// 헤더 통계 재집계 헬퍼
+async function _pqsUpdateHeaderStats(
+  db: D1Database, pqsCode: string, meterVal: number, rollCount: number, consts: any
+) {
+  const now     = _pqsNow()
+  const dRows   = await db.prepare(
+    'SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no'
+  ).bind(pqsCode).all()
+  const details: any[] = dRows.results || []
+
+  let totalExp = 0, totalOrd = 0, totalShort = 0
+  let shortCnt = 0, surpCnt = 0, exaCnt = 0
+  for (const d of details) {
+    const ph = Number(d.paper_height || 0)
+    const pk = Number(d.pok_count || 1)
+    const m  = d.meter_val  != null ? Number(d.meter_val)  : meterVal
+    const r  = d.roll_count != null ? Number(d.roll_count) : rollCount
+    const oqr= Number(d.order_qty_r || 0)
+    let eq = 0
+    if (ph > 0) {
+      eq = _calcExpectedQty(m, ph, pk, r, consts)
+    }
+    const sq = ph > 0 ? eq - oqr : 0
+    const jg = ph > 0 ? _pqsJudgment(sq) : 'exact'
+    totalExp   += eq
+    totalOrd   += oqr
+    totalShort += sq
+    if (jg==='shortage') shortCnt++
+    else if (jg==='surplus') surpCnt++
+    else exaCnt++
+  }
+  await db.prepare(`
+    UPDATE pqs_sim_header
+    SET total_expected_qty=?, total_order_qty=?, total_shortage=?,
+        shortage_count=?, surplus_count=?, exact_count=?, order_count=?, updated_at=?
+    WHERE pqs_code=?
+  `).bind(
+    totalExp, totalOrd, totalShort,
+    shortCnt, surpCnt, exaCnt, details.length,
+    now, pqsCode
+  ).run()
+}
+
+// ─────────────────────────────────────────────────────────────
+// 4. 미터수·반영롤수 수동 수정 (헤더 공통 업데이트 + 재계산)
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/vars', async (c) => {
+  const db      = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const body     = await c.req.json()
+    const now      = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+
+    const consts = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+
+    const newMeter = body.meterVal  != null ? Number(body.meterVal)  : Number(hRow.meter_val)
+    const newRoll  = body.rollCount != null ? Number(body.rollCount) : Number(hRow.roll_count)
+    const reason   = body.reason || ''
+    const modBy    = body.modifiedBy || '사용자'
+
+    // 검증
+    if (newMeter <= 0)          return c.json({ success: false, message: '미터수는 0보다 커야 합니다' }, 400)
+    if (!Number.isInteger(newRoll) || newRoll < 1) return c.json({ success: false, message: '반영롤수는 1 이상 정수' }, 400)
+
+    const histStmts: any[] = []
+
+    // 미터수 변경 이력
+    if (body.meterVal != null && Number(body.meterVal) !== Number(hRow.meter_val)) {
+      histStmts.push(db.prepare(`
+        INSERT INTO pqs_var_history
+          (pqs_code, detail_id, field_name, old_val, new_val, auto_suggested,
+           modified_by, modified_at, reason, judgment_before, judgment_after)
+        VALUES (?,NULL,'meter_val',?,?,?, ?,?,?,NULL,NULL)
+      `).bind(pqsCode, hRow.meter_val, newMeter, hRow.meter_auto, modBy, now, reason))
+    }
+    // 반영롤수 변경 이력
+    if (body.rollCount != null && Number(body.rollCount) !== Number(hRow.roll_count)) {
+      histStmts.push(db.prepare(`
+        INSERT INTO pqs_var_history
+          (pqs_code, detail_id, field_name, old_val, new_val, auto_suggested,
+           modified_by, modified_at, reason, judgment_before, judgment_after)
+        VALUES (?,NULL,'roll_count',?,?,?, ?,?,?,NULL,NULL)
+      `).bind(pqsCode, hRow.roll_count, newRoll, hRow.roll_count_auto, modBy, now, reason))
+    }
+    if (histStmts.length > 0) await db.batch(histStmts)
+
+    // 헤더 업데이트
+    const isManualMeter = newMeter !== Number(hRow.meter_auto) ? 1 : 0
+    const isManualRoll  = newRoll  !== Number(hRow.roll_count_auto) ? 1 : 0
+    await db.prepare(`
+      UPDATE pqs_sim_header
+      SET meter_val=?, roll_count=?, is_manual_meter=?, is_manual_roll=?, updated_at=?
+      WHERE pqs_code=?
+    `).bind(newMeter, newRoll, isManualMeter, isManualRoll, now, pqsCode).run()
+
+    // 디테일 재계산 (개별 적용이 아닌 공통 라인만)
+    const dRows = await db.prepare(
+      'SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no'
+    ).bind(pqsCode).all()
+    const recalcStmts: any[] = []
+    const alerts: any[] = []
+    for (const d of (dRows.results||[]) as any[]) {
+      if (d.is_individual) continue  // 개별값 적용 라인 제외
+      const ph  = Number(d.paper_height || 0)
+      const pk  = Number(d.pok_count    || 1)
+      const oqr = Number(d.order_qty_r  || 0)
+      const oldJ = d.judgment
+      if (ph <= 0) continue
+      const sheets = newMeter * Number(consts?.mm_per_m||1000) / ph
+      const eq     = _calcExpectedQty(newMeter, ph, pk, newRoll, consts)
+      const sq     = eq - oqr
+      const newJ   = _pqsJudgment(sq)
+      if (oldJ !== newJ) alerts.push({ seonCode: d.seon_code, before: oldJ, after: newJ })
+      recalcStmts.push(db.prepare(`
+        UPDATE pqs_sim_detail
+        SET sheets_per_unit=?, expected_qty=?, shortage_qty=?, judgment=?, updated_at=?
+        WHERE id=?
+      `).bind(sheets, eq, sq, newJ, now, d.id))
+    }
+    if (recalcStmts.length > 0) await db.batch(recalcStmts)
+
+    // 헤더 통계 재집계
+    await _pqsUpdateHeaderStats(db, pqsCode, newMeter, newRoll, consts)
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    return c.json({
+      success : true,
+      header  : _pqsHeaderRow(newH),
+      details : (newD.results||[]).map(_pqsDetailRow),
+      alerts,  // 판정 변경 알림
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 5. 개별 라인 미터수·반영롤수 수정
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/details/:detailId/vars', async (c) => {
+  const db      = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode  = c.req.param('pqsCode')
+  const detailId = Number(c.req.param('detailId'))
+  try {
+    const body = await c.req.json()
+    const now  = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const dRow: any = await db.prepare('SELECT * FROM pqs_sim_detail WHERE id=? AND pqs_code=?').bind(detailId, pqsCode).first()
+    if (!hRow || !dRow) return c.json({ success: false, message: '없음' }, 404)
+
+    const consts   = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    const newMeter = body.meterVal  != null ? Number(body.meterVal)  : (dRow.meter_val  ?? Number(hRow.meter_val))
+    const newRoll  = body.rollCount != null ? Number(body.rollCount) : (dRow.roll_count ?? Number(hRow.roll_count))
+    const reason   = body.reason || ''
+    const modBy    = body.modifiedBy || '사용자'
+
+    if (newMeter <= 0)          return c.json({ success: false, message: '미터수는 0보다 커야 합니다' }, 400)
+    if (!Number.isInteger(newRoll)||newRoll<1) return c.json({ success: false, message: '반영롤수는 1 이상 정수' }, 400)
+
+    const histStmts: any[] = []
+    const oldMeter = dRow.meter_val  ?? Number(hRow.meter_val)
+    const oldRoll  = dRow.roll_count ?? Number(hRow.roll_count)
+    if (newMeter !== oldMeter) {
+      histStmts.push(db.prepare(`
+        INSERT INTO pqs_var_history (pqs_code,detail_id,field_name,old_val,new_val,auto_suggested,modified_by,modified_at,reason,judgment_before,judgment_after)
+        VALUES (?,?,'meter_val',?,?,?,?,?,?,?,NULL)
+      `).bind(pqsCode, detailId, oldMeter, newMeter, hRow.meter_auto, modBy, now, reason, dRow.judgment))
+    }
+    if (newRoll !== oldRoll) {
+      histStmts.push(db.prepare(`
+        INSERT INTO pqs_var_history (pqs_code,detail_id,field_name,old_val,new_val,auto_suggested,modified_by,modified_at,reason,judgment_before,judgment_after)
+        VALUES (?,?,'roll_count',?,?,?,?,?,?,?,NULL)
+      `).bind(pqsCode, detailId, oldRoll, newRoll, hRow.roll_count_auto, modBy, now, reason, dRow.judgment))
+    }
+    if (histStmts.length > 0) await db.batch(histStmts)
+
+    const ph  = Number(dRow.paper_height || 0)
+    const pk  = Number(dRow.pok_count    || 1)
+    const oqr = Number(dRow.order_qty_r  || 0)
+    let sheets = null, eq = null, sq = null, jg = dRow.judgment
+    if (ph > 0) {
+      sheets = newMeter * Number(consts?.mm_per_m||1000) / ph
+      eq     = _calcExpectedQty(newMeter, ph, pk, newRoll, consts)
+      sq     = eq - oqr
+      jg     = _pqsJudgment(sq)
+    }
+    // 이력의 judgment_after 업데이트
+    if (histStmts.length > 0 && jg !== dRow.judgment) {
+      await db.prepare(`UPDATE pqs_var_history SET judgment_after=? WHERE pqs_code=? AND detail_id=? AND modified_at=?`)
+        .bind(jg, pqsCode, detailId, now).run()
+    }
+
+    await db.prepare(`
+      UPDATE pqs_sim_detail
+      SET meter_val=?, roll_count=?, is_individual=1, sheets_per_unit=?, expected_qty=?, shortage_qty=?, judgment=?, updated_at=?
+      WHERE id=?
+    `).bind(newMeter, newRoll, sheets, eq, sq, jg, now, detailId).run()
+
+    await _pqsUpdateHeaderStats(db, pqsCode, Number(hRow.meter_val), Number(hRow.roll_count), consts)
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    return c.json({
+      success: true,
+      header : _pqsHeaderRow(newH),
+      details: (newD.results||[]).map(_pqsDetailRow),
+      alert  : jg !== dRow.judgment ? { seonCode: dRow.seon_code, before: dRow.judgment, after: jg } : null,
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 6. 자동 제안값으로 되돌리기
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/reset-vars', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const now   = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    const autoM = Number(hRow.meter_auto)
+    const autoR = Number(hRow.roll_count_auto)
+    const consts = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+
+    await db.prepare(`
+      UPDATE pqs_sim_header
+      SET meter_val=?, roll_count=?, is_manual_meter=0, is_manual_roll=0, updated_at=?
+      WHERE pqs_code=?
+    `).bind(autoM, autoR, now, pqsCode).run()
+
+    // 개별 적용 라인도 초기화
+    await db.prepare(
+      'UPDATE pqs_sim_detail SET meter_val=NULL, roll_count=NULL, is_individual=0, updated_at=? WHERE pqs_code=?'
+    ).bind(now, pqsCode).run()
+
+    // 전체 재계산
+    const dRows = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    const stmts: any[] = []
+    for (const d of (dRows.results||[]) as any[]) {
+      const ph = Number(d.paper_height||0); const pk = Number(d.pok_count||1); const oqr = Number(d.order_qty_r||0)
+      if (ph <= 0) continue
+      const sheets = autoM * Number(consts?.mm_per_m||1000) / ph
+      const eq = _calcExpectedQty(autoM, ph, pk, autoR, consts)
+      const sq = eq - oqr
+      const jg = _pqsJudgment(sq)
+      stmts.push(db.prepare('UPDATE pqs_sim_detail SET sheets_per_unit=?,expected_qty=?,shortage_qty=?,judgment=?,updated_at=? WHERE id=?')
+        .bind(sheets, eq, sq, jg, now, d.id))
+    }
+    if (stmts.length>0) await db.batch(stmts)
+    await _pqsUpdateHeaderStats(db, pqsCode, autoM, autoR, consts)
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    return c.json({ success: true, header: _pqsHeaderRow(newH), details: (newD.results||[]).map(_pqsDetailRow) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 7. 저장 (DRAFT → SAVED)
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/save', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const now = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+
+    // 정합성 검증: 세선코드 → 지폭조합 참조 확인
+    const simRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code=?').bind(hRow.sim_code).first()
+    if (!simRow) return c.json({ success: false, message: '참조 지폭조합 세션 없음' }, 400)
+
+    await db.prepare("UPDATE pqs_sim_header SET status='SAVED', updated_at=? WHERE pqs_code=?")
+      .bind(now, pqsCode).run()
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    return c.json({ success: true, header: _pqsHeaderRow(newH) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 8. 확정 (SAVED → CONFIRMED)
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/confirm', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const now   = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    if (hRow.status === 'CONFIRMED') return c.json({ success: false, message: '이미 확정됨' }, 400)
+
+    const consts = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    // 재계산 검증
+    const dRows = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    for (const d of (dRows.results||[]) as any[]) {
+      const ph = Number(d.paper_height||0); if (ph<=0) continue
+      const m  = d.meter_val  != null ? Number(d.meter_val)  : Number(hRow.meter_val)
+      const r  = d.roll_count != null ? Number(d.roll_count) : Number(hRow.roll_count)
+      const pk = Number(d.pok_count||1)
+      const eq = _calcExpectedQty(m, ph, pk, r, consts)
+      const diff = Math.abs(eq - Number(d.expected_qty||0))
+      if (diff > 0.01) return c.json({ success: false, message: `${d.seon_code}: 예상수량 재계산 불일치 (DB:${Number(d.expected_qty).toFixed(2)}, 계산:${eq.toFixed(2)})` }, 400)
+    }
+
+    await db.prepare("UPDATE pqs_sim_header SET status='CONFIRMED', confirmed_at=?, updated_at=? WHERE pqs_code=?")
+      .bind(now, now, pqsCode).run()
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    return c.json({ success: true, header: _pqsHeaderRow(newH) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 9. 확정 취소 (DELETE)
+// ─────────────────────────────────────────────────────────────
+app.delete('/klean-aps-api/pqs/sims/:pqsCode', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    if (!confirm) {} // Cloudflare Workers에서는 사용자 확인 불가 → 클라이언트에서 confirm 처리
+    await db.batch([
+      db.prepare('DELETE FROM pqs_var_history WHERE pqs_code=?').bind(pqsCode),
+      db.prepare('DELETE FROM pqs_sim_detail WHERE pqs_code=?').bind(pqsCode),
+      db.prepare('DELETE FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode),
+    ])
+    return c.json({ success: true, message: `${pqsCode} 삭제 완료` })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 10. 재조합 후보 생성
+//     POST /pqs/sims/:pqsCode/recombine-candidates
+// ─────────────────────────────────────────────────────────────
+app.post('/klean-aps-api/pqs/sims/:pqsCode/recombine-candidates', async (c) => {
+  const db      = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+
+    // 부족 라인 조회
+    const shortDRows = await db.prepare(
+      "SELECT * FROM pqs_sim_detail WHERE pqs_code=? AND judgment='shortage' ORDER BY shortage_qty"
+    ).bind(pqsCode).all()
+    const shortLines: any[] = shortDRows.results || []
+    if (!shortLines.length) return c.json({ success: true, candidates: [], message: '부족 라인 없음' })
+
+    // 미배치 오더 조회 (aps_orders 테이블에서 할당되지 않은 오더)
+    // 같은 평량·지종 조건 필터
+    const bw = Number(hRow.basis_weight || 0)
+    const ptc = hRow.paper_type_code || ''
+    let unassignedSql = `
+      SELECT o.*, m.paper_height
+      FROM aps_orders o
+      LEFT JOIN aps_materials m ON o.material_code = m.material_code
+      WHERE o.status NOT IN ('CONFIRMED','CANCELLED')
+      AND o.basis_weight = ?
+    `
+    const binds: any[] = [bw]
+    if (ptc) { unassignedSql += ' AND o.paper_type_code=?'; binds.push(ptc) }
+    unassignedSql += ' LIMIT 50'
+
+    let unassigned: any[] = []
+    try {
+      const uRows = await db.prepare(unassignedSql).bind(...binds).all()
+      unassigned = uRows.results || []
+    } catch { unassigned = [] }
+
+    const consts = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    const meterVal  = Number(hRow.meter_val)
+    const rollCount = Number(hRow.roll_count)
+    const maxWidth  = 2200  // 기본 최대 합계지폭
+
+    // 총 부족량
+    const totalShortage = shortLines.reduce((s: number, d: any) => s + Math.abs(Number(d.shortage_qty||0)), 0)
+
+    // 후보 생성: 각 미배치 오더를 부족 라인과 조합
+    const candidates: any[] = []
+    for (const ua of unassigned) {
+      const uaWidth = Number(ua.paper_width || ua.paperWidth || 0)
+      const uaHeight= Number(ua.paper_height || 0)
+      const uaQty   = Number(ua.order_qty_r || ua.orderQtyR || 0)
+      const uaPok   = 1  // 기본 단폭
+      if (!uaWidth || !uaHeight || !uaQty) continue
+
+      const newWidth = Number(hRow.jumbo_width || 0) + uaWidth
+      if (newWidth > maxWidth) continue  // 합계지폭 초과
+
+      // 새 조합의 예상수량
+      const uaExpected = _calcExpectedQty(meterVal, uaHeight, uaPok, rollCount, consts)
+      const uaShortage = uaExpected - uaQty
+
+      // 기존 부족량과 비교해 충족률 계산
+      const fulfilledQty = Math.min(uaExpected, totalShortage)
+      const fulfillRate  = totalShortage > 0 ? (fulfilledQty / totalShortage * 100) : 0
+      const newLoss      = newWidth > 0 ? (1 - Number(hRow.jumbo_width||0) / newWidth) * 100 : Number(hRow.loss_rate||0)
+
+      candidates.push({
+        orderId      : ua.order_id || ua.id,
+        sapOrderNo   : ua.sap_order_no || ua.sapOrderNo || '',
+        sapItemNo    : ua.sap_item_no  || ua.sapItemNo  || '',
+        customerName : ua.customer_name|| '',
+        paperWidth   : uaWidth,
+        paperHeight  : uaHeight,
+        orderQtyR    : uaQty,
+        pokCount     : uaPok,
+        expectedQty  : Math.round(uaExpected * 100) / 100,
+        shortageQty  : Math.round(uaShortage * 100) / 100,
+        newJumboWidth: newWidth,
+        fulfillRate  : Math.round(fulfillRate * 100) / 100,
+        remainShortage: Math.max(0, totalShortage - fulfilledQty),
+        newLossRate  : Math.round(newLoss * 100) / 100,
+        priority     : fulfillRate * 100 - newLoss,  // 충족률 우선 → Loss 최소화
+      })
+    }
+
+    // 우선순위 정렬: 충족률 내림차순 → Loss 오름차순
+    candidates.sort((a, b) => b.priority - a.priority)
+    const top3 = candidates.slice(0, 3)
+
+    return c.json({
+      success     : true,
+      totalShortage: Math.round(totalShortage * 100) / 100,
+      shortLines  : shortLines.map(_pqsDetailRow),
+      candidates  : top3,
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 11. 재조합 실행 (새 PQS 생성)
+// ─────────────────────────────────────────────────────────────
+app.post('/klean-aps-api/pqs/sims/:pqsCode/recombine', async (c) => {
+  const db      = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const body  = await c.req.json()
+    const now   = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+
+    const consts = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    const meterVal  = Number(hRow.meter_val)
+    const rollCount = Number(hRow.roll_count)
+
+    // 새 PQS 코드 채번
+    const dateStr = now.substring(0,10).replace(/-/g,'')
+    const cntRow: any = await db.prepare(
+      "SELECT COUNT(*) as cnt FROM pqs_sim_header WHERE pqs_code LIKE ?"
+    ).bind(`PQS-${dateStr}-%`).first()
+    const seq2 = String(((cntRow?.cnt as number)||0) + 1).padStart(4,'0')
+    const newPqsCode = `PQS-${dateStr}-${seq2}`
+
+    // 기존 디테일 복사
+    const origD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    const addedOrders: any[] = body.addedOrders || []
+
+    // 헤더 INSERT (재조합)
+    await db.prepare(`
+      INSERT INTO pqs_sim_header
+        (pqs_code, sim_code, detail_id, combo_type, formula_id, formula_version, formula_constants,
+         machine_no, basis_weight, paper_type_code, jumbo_width, loss_rate,
+         meter_val, roll_count, meter_auto, roll_count_auto,
+         is_manual_meter, is_manual_roll, status, is_recombo, parent_pqs_code,
+         pok_count, order_count, total_expected_qty, total_order_qty, total_shortage,
+         shortage_count, surplus_count, exact_count, note,
+         created_by, created_at, confirmed_at, updated_at)
+      VALUES (?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, 0,0,'DRAFT',1,?, ?,?,0,0,0, 0,0,0,'재조합', ?,?,NULL,?)
+    `).bind(
+      newPqsCode, hRow.sim_code, hRow.detail_id,
+      hRow.combo_type, hRow.formula_id, hRow.formula_version, hRow.formula_constants,
+      hRow.machine_no, hRow.basis_weight, hRow.paper_type_code,
+      hRow.jumbo_width, hRow.loss_rate,
+      meterVal, rollCount, meterVal, rollCount,
+      pqsCode,  // parent_pqs_code
+      hRow.pok_count, ((origD.results||[]).length + addedOrders.length),
+      '사용자', now, now
+    ).run()
+
+    // 기존 디테일 복사
+    let newSeq = 0
+    const stmts: any[] = []
+    for (const d of (origD.results||[]) as any[]) {
+      newSeq++
+      stmts.push(db.prepare(`
+        INSERT INTO pqs_sim_detail
+          (pqs_code, seon_code, seq_no, sap_order_no, sap_item_no, customer_name,
+           paper_width, real_width, paper_height, order_qty_r, pok_count, unit, paper_type_code,
+           meter_val, roll_count, is_individual,
+           sheets_per_unit, expected_qty, shortage_qty, judgment,
+           width_mismatch, width_expected, formula_id, formula_constants, formula_version,
+           note, created_at, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).bind(
+        newPqsCode, d.seon_code, newSeq,
+        d.sap_order_no, d.sap_item_no, d.customer_name,
+        d.paper_width, d.real_width, d.paper_height, d.order_qty_r,
+        d.pok_count, d.unit, d.paper_type_code,
+        d.meter_val, d.roll_count, d.is_individual,
+        d.sheets_per_unit, d.expected_qty, d.shortage_qty, d.judgment,
+        d.width_mismatch, d.width_expected,
+        d.formula_id, d.formula_constants, d.formula_version,
+        '재조합', now, now
+      ))
+    }
+
+    // 추가 오더
+    for (const ao of addedOrders) {
+      newSeq++
+      const ph = Number(ao.paperHeight || 0)
+      const pk = Number(ao.pokCount || 1)
+      const oqr= Number(ao.orderQtyR || 0)
+      const seonCode = `${hRow.sim_code}#${newSeq}`
+      let sheets = null, eq = null, sq = null, jg = 'exact'
+      if (ph > 0) {
+        sheets = meterVal * Number(consts?.mm_per_m||1000) / ph
+        eq = _calcExpectedQty(meterVal, ph, pk, rollCount, consts)
+        sq = eq - oqr
+        jg = _pqsJudgment(sq)
+      }
+      const mimiMm = Number(consts?.mimi_mm||30)
+      const expRW = pk<=1 ? Number(ao.paperWidth||0) : Number(ao.paperWidth||0)*pk+mimiMm
+      stmts.push(db.prepare(`
+        INSERT INTO pqs_sim_detail
+          (pqs_code, seon_code, seq_no, sap_order_no, sap_item_no, customer_name,
+           paper_width, real_width, paper_height, order_qty_r, pok_count, unit, paper_type_code,
+           meter_val, roll_count, is_individual,
+           sheets_per_unit, expected_qty, shortage_qty, judgment,
+           width_mismatch, width_expected, formula_id, formula_constants, formula_version,
+           note, created_at, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,0,?,?,?,?,0,?,?,?,?,?,?,?)
+      `).bind(
+        newPqsCode, seonCode, newSeq,
+        ao.sapOrderNo||'', ao.sapItemNo||'', ao.customerName||'',
+        ao.paperWidth||0, expRW, ph, oqr, pk, ao.unit||'R', ao.paperTypeCode||'',
+        sheets, eq, sq, jg, expRW,
+        hRow.formula_id, hRow.formula_constants, hRow.formula_version,
+        '재조합 추가', now, now
+      ))
+    }
+    if (stmts.length > 0) await db.batch(stmts)
+    await _pqsUpdateHeaderStats(db, newPqsCode, meterVal, rollCount, consts)
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(newPqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(newPqsCode).all()
+    return c.json({
+      success    : true,
+      newPqsCode,
+      header     : _pqsHeaderRow(newH),
+      details    : (newD.results||[]).map(_pqsDetailRow),
+      originCode : pqsCode,
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 12. 지폭조합 확정 세션 목록 (PQS 생성 모달용)
+//     Sheet 조합만 우선 노출
+// ─────────────────────────────────────────────────────────────
+app.get('/klean-aps-api/pqs/source-sessions', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  try {
+    const comboType = c.req.query('comboType') || ''
+    let sql = "SELECT * FROM aps_sim_sessions WHERE status='CONFIRMED'"
+    const binds: any[] = []
+    if (comboType) { sql += ' AND combo_type=?'; binds.push(comboType) }
+    sql += ' ORDER BY confirmed_at DESC LIMIT 200'
+    const rows = await db.prepare(sql).bind(...binds).all()
+    return c.json({ success: true, sessions: (rows.results||[]).map(_dbRowToHeader) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 13. PQS 지장(paperHeight) 수동 입력 → 재계산
+// ─────────────────────────────────────────────────────────────
+app.patch('/klean-aps-api/pqs/sims/:pqsCode/details/:detailId/height', async (c) => {
+  const db      = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode  = c.req.param('pqsCode')
+  const detailId = Number(c.req.param('detailId'))
+  try {
+    const body = await c.req.json()
+    const ph   = Number(body.paperHeight || 0)
+    if (ph <= 0) return c.json({ success: false, message: '지장은 0보다 커야 합니다' }, 400)
+    const now   = _pqsNow()
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const dRow: any = await db.prepare('SELECT * FROM pqs_sim_detail WHERE id=? AND pqs_code=?').bind(detailId, pqsCode).first()
+    if (!hRow || !dRow) return c.json({ success: false, message: '없음' }, 404)
+    const consts    = _jsonParse(hRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    const m  = dRow.meter_val  != null ? Number(dRow.meter_val)  : Number(hRow.meter_val)
+    const r  = dRow.roll_count != null ? Number(dRow.roll_count) : Number(hRow.roll_count)
+    const pk = Number(dRow.pok_count || 1)
+    const oqr= Number(dRow.order_qty_r || 0)
+    const sheets = m * Number(consts?.mm_per_m||1000) / ph
+    const eq     = _calcExpectedQty(m, ph, pk, r, consts)
+    const sq     = eq - oqr
+    const jg     = _pqsJudgment(sq)
+    await db.prepare(
+      'UPDATE pqs_sim_detail SET paper_height=?, sheets_per_unit=?, expected_qty=?, shortage_qty=?, judgment=?, updated_at=? WHERE id=?'
+    ).bind(ph, sheets, eq, sq, jg, now, detailId).run()
+    await _pqsUpdateHeaderStats(db, pqsCode, Number(hRow.meter_val), Number(hRow.roll_count), consts)
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY seq_no').bind(pqsCode).all()
+    return c.json({ success: true, header: _pqsHeaderRow(newH), details: (newD.results||[]).map(_pqsDetailRow) })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ============================================================
 // UI
 // ============================================================
 // 빌드 시 Vite define으로 고정 주입되는 타임스탬프 (캐시 버스팅용)
@@ -6558,6 +7625,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div class="nav-item" id="nav-simulation"    onclick="goPage('simulation')">   <i class="fas fa-layer-group"></i>지폭조합 시뮬레이션</div>
     <div class="nav-item" id="nav-manual-combo"  onclick="goPage('manual-combo')"> <i class="fas fa-pencil-ruler"></i>지폭조합 수기등록</div>
     <div class="nav-item" id="nav-sim-history"   onclick="goPage('sim-history')">  <i class="fas fa-history"></i>지폭조합 조회</div>
+    <div class="nav-item" id="nav-prod-qty-sim"  onclick="goPage('prod-qty-sim')"> <i class="fas fa-calculator"></i>생산수량 시뮬레이션</div>
     <div class="nav-item" id="nav-jumbo-list"   onclick="goPage('jumbo-list')">  <i class="fas fa-scroll"></i>점보롤 생산오더</div>
 
     <div class="nav-group-title">생산오더 관리</div>
@@ -8149,7 +9217,144 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     </div>
 
   </div>
+
+  <!-- ══ 생산수량 계산식 마스터 섹션 ══ -->
+  <div style="padding:0 20px 20px;">
+    <div class="section-card" style="margin-top:0;border:1px solid #10b98155;border-radius:10px;padding:16px 20px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+        <i class="fas fa-calculator" style="color:#10b981;font-size:16px;"></i>
+        <b style="color:var(--text);font-size:14px;">생산수량 계산식 마스터</b>
+        <span style="font-size:11px;color:var(--text-faint);">조합유형별 계산식 등록·수정·버전관리</span>
+        <div style="flex:1;"></div>
+        <button onclick="pqsOpenFormulaEdit()" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:6px;border:1.5px solid #10b981;background:#052e1c;color:#10b981;cursor:pointer;">
+          <i class="fas fa-plus"></i> 새 계산식 등록
+        </button>
+        <button onclick="pqsLoadFormulas()" style="padding:5px 10px;font-size:11px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
+          <i class="fas fa-sync-alt"></i>
+        </button>
+      </div>
+
+      <!-- 조합유형별 등록 현황 배지 -->
+      <div id="pqs-formula-coverage" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+        <span style="font-size:11px;color:var(--text-faint);">등록 현황 로딩 중...</span>
+      </div>
+
+      <!-- 계산식 테이블 -->
+      <div style="overflow-x:auto;">
+        <table class="data-table" style="min-width:900px;font-size:12px;">
+          <thead>
+            <tr>
+              <th class="center" style="width:40px;">ID</th>
+              <th style="width:80px;">조합유형</th>
+              <th style="min-width:150px;">계산식명</th>
+              <th style="min-width:200px;">계산식</th>
+              <th style="min-width:160px;">상수값</th>
+              <th class="center" style="width:50px;">버전</th>
+              <th style="width:90px;">적용시작일</th>
+              <th class="center" style="width:55px;">상태</th>
+              <th class="center" style="width:70px;">관리</th>
+            </tr>
+          </thead>
+          <tbody id="pqs-formula-tbody">
+            <tr><td colspan="9" class="empty-state">로딩 중...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px;font-size:10px;color:var(--text-faint);">
+        <i class="fas fa-info-circle"></i> 계산식 변경 시 새 버전이 추가되고 기존 버전은 비활성화됩니다. 기존 산출 결과는 산출 시점의 버전이 그대로 유지됩니다.
+      </div>
+    </div>
+  </div>
+
 </div><!-- /page-constraint -->
+
+<!-- ══ 생산수량 계산식 편집 모달 ══ -->
+<div id="pqs-formula-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1400;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;border:1px solid #10b98155;width:640px;max-width:95vw;max-height:88vh;display:flex;flex-direction:column;">
+    <div style="padding:13px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <i class="fas fa-calculator" style="color:#10b981;"></i>
+      <b style="color:var(--text);" id="pqs-formula-modal-title">계산식 등록</b>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCloseFormulaModal()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+      <input type="hidden" id="pqs-formula-edit-id" value="">
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">조합유형</label>
+          <select id="pqs-formula-combo-type" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+            <option value="sheet">Sheet 조합</option>
+            <option value="roll">Roll 조합</option>
+            <option value="mixed">Roll+Sheet 조합</option>
+            <option value="exc">예외조합</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">계산식명</label>
+          <input id="pqs-formula-name" type="text" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;" placeholder="예: Sheet 조합 표준 계산식 v2">
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">
+          계산식 <span style="font-size:10px;font-weight:400;">(변수명 사용 — E:지장, F:오더수량, H:폭수, I:미터수, J:반영롤수)</span>
+        </label>
+        <input id="pqs-formula-expr" type="text" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;font-family:monospace;" placeholder="(I * mm_per_m / E / reams_per_unit) * H * J">
+        <div style="font-size:10px;color:var(--text-faint);margin-top:4px;">Sheet 조합 기본: (I × mm_per_m / E / reams_per_unit) × H × J</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">연당 매수 (reams_per_unit)</label>
+          <input id="pqs-formula-const-rpu" type="number" value="500" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">환산계수 (mm_per_m)</label>
+          <input id="pqs-formula-const-mpm" type="number" value="1000" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">미미(mm) (mimi_mm)</label>
+          <input id="pqs-formula-const-mimi" type="number" value="30" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">소수 자릿수</label>
+          <input id="pqs-formula-decimal" type="number" value="2" min="0" max="4" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+        </div>
+        <div>
+          <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">적용 시작일</label>
+          <input id="pqs-formula-valid-from" type="date" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;">
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:12px;font-weight:600;color:var(--text-faint);display:block;margin-bottom:4px;">비고</label>
+        <input id="pqs-formula-note" type="text" style="width:100%;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;" placeholder="계산식 변경 사유, 주의사항 등">
+      </div>
+
+      <!-- 검증 케이스 미리보기 -->
+      <div id="pqs-formula-preview" style="background:var(--bg-input);border-radius:7px;padding:10px 12px;border:1px solid var(--border);">
+        <div style="font-size:11px;font-weight:700;color:#10b981;margin-bottom:8px;"><i class="fas fa-check-circle"></i> 검증 케이스 미리보기 (Sheet 조합)</div>
+        <div style="font-size:11px;color:var(--text-faint);">상수값 입력 후 <b>검증</b> 버튼을 눌러 확인하세요.</div>
+        <div id="pqs-formula-preview-result" style="margin-top:6px;font-size:11px;"></div>
+      </div>
+    </div>
+
+    <div style="padding:10px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <button onclick="pqsVerifyFormula()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1.5px solid #38bdf8;background:#0c2333;color:#38bdf8;cursor:pointer;">
+        <i class="fas fa-calculator"></i> 검증 케이스 확인
+      </button>
+      <div style="flex:1;"></div>
+      <button onclick="pqsSaveFormula()" style="padding:7px 18px;font-size:12px;font-weight:700;border-radius:6px;border:none;background:#10b981;color:#fff;cursor:pointer;">
+        <i class="fas fa-save"></i> 저장
+      </button>
+      <button onclick="pqsCloseFormulaModal()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
+    </div>
+  </div>
+</div>
 
 <!-- ══════════════════════════════════════════
      지폭조합 시뮬레이션
@@ -9748,6 +10953,331 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
 </div><!-- /page-jumbo-list -->
 
+<!-- ══════════════ 생산수량 시뮬레이션 페이지 ══════════════ -->
+<div id="page-prod-qty-sim" style="display:none;height:100%;flex-direction:column;overflow:hidden;">
+  <!-- 상단 헤더 바 -->
+  <div style="padding:12px 20px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0;">
+    <div class="page-title"><i class="fas fa-calculator" style="color:#10b981;"></i>생산수량 시뮬레이션</div>
+    <span id="pqs-status-badge" style="font-size:11px;padding:2px 10px;border-radius:10px;background:#1e3a2f;color:#34d399;border:1px solid #34d39955;display:none;"></span>
+    <div style="flex:1;"></div>
+    <button onclick="pqsOpenSourceModal()" style="padding:6px 14px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #10b981;background:#052e1c;color:#10b981;cursor:pointer;">
+      <i class="fas fa-plus"></i> 지폭조합에서 불러오기
+    </button>
+    <button onclick="pqsResetView()" style="padding:6px 12px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
+      <i class="fas fa-undo"></i> 초기화
+    </button>
+  </div>
+
+  <!-- 조합유형 라디오 + 뷰 탭 -->
+  <div style="padding:8px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0;background:var(--bg-card);">
+    <!-- 조합유형 라디오 -->
+    <span style="font-size:11px;color:var(--text-faint);font-weight:600;"><i class="fas fa-filter" style="margin-right:4px;"></i>조합유형</span>
+    <label id="pqs-ctr-all-lbl"  style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;border:1.5px solid #6b7280;background:var(--bg-input);color:#9ca3af;transition:all .15s;">
+      <input type="radio" name="pqs-combo-type-radio" value="" checked onchange="pqsOnComboTypeRadio(this.value)" style="display:none;"> 전체
+    </label>
+    <label id="pqs-ctr-roll-lbl" style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;border:1.5px solid #6b7280;background:var(--bg-input);color:#9ca3af;transition:all .15s;">
+      <input type="radio" name="pqs-combo-type-radio" value="roll"  onchange="pqsOnComboTypeRadio(this.value)" style="display:none;"> Roll 조합
+    </label>
+    <label id="pqs-ctr-sheet-lbl" style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;border:1.5px solid #6b7280;background:var(--bg-input);color:#9ca3af;transition:all .15s;">
+      <input type="radio" name="pqs-combo-type-radio" value="sheet" onchange="pqsOnComboTypeRadio(this.value)" style="display:none;"> Sheet 조합
+    </label>
+    <label id="pqs-ctr-mixed-lbl" style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;border:1.5px solid #6b7280;background:var(--bg-input);color:#9ca3af;transition:all .15s;">
+      <input type="radio" name="pqs-combo-type-radio" value="mixed" onchange="pqsOnComboTypeRadio(this.value)" style="display:none;"> Roll+Sheet 조합
+    </label>
+    <label id="pqs-ctr-exc-lbl" style="cursor:pointer;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:600;border:1.5px solid #6b7280;background:var(--bg-input);color:#9ca3af;transition:all .15s;">
+      <input type="radio" name="pqs-combo-type-radio" value="exc"   onchange="pqsOnComboTypeRadio(this.value)" style="display:none;"> 예외조합
+    </label>
+    <div style="width:1px;height:20px;background:var(--border);margin:0 4px;"></div>
+    <!-- 뷰 탭 -->
+    <button id="pqs-vtab-card" onclick="pqsSwitchViewTab('card')"
+      style="padding:4px 12px;font-size:11px;font-weight:700;border-radius:6px;cursor:pointer;border:1.5px solid #10b981;background:#052e1c;color:#10b981;">
+      <i class="fas fa-th-large"></i> 카드형
+    </button>
+    <button id="pqs-vtab-hd" onclick="pqsSwitchViewTab('hd')"
+      style="padding:4px 12px;font-size:11px;font-weight:700;border-radius:6px;cursor:pointer;border:1.5px solid var(--border);background:var(--bg-base);color:var(--text-muted);">
+      <i class="fas fa-columns"></i> 헤더-디테일형
+    </button>
+    <span id="pqs-list-info" style="font-size:11px;color:var(--text-faint);margin-left:4px;"></span>
+  </div>
+
+  <!-- 본문 영역 (카드형 / HD형) -->
+  <div style="flex:1;overflow:hidden;display:flex;flex-direction:column;">
+
+    <!-- ① 카드형 뷰 -->
+    <div id="pqs-panel-card" style="flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+      <div style="color:var(--text-faint);text-align:center;padding:60px 0;font-size:13px;">
+        <i class="fas fa-plus-circle" style="font-size:24px;margin-bottom:8px;display:block;color:#10b981;"></i>
+        <b>[지폭조합에서 불러오기]</b> 버튼으로 시뮬레이션을 시작하세요.<br>
+        <small style="color:var(--text-faint);">확정된 Sheet 조합 데이터를 불러와 생산수량을 산출합니다.</small>
+      </div>
+    </div>
+
+    <!-- ② 헤더-디테일형 뷰 -->
+    <div id="pqs-panel-hd" style="display:none;flex:1;overflow:hidden;display:flex;">
+      <!-- 좌측: 세션 목록 -->
+      <div style="width:280px;min-width:220px;border-right:1px solid var(--border);overflow-y:auto;flex-shrink:0;">
+        <div style="padding:8px 12px;font-size:11px;font-weight:700;color:var(--text-faint);border-bottom:1px solid var(--border);">
+          목록 <span id="pqs-hd-count" style="color:#10b981;"></span>
+        </div>
+        <div id="pqs-hd-list"></div>
+      </div>
+      <!-- 우측: 디테일 -->
+      <div style="flex:1;overflow-y:auto;padding:14px 16px;">
+        <div id="pqs-hd-empty" style="color:var(--text-faint);text-align:center;padding:60px 0;">
+          <i class="fas fa-mouse-pointer" style="font-size:22px;display:block;margin-bottom:8px;"></i>
+          좌측 목록에서 항목을 클릭하세요.
+        </div>
+        <div id="pqs-hd-detail" style="display:none;"></div>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /page-prod-qty-sim -->
+
+<!-- ══════════════ 생산수량 시뮬레이션: 지폭조합 선택 모달 ══════════════ -->
+<div id="pqs-source-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1200;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:760px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <i class="fas fa-layer-group" style="color:#10b981;"></i>
+      <b style="color:var(--text);">지폭조합 선택 — 생산수량 시뮬레이션 생성</b>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCloseSourceModal()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
+    </div>
+    <div style="padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:11px;color:var(--text-faint);">조합유형</span>
+      <select id="pqs-src-combo-type" onchange="pqsLoadSourceSessions()" style="padding:4px 10px;font-size:11px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);">
+        <option value="">전체</option>
+        <option value="sheet" selected>Sheet 조합</option>
+        <option value="roll">Roll 조합</option>
+        <option value="mixed">Roll+Sheet 조합</option>
+        <option value="exc">예외조합</option>
+      </select>
+      <span style="font-size:11px;color:var(--text-faint);margin-left:8px;">이미 생성된 PQS 코드는 (PQS) 표시됩니다</span>
+    </div>
+    <div style="flex:1;overflow-y:auto;">
+      <table class="data-table" style="min-width:600px;">
+        <thead>
+          <tr>
+            <th style="width:40px;"></th>
+            <th>시뮬레이션 코드</th>
+            <th class="center" style="width:80px;">조합유형</th>
+            <th class="center" style="width:50px;">호기</th>
+            <th class="num" style="width:60px;">평량</th>
+            <th class="num" style="width:50px;">조합수</th>
+            <th style="width:140px;">확정일시</th>
+          </tr>
+        </thead>
+        <tbody id="pqs-src-tbody">
+          <tr><td colspan="7" class="empty-state">로딩 중...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <span id="pqs-src-sel-info" style="font-size:12px;color:var(--text-faint);">선택 없음</span>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCreateFromSelected()" style="padding:8px 20px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:#10b981;color:#fff;cursor:pointer;">
+        <i class="fas fa-calculator"></i> 생산수량 시뮬레이션 생성
+      </button>
+      <button onclick="pqsCloseSourceModal()" style="padding:8px 16px;font-size:12px;font-weight:600;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 생산수량 시뮬레이션: 입력·산출 패널 (오버레이) ══════════════ -->
+<div id="pqs-edit-panel" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1100;align-items:flex-start;justify-content:flex-end;padding:0;">
+  <div style="background:var(--bg-card);width:min(1100px,100vw);height:100%;display:flex;flex-direction:column;border-left:2px solid #10b981;overflow:hidden;">
+    <!-- 패널 헤더 -->
+    <div style="padding:12px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0;">
+      <i class="fas fa-calculator" style="color:#10b981;font-size:16px;"></i>
+      <div>
+        <div id="pqs-edit-title" style="font-size:14px;font-weight:700;color:var(--text);">생산수량 시뮬레이션</div>
+        <div id="pqs-edit-subtitle" style="font-size:11px;color:var(--text-faint);margin-top:1px;"></div>
+      </div>
+      <div style="flex:1;"></div>
+      <!-- 상태 뱃지 -->
+      <span id="pqs-edit-status-badge" style="font-size:11px;padding:3px 10px;border-radius:10px;"></span>
+      <!-- 조합유형 뱃지 -->
+      <span id="pqs-edit-combo-badge" style="font-size:11px;padding:3px 10px;border-radius:10px;"></span>
+      <button onclick="pqsClosePanelAndRefresh()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;" title="닫기"><i class="fas fa-times"></i></button>
+    </div>
+
+    <!-- 조합 헤더 정보 + 공통 변수 입력 -->
+    <div style="padding:12px 18px;border-bottom:1px solid var(--border);flex-shrink:0;">
+      <div style="display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;">
+        <!-- 메타 정보 -->
+        <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;min-width:280px;">
+          <span style="color:var(--text-faint);">PQS 코드</span>   <b id="pqs-edit-code" style="color:#10b981;"></b>
+          <span style="color:var(--text-faint);">지폭조합 참조</span><a id="pqs-edit-simlink" href="#" onclick="pqsGoToSimHistory(event)" style="color:#a78bfa;font-size:11px;"></a>
+          <span style="color:var(--text-faint);">호기</span>       <span id="pqs-edit-machine"></span>
+          <span style="color:var(--text-faint);">평량</span>        <span id="pqs-edit-bw"></span>
+          <span style="color:var(--text-faint);">합계지폭</span>   <span id="pqs-edit-jwidth"></span>
+          <span style="color:var(--text-faint);">Loss율</span>     <span id="pqs-edit-loss"></span>
+        </div>
+        <!-- 공통 변수 입력 -->
+        <div style="flex:1;min-width:260px;">
+          <div style="font-size:12px;font-weight:700;color:#10b981;margin-bottom:8px;"><i class="fas fa-sliders-h"></i> 공통 생산 변수 (조합 전체 적용)</div>
+          <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <label style="font-size:11px;color:var(--text-faint);min-width:60px;">미터수(I)</label>
+              <input id="pqs-inp-meter" type="number" min="1" step="100"
+                style="width:90px;padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;font-weight:700;text-align:right;"
+                onchange="pqsOnVarChange()" oninput="pqsOnVarInput()">
+              <span style="font-size:10px;color:var(--text-faint);">m</span>
+              <span id="pqs-meter-badge" style="display:none;font-size:10px;padding:1px 6px;border-radius:8px;background:#7c3aed;color:#ddd6fe;">수동</span>
+              <span id="pqs-meter-auto-hint" style="font-size:10px;color:var(--text-faint);"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <label style="font-size:11px;color:var(--text-faint);min-width:70px;">반영롤수(J)</label>
+              <input id="pqs-inp-roll" type="number" min="1" step="1"
+                style="width:60px;padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;font-weight:700;text-align:right;"
+                onchange="pqsOnVarChange()" oninput="pqsOnVarInput()">
+              <span style="font-size:10px;color:var(--text-faint);">롤</span>
+              <span id="pqs-roll-badge" style="display:none;font-size:10px;padding:1px 6px;border-radius:8px;background:#7c3aed;color:#ddd6fe;">수동</span>
+              <span id="pqs-roll-auto-hint" style="font-size:10px;color:var(--text-faint);"></span>
+            </div>
+            <button id="pqs-reset-vars-btn" onclick="pqsResetVars()" style="display:none;padding:5px 12px;font-size:11px;font-weight:600;border-radius:5px;border:1.5px solid #7c3aed;background:#2e1065;color:#a78bfa;cursor:pointer;">
+              <i class="fas fa-undo-alt"></i> 자동 제안값으로 되돌리기
+            </button>
+          </div>
+          <div id="pqs-var-err" style="display:none;font-size:11px;color:#f87171;margin-top:4px;padding:4px 8px;background:#3b0f0f;border-radius:4px;border-left:3px solid #ef4444;"></div>
+          <!-- 계산식 적용 정보 -->
+          <div id="pqs-formula-info" style="margin-top:8px;font-size:10px;color:var(--text-faint);"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 디테일 테이블 -->
+    <div style="flex:1;overflow-y:auto;padding:10px 14px;">
+      <div style="overflow-x:auto;">
+        <table class="data-table" style="min-width:1200px;font-size:12px;">
+          <thead>
+            <tr>
+              <th class="center" style="width:30px;">#</th>
+              <th style="min-width:130px;">세선코드</th>
+              <th style="min-width:90px;">오더번호</th>
+              <th style="width:50px;">항목</th>
+              <th style="min-width:80px;">납품처</th>
+              <th class="num" style="width:60px;">지폭(가로)</th>
+              <th class="num" style="width:60px;">실지폭</th>
+              <th class="num" style="width:60px; color:#f59e0b;" title="지장(세로) — 계산식 분모">지장(세로)</th>
+              <th class="num" style="width:60px;">오더수량</th>
+              <th class="center" style="width:44px;">폭수</th>
+              <th class="num" style="width:80px;color:#38bdf8;">예상수량(K)</th>
+              <th class="num" style="width:80px;">부족수량(L)</th>
+              <th class="center" style="width:64px;">판정</th>
+              <th class="center" style="width:44px;">개별</th>
+              <th style="width:60px;">지종</th>
+            </tr>
+          </thead>
+          <tbody id="pqs-detail-tbody">
+            <tr><td colspan="15" class="empty-state">생산수량 시뮬레이션을 불러오면 여기에 표시됩니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 하단 요약 -->
+      <div id="pqs-summary-bar" style="display:none;margin-top:12px;padding:10px 14px;background:var(--bg-card2,var(--bg-input));border-radius:8px;border:1px solid var(--border);">
+        <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;font-size:12px;">
+          <div>
+            <span style="color:var(--text-faint);">오더수량 합계</span>
+            <b id="pqs-sum-order" style="margin-left:6px;color:var(--text);"></b>
+          </div>
+          <div>
+            <span style="color:var(--text-faint);">예상수량 합계</span>
+            <b id="pqs-sum-expected" style="margin-left:6px;color:#38bdf8;"></b>
+          </div>
+          <div>
+            <span style="color:var(--text-faint);">부족수량 합계</span>
+            <b id="pqs-sum-shortage" style="margin-left:6px;"></b>
+          </div>
+          <div style="width:1px;height:18px;background:var(--border);"></div>
+          <div id="pqs-judgment-counts" style="display:flex;gap:10px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 패널 액션 버튼 -->
+    <div style="padding:10px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+      <button id="pqs-btn-recombine" onclick="pqsOpenRecombine()" style="display:none;padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #f59e0b;background:#292100;color:#fbbf24;cursor:pointer;">
+        <i class="fas fa-random"></i> 재조합
+      </button>
+      <button id="pqs-btn-history" onclick="pqsOpenHistory()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
+        <i class="fas fa-history"></i> 수정이력
+      </button>
+      <div style="flex:1;"></div>
+      <button id="pqs-btn-save" onclick="pqsSave()" style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #34d399;background:#052e1c;color:#34d399;cursor:pointer;">
+        <i class="fas fa-save"></i> 저장
+      </button>
+      <button id="pqs-btn-confirm" onclick="pqsConfirm()" style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:none;background:#10b981;color:#fff;cursor:pointer;">
+        <i class="fas fa-check-circle"></i> 확정
+      </button>
+      <button id="pqs-btn-delete" onclick="pqsDelete()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1.5px solid #f8717155;background:#3b0f0f;color:#f87171;cursor:pointer;">
+        <i class="fas fa-trash"></i> 취소·삭제
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ PQS 수정이력 모달 ══════════════ -->
+<div id="pqs-history-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1300;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:700px;max-width:95vw;max-height:80vh;display:flex;flex-direction:column;">
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <i class="fas fa-history" style="color:#a78bfa;"></i>
+      <b style="color:var(--text);">변수 수정 이력</b>
+      <span id="pqs-history-code" style="font-size:11px;color:var(--text-faint);"></span>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCloseHistory()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:10px 14px;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th style="width:130px;">수정일시</th>
+            <th style="width:70px;">항목</th>
+            <th class="num" style="width:80px;">수정 전</th>
+            <th class="num" style="width:80px;">수정 후</th>
+            <th class="num" style="width:80px;">자동제안값</th>
+            <th style="width:80px;">수정자</th>
+            <th>사유</th>
+            <th style="width:80px;">판정변경</th>
+          </tr>
+        </thead>
+        <tbody id="pqs-history-tbody">
+          <tr><td colspan="8" class="empty-state">이력 없음</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ PQS 재조합 후보 모달 ══════════════ -->
+<div id="pqs-recombine-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1300;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:820px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <i class="fas fa-random" style="color:#fbbf24;"></i>
+      <b style="color:var(--text);">재조합 후보 제안</b>
+      <span id="pqs-recombine-info" style="font-size:11px;color:var(--text-faint);"></span>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCloseRecombine()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
+    </div>
+    <div style="padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-faint);">
+      <i class="fas fa-info-circle" style="color:#fbbf24;"></i>
+      목표: <b style="color:#fbbf24;">①부족분 충족 최대화</b> → <b style="color:#34d399;">②Loss율 최소화</b> → <b style="color:#60a5fa;">③잔여부족 최소화</b>
+    </div>
+    <div id="pqs-recombine-candidates" style="flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
+      <div class="empty-state" style="padding:40px;">로딩 중...</div>
+    </div>
+    <div style="padding:10px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <span id="pqs-recombine-sel-info" style="font-size:12px;color:var(--text-faint);">후보를 선택하세요</span>
+      <div style="flex:1;"></div>
+      <button id="pqs-recombine-exec-btn" onclick="pqsExecRecombine()" disabled style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:none;background:#374151;color:#9ca3af;cursor:not-allowed;">
+        <i class="fas fa-random"></i> 재조합 실행
+      </button>
+      <button onclick="pqsCloseRecombine()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══════════════ 자재 마스터 페이지 ══════════════ -->
 <div id="page-mat-master" style="display:none;height:100%;flex-direction:column;">
   <div style="padding:16px 20px 10px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -10903,6 +12433,7 @@ const PAGE_NAMES = {
   'simulation'    : '지폭조합 시뮬레이션',
   'manual-combo'  : '지폭조합 수기등록',
   'sim-history'   : '지폭조합 조회',
+  'prod-qty-sim'  : '생산수량 시뮬레이션',
   'combo-pattern' : '조합 학습 패턴',
   'rfc-log'       : 'RFC 통신결과',
   'constraint'    : '제약조건 설정',
@@ -13126,8 +14657,9 @@ function initSidebar() {
   } catch(e){}
 }
 
+// PQS UI functions are in pqs-ui.ts (loaded as script tag in HTML)
 // 페이지 전환
-const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','manual-combo','sim-history','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
+const PAGES = ['dashboard','order-import','order-list','prod-list','prod-cancel','simulation','manual-combo','sim-history','prod-qty-sim','combo-pattern','rfc-log','constraint','machine','jumbo-list','mat-master','order-type','customer-master','paper-type','country','sync-config']
 
 function goPage(p) {
   PAGES.forEach(id => {
@@ -13148,6 +14680,7 @@ function goPage(p) {
   if (p === 'simulation')  loadSimulation()
   if (p === 'manual-combo') loadManualComboPage()
   if (p === 'sim-history')  loadSimHistory()
+  if (p === 'prod-qty-sim') loadProdQtySim()
   if (p === 'combo-pattern') loadComboPatterns()
   if (p === 'constraint')  loadConstraintValues()
   if (p === 'machine')     loadMachine()
@@ -17400,6 +18933,8 @@ function loadConstraintValues() {
       _applyConstraintsToUI(saved)
     })
   })
+  // 생산수량 계산식 마스터 로드
+  pqsLoadFormulas()
 }
 
 function _applyConstraintsToUI(saved) {
@@ -26457,6 +27992,7 @@ window.addEventListener('resize', function() {
     </div>
   </div>
 </div>
+<script src="/static/pqs-ui.js"></script>
 </body>
 </html>`
 
