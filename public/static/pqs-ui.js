@@ -3,13 +3,15 @@
 // ══════════════════════════════════════════════════════════════
 
 // 검증 케이스 정의 (Sheet 조합)
+// #1 = S-2026-10-20-0001#1 (미터수 7000, 롤수 2) — 3라인
+// #2 = S-2026-10-20-0001#2 (미터수 5000, 롤수 3) — 3라인
 const _PQS_VERIFY_CASES = [
   { seonCode:'#1', E:940,  F:100, H:2, I:7000, J:2, expectK:59.57, expectL:-40.43 },
-  { seonCode:'#2', E:500,  F:50,  H:1, I:7000, J:2, expectK:56.00, expectL:6.00 },
-  { seonCode:'#3', E:700,  F:80,  H:2, I:7000, J:2, expectK:80.00, expectL:0.00 },
-  { seonCode:'#4', E:940,  F:70,  H:2, I:5000, J:3, expectK:63.83, expectL:-6.17 },
-  { seonCode:'#5', E:500,  F:50,  H:1, I:5000, J:3, expectK:60.00, expectL:10.00 },
-  { seonCode:'#6', E:700,  F:80,  H:2, I:5000, J:3, expectK:85.71, expectL:5.71 },
+  { seonCode:'#1', E:500,  F:50,  H:1, I:7000, J:2, expectK:56.00, expectL:6.00 },
+  { seonCode:'#1', E:700,  F:80,  H:2, I:7000, J:2, expectK:80.00, expectL:0.00 },
+  { seonCode:'#2', E:940,  F:70,  H:2, I:5000, J:3, expectK:63.83, expectL:-6.17 },
+  { seonCode:'#2', E:500,  F:50,  H:1, I:5000, J:3, expectK:60.00, expectL:10.00 },
+  { seonCode:'#2', E:700,  F:80,  H:2, I:5000, J:3, expectK:85.71, expectL:5.71 },
 ]
 
 async function pqsLoadFormulas() {
@@ -24,7 +26,6 @@ async function pqsLoadFormulas() {
     const types = ['sheet','roll','mixed','exc']
     const typeLabel = { sheet:'Sheet 조합', roll:'Roll 조합', mixed:'Roll+Sheet', exc:'예외조합' }
 
-    // Coverage 배지
     if (cov) {
       cov.innerHTML = types.map(t => {
         const active = formulas.find((f) => f.comboType===t && f.isActive)
@@ -49,155 +50,150 @@ async function pqsLoadFormulas() {
       return `<tr>
         <td class="center" style="color:var(--text-faint);">${f.id}</td>
         <td class="center">${_pqsComboTypeBadge(f.comboType)}</td>
-        <td><b style="color:var(--text);">${f.formulaName||''}</b></td>
-        <td style="font-family:monospace;font-size:11px;color:#38bdf8;">${f.formulaExpr||''}</td>
+        <td>${f.formulaName||''}</td>
+        <td style="font-size:11px;font-family:monospace;color:#a78bfa;">${f.formulaExpr||''}</td>
         <td style="font-size:10px;color:var(--text-faint);">${constStr}</td>
-        <td class="center"><b>v${f.version||1}</b></td>
-        <td style="font-size:11px;">${f.validFrom||''}</td>
+        <td class="center">${f.version||1}</td>
+        <td class="center">${f.validFrom||''}</td>
         <td class="center">${activeBadge}</td>
         <td class="center">
-          <button onclick="pqsOpenFormulaEdit(${f.id})" style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
-            <i class="fas fa-edit"></i>
-          </button>
+          <button onclick="pqsOpenFormulaEdit(${f.id})" style="padding:2px 8px;font-size:10px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">수정</button>
         </td>
       </tr>`
     }).join('')
   } catch(e) { if(tbody) tbody.innerHTML='<tr><td colspan="9" class="empty-state">오류: '+e.message+'</td></tr>' }
 }
 
-var _pqsFormulas_cache = []
 async function pqsOpenFormulaEdit(id) {
   const modal = document.getElementById('pqs-formula-modal')
   if (modal) modal.style.display='flex'
   const title = document.getElementById('pqs-formula-modal-title')
-  const dateInp = document.getElementById('pqs-formula-valid-from')
-  if (dateInp) dateInp.value = new Date().toISOString().substring(0,10)
-
+  if (title) title.textContent = id ? '계산식 수정' : '계산식 신규 등록'
+  const idInp = document.getElementById('pqs-formula-id')
+  if (idInp) idInp.value = id ? String(id) : ''
   if (!id) {
-    // 신규
-    if (title) title.textContent='계산식 신규 등록';
-    (document.getElementById('pqs-formula-edit-id')).value = '';
     (document.getElementById('pqs-formula-combo-type')).value = 'sheet';
     (document.getElementById('pqs-formula-name')).value = '';
-    (document.getElementById('pqs-formula-expr')).value = '(I * mm_per_m / E / reams_per_unit) * H * J';
-    (document.getElementById('pqs-formula-const-rpu')).value = '500';
-    (document.getElementById('pqs-formula-const-mpm')).value = '1000';
-    (document.getElementById('pqs-formula-const-mimi')).value = '30';
-    (document.getElementById('pqs-formula-decimal')).value = '2';
+    (document.getElementById('pqs-formula-expr')).value = '';
+    (document.getElementById('pqs-formula-rpu')).value = '500';
+    (document.getElementById('pqs-formula-mmm')).value = '1000';
+    (document.getElementById('pqs-formula-mimi')).value = '30';
+    (document.getElementById('pqs-formula-dec')).value = '2';
     (document.getElementById('pqs-formula-note')).value = '';
-  } else {
-    if (title) title.textContent='계산식 수정 (새 버전 등록)';
-    // 기존 데이터 로드
-    try {
-      const res = await fetch(API + '/klean-aps-api/pqs/formulas')
-      const data = await res.json()
-      const f = (data.formulas||[]).find((x) => x.id === id)
-      if (f) {
-        (document.getElementById('pqs-formula-edit-id')).value = String(id);
-        (document.getElementById('pqs-formula-combo-type')).value = f.comboType||'sheet';
-        (document.getElementById('pqs-formula-name')).value = f.formulaName||'';
-        (document.getElementById('pqs-formula-expr')).value = f.formulaExpr||'';
-        const c = f.constants||{};
-        (document.getElementById('pqs-formula-const-rpu')).value = String(c.reams_per_unit||500);
-        (document.getElementById('pqs-formula-const-mpm')).value = String(c.mm_per_m||1000);
-        (document.getElementById('pqs-formula-const-mimi')).value = String(c.mimi_mm||30);
-        (document.getElementById('pqs-formula-decimal')).value = String(f.decimalPlaces||2);
-        (document.getElementById('pqs-formula-note')).value = f.note||'';
-      }
-    } catch(e) {}
+    return
   }
-  const prevEl = document.getElementById('pqs-formula-preview-result')
-  if (prevEl) prevEl.innerHTML = ''
+  try {
+    const res  = await fetch(API + '/klean-aps-api/pqs/formulas')
+    const data = await res.json()
+    const f    = (data.formulas||[]).find((x) => x.id === id)
+    if (!f) return
+    const c = f.constants||{}
+    ;(document.getElementById('pqs-formula-combo-type')).value = f.comboType||'sheet';
+    (document.getElementById('pqs-formula-name')).value = f.formulaName||'';
+    (document.getElementById('pqs-formula-expr')).value = f.formulaExpr||'';
+    (document.getElementById('pqs-formula-rpu')).value  = c.reams_per_unit||500;
+    (document.getElementById('pqs-formula-mmm')).value  = c.mm_per_m||1000;
+    (document.getElementById('pqs-formula-mimi')).value = c.mimi_mm||30;
+    (document.getElementById('pqs-formula-dec')).value  = f.decimalPlaces||2;
+    (document.getElementById('pqs-formula-note')).value = f.note||'';
+  } catch {}
 }
 function pqsCloseFormulaModal() {
   const modal = document.getElementById('pqs-formula-modal')
   if (modal) modal.style.display='none'
 }
-
-// 검증 케이스 실행
 function pqsVerifyFormula() {
-  const rpu  = Number((document.getElementById('pqs-formula-const-rpu')).value || 500)
-  const mpm  = Number((document.getElementById('pqs-formula-const-mpm')).value || 1000)
-  const dp   = Number((document.getElementById('pqs-formula-decimal')).value || 2)
-  const consts = { reams_per_unit: rpu, mm_per_m: mpm }
-  const prevEl = document.getElementById('pqs-formula-preview-result')
-  if (!prevEl) return
-  const rows = _PQS_VERIFY_CASES.map(c => {
-    const eq = (c.I * mpm / c.E / rpu) * c.H * c.J
-    const lq = eq - c.F
-    const pass = Math.abs(eq - c.expectK) < 0.01 && Math.abs(lq - c.expectL) < 0.01
-    const color = pass ? '#34d399' : '#f87171'
-    return `<tr>
-      <td style="color:var(--text-faint);">${c.seonCode}</td>
-      <td class="num">${c.E}</td><td class="num">${c.F}</td><td class="num">${c.H}</td>
-      <td class="num">${c.I.toLocaleString()}</td><td class="num">${c.J}</td>
-      <td class="num" style="color:#38bdf8;font-weight:700;">${eq.toFixed(dp)}</td>
-      <td class="num" style="color:${lq<0?'#f87171':'#34d399'};">${lq.toFixed(dp)}</td>
-      <td class="num" style="color:var(--text-faint);">${c.expectK.toFixed(dp)}</td>
-      <td class="center" style="color:${color};font-weight:700;">${pass?'✓ 일치':'✗ 불일치'}</td>
+  const exprEl  = document.getElementById('pqs-formula-expr')
+  const rpuEl   = document.getElementById('pqs-formula-rpu')
+  const mmmEl   = document.getElementById('pqs-formula-mmm')
+  const resDiv  = document.getElementById('pqs-verify-result')
+  const rpu = Number(rpuEl?.value||500), mmm = Number(mmmEl?.value||1000)
+
+  let allOk = true
+  const rows = _PQS_VERIFY_CASES.map(vc => {
+    const { seonCode, E, F, H, I, J, expectK, expectL } = vc
+    const actualK = (I * mmm / E / rpu) * H * J
+    const actualL = actualK - F
+    const kOk = Math.abs(actualK - expectK) < 0.015
+    const lOk = Math.abs(actualL - expectL) < 0.015
+    const ok  = kOk && lOk
+    if (!ok) allOk = false
+    const icon = ok ? '✓' : '✗'
+    const color= ok ? '#10b981' : '#f87171'
+    return `<tr style="color:${color};">
+      <td class="center">${seonCode}</td>
+      <td class="num">${E}</td><td class="num">${F}</td><td class="center">${H}</td>
+      <td class="num">${I.toLocaleString()}</td><td class="center">${J}</td>
+      <td class="num"><b>${actualK.toFixed(2)}</b></td>
+      <td class="num">${expectK.toFixed(2)}</td>
+      <td class="num"><b>${actualL.toFixed(2)}</b></td>
+      <td class="num">${expectL.toFixed(2)}</td>
+      <td class="center" style="font-size:14px;">${icon}</td>
     </tr>`
   }).join('')
-  const allPass = _PQS_VERIFY_CASES.every(c => {
-    const eq = (c.I * mpm / c.E / rpu) * c.H * c.J
-    const lq = eq - c.F
-    return Math.abs(eq - c.expectK) < 0.01 && Math.abs(lq - c.expectL) < 0.01
-  })
-  prevEl.innerHTML = `
-    <div style="margin-bottom:6px;font-weight:700;color:${allPass?'#34d399':'#f87171'};">
-      ${allPass?'✓ 6건 모두 일치 — 저장 가능':'✗ 불일치 케이스 존재 — 상수값을 확인하세요'}
+  if (resDiv) resDiv.innerHTML = `
+    <div style="margin-bottom:8px;font-weight:700;color:${allOk?'#10b981':'#f87171'};">
+      ${allOk ? '✓ 검증 통과 (6건 전체 일치)' : '✗ 검증 실패 — 계산식 또는 상수를 확인하세요'}
     </div>
-    <table style="width:100%;border-collapse:collapse;font-size:10px;">
-      <thead style="color:var(--text-faint);">
-        <tr><td>코드</td><td>E(지장)</td><td>F(오더수량)</td><td>H(폭수)</td><td>I(미터수)</td><td>J(롤수)</td>
-            <td style="color:#38bdf8;">K(산출)</td><td>L(부족)</td><td style="color:var(--text-faint);">K(기대)</td><td>검증</td></tr>
-      </thead>
+    <div style="overflow-x:auto;">
+    <table class="data-table" style="font-size:11px;">
+      <thead><tr>
+        <th>조합</th><th class="num">지장(E)</th><th class="num">오더수량(F)</th><th class="center">폭수(H)</th>
+        <th class="num">미터수(I)</th><th class="center">롤수(J)</th>
+        <th class="num" style="color:#38bdf8;">예상K(실)</th><th class="num">예상K(기대)</th>
+        <th class="num">부족L(실)</th><th class="num">부족L(기대)</th>
+        <th class="center">결과</th>
+      </tr></thead>
       <tbody>${rows}</tbody>
     </table>
-  `
+    </div>`
 }
-
 async function pqsSaveFormula() {
   const ct   = (document.getElementById('pqs-formula-combo-type')).value
-  const name = (document.getElementById('pqs-formula-name')).value.trim()
-  const expr = (document.getElementById('pqs-formula-expr')).value.trim()
-  const rpu  = Number((document.getElementById('pqs-formula-const-rpu')).value)
-  const mpm  = Number((document.getElementById('pqs-formula-const-mpm')).value)
-  const mimi = Number((document.getElementById('pqs-formula-const-mimi')).value)
-  const dp   = Number((document.getElementById('pqs-formula-decimal')).value)
-  const vf   = (document.getElementById('pqs-formula-valid-from')).value
-  const note = (document.getElementById('pqs-formula-note')).value
-  if (!name) { toast('계산식명을 입력하세요', 'err'); return }
-  if (!expr) { toast('계산식을 입력하세요', 'err');  return }
+  const name = (document.getElementById('pqs-formula-name'))?.value?.trim()
+  const expr = (document.getElementById('pqs-formula-expr'))?.value?.trim()
+  const rpu  = Number((document.getElementById('pqs-formula-rpu'))?.value||500)
+  const mmm  = Number((document.getElementById('pqs-formula-mmm'))?.value||1000)
+  const mimi = Number((document.getElementById('pqs-formula-mimi'))?.value||30)
+  const dec  = Number((document.getElementById('pqs-formula-dec'))?.value||2)
+  const note = (document.getElementById('pqs-formula-note'))?.value?.trim()||''
+  const idEl = document.getElementById('pqs-formula-id')
+  const fid  = idEl?.value ? Number(idEl.value) : null
+
+  if (!ct||!name||!expr) { toast('조합유형/계산식명/수식은 필수입니다', 'err'); return }
   try {
-    const res  = await fetch(API + '/klean-aps-api/pqs/formulas', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        comboType: ct, formulaName: name, formulaExpr: expr,
-        variables: ['E','F','H','I','J'],
-        constants: { reams_per_unit: rpu, mm_per_m: mpm, mimi_mm: mimi },
-        decimalPlaces: dp, validFrom: vf, note,
-      })
-    })
+    const body = {
+      comboType: ct, formulaName: name, formulaExpr: expr,
+      variables: ['E','F','H','I','J'],
+      constants: { reams_per_unit: rpu, mm_per_m: mmm, mimi_mm: mimi },
+      decimalPlaces: dec, validFrom: new Date().toISOString().substring(0,10), note,
+    }
+    let res
+    if (fid) {
+      res = await fetch(API + '/klean-aps-api/pqs/formulas/' + fid, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) })
+    } else {
+      res = await fetch(API + '/klean-aps-api/pqs/formulas', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) })
+    }
     const data = await res.json()
     if (!data.success) { toast('저장 실패: ' + data.message, 'err'); return }
-    toast('계산식 등록 완료 (v' + (data.formula?.version||1) + ')', 'ok')
+    toast('계산식 저장 완료', 'ok')
     pqsCloseFormulaModal()
     pqsLoadFormulas()
   } catch(e) { toast('오류: ' + e.message, 'err') }
 }
 
 // ══════════════════════════════════════════════════════════════
-// 생산수량 시뮬레이션 (PQS) — 프론트엔드
+// 생산수량 시뮬레이션 (PQS) — 프론트엔드 (combo 계층)
 // ══════════════════════════════════════════════════════════════
 
-var _pqsViewTab       = 'card'  // 'card' | 'hd'
+var _pqsViewTab         = 'card'
 var _pqsComboTypeFilter = ''
-var _pqsAllSims       = []
-var _pqsCurrentCode   = ''       // 현재 편집 패널에 열린 pqsCode
-var _pqsCurrentData   = null     // { header, details, history }
-var _pqsHdCurrentCode = ''
+var _pqsAllSims         = []
+var _pqsCurrentCode     = ''      // 현재 편집 패널에 열린 pqsCode
+var _pqsCurrentData     = null    // { header, combos, details, history }
+var _pqsHdCurrentCode   = ''
 
-// ── 조합유형 뱃지 (지폭조합 조회와 동일 스타일) ──────────────────
+// ── 뱃지 헬퍼 ──────────────────────────────────────────────
 function _pqsComboTypeBadge(ct) {
   const map = {
     roll : { bg:'#172554', border:'#3b82f6', text:'#93c5fd', label:'Roll 조합' },
@@ -208,30 +204,26 @@ function _pqsComboTypeBadge(ct) {
   const s = map[ct] || { bg:'#1f2937', border:'#6b7280', text:'#9ca3af', label: ct||'?' }
   return `<span style="display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;font-weight:700;border:1px solid ${s.border};background:${s.bg};color:${s.text};">${s.label}</span>`
 }
-
-// ── 판정 뱃지 ─────────────────────────────────────────────────
 function _pqsJudgmentBadge(j) {
   if (j === 'shortage') return '<span style="display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;font-weight:700;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족</span>'
   if (j === 'surplus')  return '<span style="display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;font-weight:700;background:#052e1c;color:#34d399;border:1px solid #34d39955;">잉여</span>'
   return '<span style="display:inline-block;padding:1px 7px;border-radius:8px;font-size:10px;font-weight:700;background:#1e3a5f;color:#93c5fd;border:1px solid #3b82f655;">일치</span>'
 }
-
-// ── 상태 뱃지 ─────────────────────────────────────────────────
 function _pqsStatusBadge(st) {
   if (st === 'CONFIRMED') return '<span style="padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;background:#052e1c;color:#34d399;border:1px solid #34d39955;">확정</span>'
   if (st === 'SAVED')     return '<span style="padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;background:#1e3a5f;color:#93c5fd;border:1px solid #3b82f655;">저장</span>'
   return '<span style="padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;background:#292100;color:#fbbf24;border:1px solid #d9770655;">작성중</span>'
 }
 
-// ── 초기 로드 ─────────────────────────────────────────────────
+// ── 초기 로드 ──────────────────────────────────────────────
 async function loadProdQtySim() {
   await pqsLoadSims()
 }
 
-// ── 목록 조회 ─────────────────────────────────────────────────
+// ── 목록 조회 ──────────────────────────────────────────────
 async function pqsLoadSims() {
   try {
-    const ct = _pqsComboTypeFilter
+    const ct  = _pqsComboTypeFilter
     const url = API + '/klean-aps-api/pqs/sims' + (ct ? '?comboType=' + ct : '')
     const res  = await fetch(url)
     const data = await res.json()
@@ -244,7 +236,7 @@ async function pqsLoadSims() {
   } catch(e) { toast('PQS 조회 오류: ' + e.message, 'err') }
 }
 
-// ── 조합유형 라디오 ───────────────────────────────────────────
+// ── 조합유형 라디오 ─────────────────────────────────────────
 function pqsOnComboTypeRadio(val) {
   _pqsComboTypeFilter = val
   const labels = {
@@ -266,7 +258,7 @@ function pqsOnComboTypeRadio(val) {
   pqsLoadSims()
 }
 
-// ── 뷰 탭 전환 ───────────────────────────────────────────────
+// ── 뷰 탭 전환 ─────────────────────────────────────────────
 function pqsSwitchViewTab(tab) {
   _pqsViewTab = tab
   const cardBtn = document.getElementById('pqs-vtab-card')
@@ -288,108 +280,59 @@ function pqsSwitchViewTab(tab) {
   }
 }
 
-// ── 카드형 뷰 렌더링 ─────────────────────────────────────────
+// ── 카드형 뷰 ──────────────────────────────────────────────
 function pqsRenderCardView() {
   const panel = document.getElementById('pqs-panel-card')
   if (!panel) return
   if (!_pqsAllSims.length) {
-    const ctLabel = { roll:'Roll 조합', sheet:'Sheet 조합', mixed:'Roll+Sheet 조합', exc:'예외조합' }[_pqsComboTypeFilter]
-    panel.innerHTML = '<div style="color:var(--text-faint);text-align:center;padding:60px 0;font-size:13px;">'
-      + (_pqsComboTypeFilter
-        ? '<i class="fas fa-filter" style="font-size:22px;display:block;margin-bottom:8px;color:#10b981;"></i><b>' + ctLabel + '</b>에 해당하는 생산수량 시뮬레이션이 없습니다.'
-        : '<i class="fas fa-plus-circle" style="font-size:24px;margin-bottom:8px;display:block;color:#10b981;"></i><b>[지폭조합에서 불러오기]</b> 버튼으로 시뮬레이션을 시작하세요.<br><small style="color:var(--text-faint);">확정된 Sheet 조합 데이터를 불러와 생산수량을 산출합니다.</small>')
-      + '</div>'
+    panel.innerHTML = '<div style="color:var(--text-faint);text-align:center;padding:60px 0;font-size:13px;"><i class="fas fa-plus-circle" style="font-size:24px;margin-bottom:8px;display:block;color:#10b981;"></i><b>[지폭조합에서 불러오기]</b> 버튼으로 시뮬레이션을 시작하세요.</div>'
     return
   }
-  panel.innerHTML = _pqsAllSims.map(h => {
+  panel.innerHTML = _pqsAllSims.map((h) => {
     const shortBadge = h.shortageCount > 0
-      ? `<span style="padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 ${h.shortageCount}건</span>`
-      : ''
-    const manualBadge = (h.isManualMeter || h.isManualRoll)
-      ? '<span style="padding:2px 6px;border-radius:8px;font-size:10px;font-weight:700;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">수동수정</span>'
-      : ''
+      ? '<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 ' + h.shortageCount + '건</span>' : ''
     const recomboBadge = h.isRecombo
-      ? '<span style="padding:2px 6px;border-radius:8px;font-size:10px;font-weight:700;background:#292100;color:#fbbf24;border:1px solid #d9770655;">재조합</span>'
-      : ''
-    const shortageVal = (h.totalShortage||0)
-    const shortStr = shortageVal < -0.001
-      ? `<span style="color:#f87171;font-weight:700;">${shortageVal.toFixed(2)} R</span>`
-      : shortageVal > 0.001
-        ? `<span style="color:#34d399;font-weight:700;">+${shortageVal.toFixed(2)} R</span>`
-        : `<span style="color:#93c5fd;font-weight:700;">0.00 R</span>`
-    return `<div onclick="pqsOpenEdit('${h.pqsCode}')" style="padding:12px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);cursor:pointer;transition:border-color .15s;${h.shortageCount>0?'border-color:#ef444455;':''}"
-      onmouseenter="this.style.borderColor='#10b981'" onmouseleave="this.style.borderColor='${h.shortageCount>0?'#ef444455':'var(--border)'}'">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+      ? '<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#292100;color:#fbbf24;border:1px solid #d9770655;">재조합</span>' : ''
+    return `<div style="padding:12px 14px;border-radius:10px;border:1.5px solid var(--border);cursor:pointer;min-width:220px;transition:border-color .15s;"
+      onclick="pqsOpenEdit('${h.pqsCode}')"
+      onmouseenter="this.style.borderColor='#10b981'" onmouseleave="this.style.borderColor='var(--border)'">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
         <b style="color:#10b981;font-size:13px;">${h.pqsCode}</b>
-        ${_pqsComboTypeBadge(h.comboType)}
-        ${_pqsStatusBadge(h.status)}
-        ${shortBadge}${manualBadge}${recomboBadge}
-        <div style="flex:1;"></div>
-        <span style="font-size:11px;color:var(--text-faint);">${h.createdAt||''}</span>
+        ${_pqsComboTypeBadge(h.comboType)} ${_pqsStatusBadge(h.status)}
+        ${shortBadge}${recomboBadge}
       </div>
-      <div style="display:flex;gap:16px;font-size:11px;color:var(--text-faint);flex-wrap:wrap;">
-        <span>참조: <b style="color:var(--text);font-size:10px;">${h.simCode||''}</b></span>
-        <span>호기 <b style="color:var(--text);">${h.machineNo||''}</b></span>
-        <span>평량 <b style="color:var(--text);">${h.basisWeight||0}g</b></span>
-        <span>미터수 <b style="color:#38bdf8;">${(h.meterVal||0).toLocaleString()}m${h.isManualMeter?'<span style="font-size:9px;color:#a78bfa;margin-left:2px;">수동</span>':''}</b></span>
-        <span>반영롤수 <b style="color:#38bdf8;">${h.rollCount||1}롤${h.isManualRoll?'<span style="font-size:9px;color:#a78bfa;margin-left:2px;">수동</span>':''}</b></span>
-        <span>오더 <b style="color:var(--text);">${h.orderCount||0}건</b></span>
-        <span>예상수량 합 <b style="color:#38bdf8;">${(h.totalExpectedQty||0).toFixed(2)} R</b></span>
-        <span>부족수량 합 ${shortStr}</span>
-        <span>
-          <span style="color:#f87171;">부족${h.shortageCount||0}</span> /
-          <span style="color:#34d399;">잉여${h.surplusCount||0}</span> /
-          <span style="color:#93c5fd;">일치${h.exactCount||0}</span>
-        </span>
-      </div>
+      <div style="font-size:11px;color:var(--text-faint);margin-bottom:4px;">${h.simCode||''}</div>
+      <div style="font-size:11px;color:var(--text-muted);">조합 <b style="color:#a78bfa;">${h.comboCount||0}개</b> | 오더 <b>${h.orderCount||0}건</b></div>
+      <div style="font-size:11px;color:var(--text-faint);margin-top:4px;">${(h.createdAt||'').substring(0,16)}</div>
     </div>`
   }).join('')
 }
 
-// ── HD형 뷰 ──────────────────────────────────────────────────
+// ── HD형 목록 ──────────────────────────────────────────────
 function pqsRenderHdList() {
-  const listEl = document.getElementById('pqs-hd-list')
-  const countEl= document.getElementById('pqs-hd-count')
-  if (!listEl) return
-  if (countEl) countEl.textContent = _pqsAllSims.length + '건'
-  listEl.innerHTML = _pqsAllSims.map(h => {
-    const isActive = h.pqsCode === _pqsHdCurrentCode
-    const shortCls = h.shortageCount > 0 ? 'border-left:3px solid #ef4444;' : 'border-left:3px solid transparent;'
-    return `<div id="pqs-hd-item-${h.pqsCode}" onclick="pqsHdSelect('${h.pqsCode}')"
-      style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border);${shortCls}${isActive?'background:#052e1c;':''}"
-      onmouseenter="this.style.background='#0a2e1c'" onmouseleave="this.style.background='${isActive?'#052e1c':'var(--bg-base)'}'">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
-        <span style="font-size:11px;font-weight:700;color:#10b981;">${h.pqsCode}</span>
-        ${_pqsStatusBadge(h.status)}
+  const list = document.getElementById('pqs-hd-list')
+  if (!list) return
+  if (!_pqsAllSims.length) { list.innerHTML='<div class="empty-state">목록 없음</div>'; return }
+  list.innerHTML = _pqsAllSims.map((h) => `
+    <div id="pqs-hd-item-${h.pqsCode}"
+      onclick="pqsHdSelect('${h.pqsCode}')"
+      style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .1s;"
+      onmouseenter="this.style.background='#0a2e1c'" onmouseleave="if('${h.pqsCode}'!==_pqsHdCurrentCode)this.style.background=''">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+        <b style="color:#10b981;font-size:12px;">${h.pqsCode}</b>
+        ${_pqsComboTypeBadge(h.comboType)} ${_pqsStatusBadge(h.status)}
       </div>
-      <div style="font-size:10px;color:var(--text-faint);">
-        ${_pqsComboTypeBadge(h.comboType)}
-        ${h.shortageCount>0?'<span style="margin-left:4px;color:#f87171;font-weight:700;">부족 '+h.shortageCount+'건</span>':''}
-      </div>
-      <div style="font-size:10px;color:var(--text-faint);margin-top:2px;">${h.simCode||''} | ${(h.meterVal||0).toLocaleString()}m × ${h.rollCount||1}롤</div>
-    </div>`
-  }).join('')
-  if (!_pqsAllSims.length) listEl.innerHTML = '<div style="padding:30px;text-align:center;color:var(--text-faint);font-size:12px;">항목 없음</div>'
-  if (_pqsHdCurrentCode) {
-    const found = _pqsAllSims.find(h => h.pqsCode === _pqsHdCurrentCode)
-    if (found) pqsHdSelect(_pqsHdCurrentCode)
-    else {
-      _pqsHdCurrentCode = ''
-      const empty = document.getElementById('pqs-hd-empty')
-      const detail= document.getElementById('pqs-hd-detail')
-      if (empty) empty.style.display='block'
-      if (detail) detail.style.display='none'
-    }
-  }
+      <div style="font-size:10px;color:var(--text-faint);">${h.simCode||''} | 조합 ${h.comboCount||0}개</div>
+    </div>
+  `).join('')
 }
 
 async function pqsHdSelect(code) {
   _pqsHdCurrentCode = code
-  // active 스타일 갱신
-  _pqsAllSims.forEach(h => {
+  _pqsAllSims.forEach((h) => {
     const el = document.getElementById('pqs-hd-item-' + h.pqsCode)
     if (!el) return
-    el.style.background = h.pqsCode === code ? '#052e1c' : 'var(--bg-base)'
+    el.style.background = h.pqsCode === code ? '#052e1c' : ''
   })
   const empty  = document.getElementById('pqs-hd-empty')
   const detail = document.getElementById('pqs-hd-detail')
@@ -403,7 +346,7 @@ async function pqsHdSelect(code) {
   } catch(e) { if (detail) detail.innerHTML='<div class="empty-state">오류: '+e.message+'</div>' }
 }
 
-// ── 편집 패널 열기 ────────────────────────────────────────────
+// ── 편집 패널 ──────────────────────────────────────────────
 async function pqsOpenEdit(code) {
   _pqsCurrentCode = code
   const panel = document.getElementById('pqs-edit-panel')
@@ -422,240 +365,230 @@ async function pqsRefreshEditPanel() {
 }
 
 function pqsPopulateEditPanel(data) {
-  const h = data.header
-  const ds= data.details || []
+  const h      = data.header
+  const combos = data.combos   || []
+  const ds     = data.details  || []
 
-  // 헤더 정보
   _setTxt('pqs-edit-code', h.pqsCode)
   _setTxt('pqs-edit-title', '생산수량 시뮬레이션 — ' + h.pqsCode)
-  _setTxt('pqs-edit-subtitle', '참조: ' + (h.simCode||'') + ' | 호기: ' + (h.machineNo||'') + ' | 평량: ' + (h.basisWeight||0) + 'g')
+  _setTxt('pqs-edit-subtitle', '참조: ' + (h.simCode||'') + ' | 조합 ' + (h.comboCount||0) + '개 | 오더 ' + (h.orderCount||0) + '건')
+
   const simLink = document.getElementById('pqs-edit-simlink')
   if (simLink) { simLink.textContent = h.simCode||''; simLink.dataset.simCode = h.simCode||'' }
-  _setTxt('pqs-edit-machine', h.machineNo||'-')
-  _setTxt('pqs-edit-bw', (h.basisWeight||0) + 'g')
-  _setTxt('pqs-edit-jwidth', (h.jumboWidth||0).toLocaleString() + 'mm')
-  _setTxt('pqs-edit-loss', (h.lossRate||0).toFixed(2) + '%')
 
-  // 상태 뱃지
   const sBadge = document.getElementById('pqs-edit-status-badge')
   if (sBadge) sBadge.outerHTML = _pqsStatusBadge(h.status).replace('span','span id="pqs-edit-status-badge"')
   const cBadge = document.getElementById('pqs-edit-combo-badge')
   if (cBadge) cBadge.outerHTML = _pqsComboTypeBadge(h.comboType).replace('span','span id="pqs-edit-combo-badge"')
 
-  // 변수 입력값
-  const mInp = document.getElementById('pqs-inp-meter')
-  const rInp = document.getElementById('pqs-inp-roll')
-  if (mInp) mInp.value = h.meterVal||7000
-  if (rInp) rInp.value = h.rollCount||1
+  // ★ 확정 건 레벨에는 변수 입력 없음 → 조합 블록 렌더링
+  const editBody = document.getElementById('pqs-edit-body')
+  if (editBody) editBody.innerHTML = pqsRenderComboBlocks(combos, ds, h)
 
-  // 수동 뱃지
-  const mBadge = document.getElementById('pqs-meter-badge')
-  const rBadge = document.getElementById('pqs-roll-badge')
-  const mHint  = document.getElementById('pqs-meter-auto-hint')
-  const rHint  = document.getElementById('pqs-roll-auto-hint')
-  if (mBadge) mBadge.style.display = h.isManualMeter ? 'inline-block' : 'none'
-  if (rBadge) rBadge.style.display = h.isManualRoll  ? 'inline-block' : 'none'
-  if (mHint)  mHint.textContent  = h.isManualMeter && h.meterAuto    ? '(자동: ' + h.meterAuto + 'm)'    : ''
-  if (rHint)  rHint.textContent  = h.isManualRoll  && h.rollCountAuto? '(자동: ' + h.rollCountAuto + '롤)': ''
-
-  // 자동 되돌리기 버튼
-  const resetBtn = document.getElementById('pqs-reset-vars-btn')
-  if (resetBtn) resetBtn.style.display = (h.isManualMeter || h.isManualRoll) ? 'inline-flex' : 'none'
-
-  // 계산식 정보
-  const fInfo = document.getElementById('pqs-formula-info')
-  if (fInfo) {
-    if (h.formulaId) {
-      const c = h.formulaConstants || {}
-      fInfo.innerHTML = `<i class="fas fa-check-circle" style="color:#10b981;"></i> 계산식 v${h.formulaVersion||1} 적용 — 연당매수: ${c.reams_per_unit||500}, 환산계수: ${c.mm_per_m||1000}, 미미: ${c.mimi_mm||30}mm`
-    } else {
-      fInfo.innerHTML = '<i class="fas fa-exclamation-triangle" style="color:#fbbf24;"></i> <b style="color:#fbbf24;">계산식 미등록</b> — 제약조건 설정에서 계산식을 등록하세요.'
-    }
-  }
-
-  // 디테일 테이블
-  pqsRenderDetailTable(ds, h)
-
-  // 재조합 버튼 활성화
+  // 재조합 버튼
   const recBtn = document.getElementById('pqs-btn-recombine')
   if (recBtn) recBtn.style.display = h.shortageCount > 0 ? 'inline-flex' : 'none'
+
+  // 전체 합계 바
+  pqsRenderGlobalSummary(h)
 }
 
-function _setTxt(id, txt) {
-  const el = document.getElementById(id)
-  if (el) el.textContent = txt
-}
+// ── 조합 블록 렌더링 (★ 핵심: 조합마다 독립 변수 입력) ──
+function pqsRenderComboBlocks(combos, details, header) {
+  if (!combos.length) return '<div class="empty-state" style="padding:40px 0;">조합 없음</div>'
+  const isConfirmed = header.status === 'CONFIRMED'
 
-function pqsRenderDetailTable(details, header) {
-  const tbody = document.getElementById('pqs-detail-tbody')
-  if (!tbody) return
+  return combos.map((c) => {
+    const comboDetails = details.filter((d) => d.comboId === c.id)
+    const mV = Number(c.meterVal  || 7000)
+    const rC = Number(c.rollCount || 1)
+    const manualM = c.isManualMeter ? '<span style="padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">수동</span>' : ''
+    const manualR = c.isManualRoll  ? '<span style="padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">수동</span>' : ''
+    const showAutoBtn = (c.isManualMeter || c.isManualRoll) && !isConfirmed
+      ? `<button onclick="pqsResetComboVars(${c.id})" style="padding:2px 8px;font-size:10px;border-radius:5px;border:1px solid #6b7280;background:var(--bg-input);color:#9ca3af;cursor:pointer;"><i class="fas fa-undo" style="font-size:9px;"></i> 자동값으로 되돌리기</button>` : ''
 
-  const h = header || (_pqsCurrentData && _pqsCurrentData.header) || {}
-  const meterCommon = h.meterVal || 7000
-  const rollCommon  = h.rollCount || 1
+    // 조합 집계
+    const shortBadge = c.shortageCount > 0
+      ? `<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 ${c.shortageCount}건</span>` : ''
+    const surpBadge = c.surplusCount > 0
+      ? `<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#052e1c;color:#34d399;border:1px solid #34d39955;">잉여 ${c.surplusCount}건</span>` : ''
 
-  if (!details.length) {
-    tbody.innerHTML = '<tr><td colspan="15" class="empty-state">디테일 없음</td></tr>'
-    pqsRenderSummary(details)
-    return
-  }
+    const detailRows = comboDetails.map((d, i) => {
+      const hasH = d.paperHeight && d.paperHeight > 0
+      const effectiveMeter = d.meterVal  != null ? d.meterVal  : mV
+      const effectiveRoll  = d.rollCount != null ? d.rollCount : rC
+      const individualBadge = d.isIndividual
+        ? '<span style="padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">개별</span>' : ''
 
-  // 계산식 없으면 경고 행
-  const noFormula = !h.formulaId
+      let kCell, lCell, judgCell
+      if (!hasH) {
+        kCell    = `<input type="number" min="1" placeholder="지장입력" style="width:60px;padding:2px 4px;border-radius:4px;border:1px dashed #f59e0b;background:#1a1000;color:#fbbf24;font-size:10px;text-align:right;" onchange="pqsSetHeight(${d.id},this.value)" title="지장(세로,mm)을 입력하면 자동 계산됩니다">`
+        lCell    = '<span style="color:var(--text-faint);">-</span>'
+        judgCell = '<span style="color:#f59e0b;font-size:10px;">지장필요</span>'
+      } else {
+        const eq = d.expectedQty != null ? Number(d.expectedQty) : 0
+        const lq = d.shortageQty != null ? Number(d.shortageQty) : 0
+        kCell = `<span style="font-weight:700;color:#38bdf8;">${eq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
+        const lColor = lq < -0.001 ? '#f87171' : lq > 0.001 ? '#34d399' : '#93c5fd'
+        lCell = `<span style="font-weight:700;color:${lColor};">${lq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
+        judgCell = _pqsJudgmentBadge(d.judgment)
+      }
 
-  tbody.innerHTML = details.map((d, i) => {
-    const effectiveMeter = d.meterVal  != null ? d.meterVal  : meterCommon
-    const effectiveRoll  = d.rollCount != null ? d.rollCount : rollCommon
+      const indBtn = !isConfirmed && hasH
+        ? `<button onclick="pqsEditIndividual(${d.id},${c.id})" style="padding:1px 5px;font-size:9px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">개별수정</button>` : ''
 
-    // 지장 입력 여부
-    const hasHeight = d.paperHeight && d.paperHeight > 0
+      return `<tr>
+        <td class="center" style="color:var(--text-faint);">${i+1}</td>
+        <td style="font-size:11px;color:var(--text-faint);">${d.sapOrderNo||''}</td>
+        <td class="center" style="font-size:11px;">${d.sapItemNo||''}</td>
+        <td style="font-size:10px;color:var(--text-faint);max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.customerName||''}">${d.customerName||''}</td>
+        <td class="num">${(d.paperWidth||0).toLocaleString()}<span style="font-size:9px;color:var(--text-faint);">mm</span></td>
+        <td class="num" style="color:#f59e0b;">${hasH?(d.paperHeight||0).toLocaleString()+'<span style="font-size:9px;color:var(--text-faint);">mm</span>':'<span style="color:#f59e0b;font-size:10px;">미입력</span>'}</td>
+        <td class="num">${(d.orderQtyR||0).toFixed(2)}<span style="font-size:10px;color:var(--text-faint);"> ${d.unit||'R'}</span></td>
+        <td class="center">${d.pokCount||1}</td>
+        <td class="num" style="font-size:10px;color:var(--text-faint);">${effectiveMeter.toLocaleString()}m×${effectiveRoll}롤 ${individualBadge}</td>
+        <td class="num">${kCell}</td>
+        <td class="num">${lCell}</td>
+        <td class="center">${judgCell}</td>
+        <td class="center">${indBtn}</td>
+      </tr>`
+    }).join('')
 
-    // 예상수량 표시
-    let kCell, lCell, judgCell
-    if (noFormula) {
-      kCell    = '<span style="color:#fbbf24;font-size:10px;">계산식 미등록</span>'
-      lCell    = '<span style="color:var(--text-faint);">-</span>'
-      judgCell = '<span style="color:#fbbf24;font-size:10px;">미등록</span>'
-    } else if (!hasHeight) {
-      kCell    = '<input type="number" min="1" placeholder="지장입력" style="width:60px;padding:2px 4px;border-radius:4px;border:1px dashed #f59e0b;background:#1a1000;color:#fbbf24;font-size:10px;text-align:right;" onchange="pqsSetHeight('+d.id+',this.value)" title="지장(세로,mm)을 입력하면 자동 계산됩니다">'
-      lCell    = '<span style="color:var(--text-faint);">-</span>'
-      judgCell = '<span style="color:#f59e0b;font-size:10px;">지장필요</span>'
-    } else {
-      const eq = d.expectedQty != null ? Number(d.expectedQty) : 0
-      const lq = d.shortageQty != null ? Number(d.shortageQty) : 0
-      kCell = `<span style="font-weight:700;color:#38bdf8;">${eq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
-      const lColor = lq < -0.001 ? '#f87171' : lq > 0.001 ? '#34d399' : '#93c5fd'
-      lCell = `<span style="font-weight:700;color:${lColor};">${lq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
-      judgCell = _pqsJudgmentBadge(d.judgment)
-    }
-
-    // 실지폭 불일치 경고
-    const rwCell = d.widthMismatch
-      ? `<span style="color:#f87171;" title="불일치: 규칙 계산값 ${d.widthExpected||'?'}mm">${(d.realWidth||0).toLocaleString()}<i class="fas fa-exclamation-triangle" style="margin-left:3px;"></i></span>`
-      : `<span>${(d.realWidth||0).toLocaleString()}</span>`
-
-    // 개별 수정 표시
-    const individualBadge = d.isIndividual
-      ? '<span style="padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">개별</span>'
-      : ''
-
-    return `<tr>
-      <td class="center" style="color:var(--text-faint);">${i+1}</td>
-      <td><span style="font-size:11px;font-weight:700;color:#10b981;">${d.seonCode||''}</span></td>
-      <td style="font-size:11px;">${d.sapOrderNo||''}</td>
-      <td class="center" style="font-size:11px;">${d.sapItemNo||''}</td>
-      <td style="font-size:10px;color:var(--text-faint);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.customerName||''}">${d.customerName||''}</td>
-      <td class="num">${(d.paperWidth||0).toLocaleString()}<span style="font-size:9px;color:var(--text-faint);">mm</span></td>
-      <td class="num">${rwCell}</td>
-      <td class="num" style="color:#f59e0b;">${hasHeight ? (d.paperHeight||0).toLocaleString()+'<span style="font-size:9px;color:var(--text-faint);">mm</span>' : '<span style="color:#f59e0b;font-size:10px;">미입력</span>'}</td>
-      <td class="num">${(d.orderQtyR||0).toFixed(2)}<span style="font-size:10px;color:var(--text-faint);"> ${d.unit||'R'}</span></td>
-      <td class="center">${d.pokCount||1}</td>
-      <td class="num">${kCell}</td>
-      <td class="num">${lCell}</td>
-      <td class="center">${judgCell}</td>
-      <td class="center">${individualBadge}
-        ${!noFormula&&hasHeight?`<button onclick="pqsEditIndividual(${d.id})" style="padding:1px 5px;font-size:9px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">개별수정</button>`:''}
-      </td>
-      <td style="font-size:10px;">${d.paperTypeCode||''}</td>
-    </tr>`
+    return `<div style="margin-bottom:20px;border:2px solid #7c3aed55;border-radius:10px;overflow:hidden;">
+      <!-- 조합 헤더 (배경 구분) -->
+      <div style="background:linear-gradient(135deg,#1a0a3e,#0d1a30);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span style="font-weight:800;font-size:15px;color:#a78bfa;">${c.comboKey}</span>
+        <span style="font-size:11px;color:var(--text-faint);">호기: <b style="color:var(--text);">${c.machineNo||'-'}</b></span>
+        <span style="font-size:11px;color:var(--text-faint);">평량: <b style="color:var(--text);">${c.basisWeight||0}g</b></span>
+        <span style="font-size:11px;color:var(--text-faint);">합계지폭: <b style="color:var(--text);">${(c.jumboWidth||0).toLocaleString()}mm</b></span>
+        <span style="font-size:11px;color:var(--text-faint);">Loss: <b style="color:var(--text);">${(c.lossRate||0).toFixed(2)}%</b></span>
+        ${shortBadge}${surpBadge}
+        <span style="margin-left:auto;font-size:11px;color:var(--text-faint);">예상합계: <b style="color:#38bdf8;">${(c.totalExpectedQty||0).toFixed(2)}R</b></span>
+      </div>
+      <!-- ★ 변수 입력 (조합 블록 상단에 1개씩) -->
+      ${!isConfirmed ? `
+      <div style="background:#0d1a30;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
+        <span style="font-size:11px;color:#a78bfa;font-weight:700;"><i class="fas fa-sliders-h" style="margin-right:4px;"></i>변수 설정</span>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
+          미터수(m):
+          <input type="number" id="pqs-inp-meter-${c.id}" value="${mV}" min="1" step="100"
+            style="width:80px;padding:3px 6px;border-radius:5px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;font-weight:700;text-align:right;"
+            oninput="pqsOnComboVarInput(${c.id})" title="미터수(I)">
+          ${manualM}
+          ${c.meterAuto ? '<span style="font-size:10px;color:var(--text-faint);">(자동: ' + c.meterAuto + 'm)</span>' : ''}
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
+          반영롤수:
+          <input type="number" id="pqs-inp-roll-${c.id}" value="${rC}" min="1" step="1"
+            style="width:55px;padding:3px 6px;border-radius:5px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;font-weight:700;text-align:right;"
+            oninput="pqsOnComboVarInput(${c.id})" title="반영롤수(J)">
+          ${manualR}
+          ${c.rollCountAuto ? '<span style="font-size:10px;color:var(--text-faint);">(자동: ' + c.rollCountAuto + '롤)</span>' : ''}
+        </label>
+        <div id="pqs-combo-var-err-${c.id}" style="display:none;color:#f87171;font-size:10px;"></div>
+        ${showAutoBtn}
+      </div>` : `
+      <div style="background:#0d1a30;padding:6px 14px;display:flex;align-items:center;gap:14px;font-size:11px;color:var(--text-muted);border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
+        <span><i class="fas fa-lock" style="font-size:9px;color:#6b7280;margin-right:4px;"></i>확정됨</span>
+        <span>미터수: <b style="color:#38bdf8;">${mV.toLocaleString()}m</b> ${manualM}</span>
+        <span>반영롤수: <b style="color:#38bdf8;">${rC}롤</b> ${manualR}</span>
+      </div>`}
+      <!-- 오더 라인 테이블 -->
+      <div style="overflow-x:auto;padding:0 2px;">
+        <table class="data-table" style="min-width:800px;font-size:11px;">
+          <thead><tr>
+            <th class="center">#</th><th>오더번호</th><th class="center">항목</th><th>납품처</th>
+            <th class="num">지폭(C)</th><th class="num" style="color:#f59e0b;">지장(E)</th>
+            <th class="num">오더수량(F)</th><th class="center">폭수(H)</th>
+            <th class="num" style="color:var(--text-faint);">적용변수(읽기전용)</th>
+            <th class="num" style="color:#38bdf8;">예상수량(K)</th>
+            <th class="num">부족수량(L)</th>
+            <th class="center">판정</th><th class="center">개별</th>
+          </tr></thead>
+          <tbody>${detailRows}</tbody>
+        </table>
+      </div>
+    </div>`
   }).join('')
-
-  pqsRenderSummary(details)
 }
 
-function pqsRenderSummary(details) {
+// ── 전체 합계 바 ───────────────────────────────────────────
+function pqsRenderGlobalSummary(h) {
   const bar = document.getElementById('pqs-summary-bar')
   if (!bar) return
-  if (!details.length) { bar.style.display='none'; return }
-  bar.style.display='block'
-  const totalOrd = details.reduce((s,d) => s + (d.orderQtyR||0), 0)
-  const totalExp = details.reduce((s,d) => s + (d.expectedQty||0), 0)
-  const totalSht = details.reduce((s,d) => s + (d.shortageQty||0), 0)
-  const sCount   = details.filter(d => d.judgment==='shortage').length
-  const surCount = details.filter(d => d.judgment==='surplus').length
-  const eCount   = details.filter(d => d.judgment==='exact').length
-  _setTxt('pqs-sum-order',    totalOrd.toFixed(2) + ' R')
-  _setTxt('pqs-sum-expected', totalExp.toFixed(2) + ' R')
+  bar.style.display = 'block'
+  _setTxt('pqs-sum-order',    (h.totalOrderQty||0).toFixed(2) + ' R')
+  _setTxt('pqs-sum-expected', (h.totalExpectedQty||0).toFixed(2) + ' R')
   const sumEl = document.getElementById('pqs-sum-shortage')
   if (sumEl) {
-    const c = totalSht < -0.001 ? '#f87171' : totalSht > 0.001 ? '#34d399' : '#93c5fd'
+    const v = h.totalShortage || 0
+    const c = v < -0.001 ? '#f87171' : v > 0.001 ? '#34d399' : '#93c5fd'
     sumEl.style.color = c
-    sumEl.textContent = totalSht.toFixed(2) + ' R'
+    sumEl.textContent = v.toFixed(2) + ' R'
   }
   const jEl = document.getElementById('pqs-judgment-counts')
   if (jEl) jEl.innerHTML = `
-    <span style="color:#f87171;">부족 <b>${sCount}</b>건</span>
-    <span style="color:#34d399;">잉여 <b>${surCount}</b>건</span>
-    <span style="color:#93c5fd;">일치 <b>${eCount}</b>건</span>
+    <span style="color:#f87171;">부족 <b>${h.shortageCount||0}</b>건</span>
+    <span style="color:#34d399;">잉여 <b>${h.surplusCount||0}</b>건</span>
+    <span style="color:#93c5fd;">일치 <b>${h.exactCount||0}</b>건</span>
   `
 }
 
-// ── 변수 변경 ─────────────────────────────────────────────────
-var _pqsVarChangeTimer = null
-function pqsOnVarInput() {
-  clearTimeout(_pqsVarChangeTimer)
-  _pqsVarChangeTimer = setTimeout(pqsOnVarChange, 800)
+// ── 조합 변수 변경 (타이머 디바운스) ─────────────────────
+var _pqsVarTimers = {}
+function pqsOnComboVarInput(comboId) {
+  clearTimeout(_pqsVarTimers[comboId])
+  _pqsVarTimers[comboId] = setTimeout(() => pqsOnComboVarChange(comboId), 800)
 }
-async function pqsOnVarChange() {
-  const mInp = document.getElementById('pqs-inp-meter')
-  const rInp = document.getElementById('pqs-inp-roll')
-  const errEl= document.getElementById('pqs-var-err')
+
+async function pqsOnComboVarChange(comboId) {
+  const mInp = document.getElementById('pqs-inp-meter-' + comboId)
+  const rInp = document.getElementById('pqs-inp-roll-'  + comboId)
+  const errEl= document.getElementById('pqs-combo-var-err-' + comboId)
   if (!mInp || !rInp) return
   const m = Number(mInp.value)
   const r = Number(rInp.value)
   if (m <= 0) {
-    if (errEl) { errEl.style.display='block'; errEl.textContent='미터수는 0보다 커야 합니다. (현재: ' + m + ')' }
-    return
+    if (errEl) { errEl.style.display='block'; errEl.textContent='미터수는 0보다 커야 합니다.' }; return
   }
   if (!Number.isInteger(r) || r < 1) {
-    if (errEl) { errEl.style.display='block'; errEl.textContent='반영롤수는 1 이상의 정수여야 합니다. (현재: ' + r + ')' }
-    return
+    if (errEl) { errEl.style.display='block'; errEl.textContent='반영롤수는 1 이상의 정수여야 합니다.' }; return
   }
   if (errEl) errEl.style.display='none'
-
-  // 경고: 미터수 과도한 값
-  if (m > 30000) {
-    if (!confirm('미터수 ' + m.toLocaleString() + 'm 는 기준 대비 과도한 값입니다. 계속하시겠습니까?')) {
-      if (mInp) mInp.value = _pqsCurrentData?.header?.meterVal || 7000
-      return
-    }
-  }
-
   try {
-    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/vars', {
+    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/combos/' + comboId + '/vars', {
       method: 'PATCH',
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ meterVal: m, rollCount: r }),
     })
     const data = await res.json()
     if (!data.success) { if(errEl){errEl.style.display='block';errEl.textContent='저장 실패: '+data.message}; return }
-    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, details: data.details }
+    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, combos: data.combos, details: data.details }
     pqsPopulateEditPanel(_pqsCurrentData)
-    // 판정 변경 알림
     if (data.alerts && data.alerts.length) {
-      const msgs = data.alerts.map(a => {
+      const msgs = data.alerts.map((a) => {
         const bf = {shortage:'부족',surplus:'잉여',exact:'일치'}[a.before]||a.before
         const af = {shortage:'부족',surplus:'잉여',exact:'일치'}[a.after]||a.after
         return `${a.seonCode}: ${bf} → ${af}`
       })
-      toast('판정 변경 알림\n' + msgs.join('\n'), 'info', 5000)
+      toast('판정 변경 알림: ' + msgs.join(', '), 'info', 5000)
     }
   } catch(e) { if(errEl){errEl.style.display='block';errEl.textContent='통신 오류: '+e.message} }
 }
 
-async function pqsResetVars() {
-  if (!confirm('자동 제안값으로 되돌리겠습니까?\n(개별 수정된 라인도 모두 초기화됩니다)')) return
+async function pqsResetComboVars(comboId) {
+  if (!confirm('조합 자동 제안값으로 되돌리겠습니까? (개별 수정 라인도 초기화됩니다)')) return
   try {
-    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/reset-vars', { method: 'PATCH' })
+    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/combos/' + comboId + '/reset-vars', { method: 'PATCH' })
     const data = await res.json()
     if (!data.success) { toast('되돌리기 실패: ' + data.message, 'err'); return }
-    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, details: data.details }
+    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, combos: data.combos, details: data.details }
     pqsPopulateEditPanel(_pqsCurrentData)
     toast('자동 제안값으로 초기화되었습니다.', 'ok')
   } catch(e) { toast('오류: ' + e.message, 'err') }
 }
 
-// ── 지장 입력 ─────────────────────────────────────────────────
+// ── 지장 입력 ──────────────────────────────────────────────
 async function pqsSetHeight(detailId, val) {
   const ph = Number(val)
   if (ph <= 0) { toast('지장은 0보다 커야 합니다', 'err'); return }
@@ -667,19 +600,19 @@ async function pqsSetHeight(detailId, val) {
     })
     const data = await res.json()
     if (!data.success) { toast('지장 저장 실패: ' + data.message, 'err'); return }
-    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, details: data.details }
-    pqsRenderDetailTable(data.details, data.header)
+    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, combos: data.combos, details: data.details }
+    pqsPopulateEditPanel(_pqsCurrentData)
     toast('지장 입력 완료 — 예상수량 재계산됨', 'ok')
   } catch(e) { toast('오류: ' + e.message, 'err') }
 }
 
-// ── 개별 라인 수정 모달 (간단) ────────────────────────────────
-function pqsEditIndividual(detailId) {
-  const d = (_pqsCurrentData?.details || []).find(x => x.id === detailId)
-  if (!d) return
-  const h = _pqsCurrentData?.header || {}
-  const curM = d.meterVal  != null ? d.meterVal  : h.meterVal
-  const curR = d.rollCount != null ? d.rollCount : h.rollCount
+// ── 개별 라인 수정 ─────────────────────────────────────────
+function pqsEditIndividual(detailId, comboId) {
+  const d = (_pqsCurrentData?.details || []).find((x) => x.id === detailId)
+  const c = (_pqsCurrentData?.combos  || []).find((x) => x.id === comboId)
+  if (!d || !c) return
+  const curM = d.meterVal  != null ? d.meterVal  : c.meterVal
+  const curR = d.rollCount != null ? d.rollCount : c.rollCount
   const newM = prompt(`[${d.seonCode}] 개별 미터수(m) 입력 (현재: ${curM})`, curM)
   if (newM === null) return
   const newR = prompt(`[${d.seonCode}] 개별 반영롤수 입력 (현재: ${curR})`, curR)
@@ -692,9 +625,9 @@ function pqsEditIndividual(detailId) {
     method: 'PATCH',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ meterVal: m, rollCount: r, reason }),
-  }).then(r => r.json()).then(data => {
+  }).then((res) => res.json()).then((data) => {
     if (!data.success) { toast('저장 실패: ' + data.message, 'err'); return }
-    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, details: data.details }
+    _pqsCurrentData = { ...(_pqsCurrentData||{}), header: data.header, combos: data.combos, details: data.details }
     pqsPopulateEditPanel(_pqsCurrentData)
     toast(`[${d.seonCode}] 개별값 적용 완료`, 'ok')
     if (data.alert) {
@@ -702,10 +635,10 @@ function pqsEditIndividual(detailId) {
       const af = {shortage:'부족',surplus:'잉여',exact:'일치'}[data.alert.after]||data.alert.after
       toast(`판정 변경: ${data.alert.seonCode} ${bf} → ${af}`, 'info', 4000)
     }
-  }).catch(e => toast('오류: ' + e.message, 'err'))
+  }).catch((e) => toast('오류: ' + e.message, 'err'))
 }
 
-// ── 저장·확정·삭제 ────────────────────────────────────────────
+// ── 저장·확정·삭제 ─────────────────────────────────────────
 async function pqsSave() {
   try {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/save', { method: 'PATCH' })
@@ -719,7 +652,7 @@ async function pqsSave() {
 }
 
 async function pqsConfirm() {
-  if (!confirm('[' + _pqsCurrentCode + '] 생산수량 시뮬레이션을 확정하시겠습니까?\n확정 후에는 수정이 불가합니다.')) return
+  if (!confirm('[' + _pqsCurrentCode + '] 생산수량 시뮬레이션을 확정하시겠습니까? 확정 후에는 수정이 불가합니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/confirm', { method: 'PATCH' })
     const data = await res.json()
@@ -732,7 +665,7 @@ async function pqsConfirm() {
 }
 
 async function pqsDelete() {
-  if (!confirm('[' + _pqsCurrentCode + '] 시뮬레이션을 삭제하시겠습니까?\n삭제 후 복구할 수 없습니다.')) return
+  if (!confirm('[' + _pqsCurrentCode + '] 시뮬레이션을 삭제하시겠습니까? 삭제 후 복구할 수 없습니다.')) return
   try {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode, { method: 'DELETE' })
     const data = await res.json()
@@ -750,7 +683,7 @@ function pqsClosePanelAndRefresh() {
   pqsLoadSims()
 }
 
-// ── 수정이력 모달 ─────────────────────────────────────────────
+// ── 수정이력 모달 ──────────────────────────────────────────
 async function pqsOpenHistory() {
   const modal = document.getElementById('pqs-history-modal')
   if (modal) modal.style.display='flex'
@@ -760,18 +693,20 @@ async function pqsOpenHistory() {
   const tbody= document.getElementById('pqs-history-tbody')
   if (!tbody) return
   if (!hist.length) { tbody.innerHTML='<tr><td colspan="8" class="empty-state">수정 이력 없음</td></tr>'; return }
-  tbody.innerHTML = hist.map(r => {
+  tbody.innerHTML = hist.map((r) => {
     const fLabel = r.fieldName === 'meter_val' ? '미터수(m)' : r.fieldName === 'roll_count' ? '반영롤수' : r.fieldName
+    const comboLabel = r.comboId ? '조합#' + r.comboId : '-'
+    const targetLabel = r.detailId ? '라인#' + r.detailId : comboLabel + ' 공통'
     const bf = {shortage:'부족',surplus:'잉여',exact:'일치'}[r.judgmentBefore]||r.judgmentBefore||'-'
     const af = {shortage:'부족',surplus:'잉여',exact:'일치'}[r.judgmentAfter] ||r.judgmentAfter ||'-'
     return `<tr>
       <td style="font-size:11px;">${r.modifiedAt||''}</td>
+      <td style="font-size:11px;">${targetLabel}</td>
       <td>${fLabel}</td>
       <td class="num">${Number(r.oldVal).toLocaleString()}</td>
       <td class="num"><b style="color:#38bdf8;">${Number(r.newVal).toLocaleString()}</b></td>
       <td class="num" style="color:var(--text-faint);">${r.autoSuggested!=null?Number(r.autoSuggested).toLocaleString():'-'}</td>
       <td>${r.modifiedBy||''}</td>
-      <td style="font-size:10px;">${r.reason||''}</td>
       <td class="center" style="font-size:10px;">${bf!=='-'?bf+'→'+af:'-'}</td>
     </tr>`
   }).join('')
@@ -781,7 +716,7 @@ function pqsCloseHistory() {
   if (modal) modal.style.display='none'
 }
 
-// ── 지폭조합 선택 모달 ───────────────────────────────────────
+// ── 지폭조합 선택 모달 ─────────────────────────────────────
 var _pqsSelectedSimCode = ''
 async function pqsOpenSourceModal() {
   const modal = document.getElementById('pqs-source-modal')
@@ -812,7 +747,7 @@ async function pqsLoadSourceSessions() {
         <td class="center">${_pqsComboTypeBadge(s.comboType)}</td>
         <td class="center">${s.machineNo||''}</td>
         <td class="num">${s.basisWeight||0}g</td>
-        <td class="num">${s.confirmedCombos||0}</td>
+        <td class="num">${s.detailCount||0}</td>
         <td style="font-size:11px;">${s.confirmedAt||s.createdAt||''}</td>
       </tr>
     `).join('')
@@ -822,7 +757,6 @@ function pqsSelectSourceSession(code) {
   _pqsSelectedSimCode = code
   const info = document.getElementById('pqs-src-sel-info')
   if (info) info.textContent = '선택: ' + code
-  // 라디오 체크
   const radios = document.querySelectorAll('input[name="pqs-src-radio"]')
   radios.forEach((r) => { r.checked = r.value === code })
 }
@@ -840,10 +774,10 @@ async function pqsCreateFromSelected() {
     pqsCloseSourceModal()
     await pqsLoadSims()
     pqsOpenEdit(data.pqsCode)
-  } catch(e) { toast('오류: ' + e.message, 'err') }
+  } catch(e) { toast('시뮬레이션 생성 중 오류가 발생했습니다.', 'err') }
 }
 
-// ── 재조합 모달 ──────────────────────────────────────────────
+// ── 재조합 모달 ────────────────────────────────────────────
 var _pqsSelectedCandidate = null
 async function pqsOpenRecombine() {
   const modal = document.getElementById('pqs-recombine-modal')
@@ -864,12 +798,11 @@ async function pqsOpenRecombine() {
     if (candDiv) candDiv.innerHTML = data.candidates.map((c, i) => `
       <div onclick="pqsSelectCandidate(${i})" id="pqs-cand-${i}"
         style="padding:12px 14px;border-radius:8px;border:1.5px solid var(--border);cursor:pointer;transition:border-color .15s;"
-        onmouseenter="this.style.borderColor='#fbbf24'" onmouseleave="if(_pqsSelectedCandidate!=${i})this.style.borderColor='var(--border)'">
+        onmouseenter="this.style.borderColor='#fbbf24'" onmouseleave="if(_pqsSelectedCandidate!==${i})this.style.borderColor='var(--border)'">
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
           <b style="color:#fbbf24;">후보 ${i+1}</b>
           <span style="font-size:11px;padding:1px 8px;border-radius:8px;background:#292100;color:#fbbf24;border:1px solid #d9770655;">충족률 ${c.fulfillRate.toFixed(1)}%</span>
           <span style="font-size:11px;padding:1px 8px;border-radius:8px;background:#1e3a5f;color:#60a5fa;border:1px solid #3b82f655;">Loss ${c.newLossRate.toFixed(2)}%</span>
-          <span style="font-size:11px;padding:1px 8px;border-radius:8px;background:#052e1c;color:#34d399;border:1px solid #34d39955;">잔여부족 ${c.remainShortage.toFixed(2)}R</span>
         </div>
         <div style="display:flex;gap:14px;font-size:11px;color:var(--text-faint);flex-wrap:wrap;">
           <span>오더: <b style="color:var(--text);">${c.sapOrderNo||''} ${c.sapItemNo||''}</b></span>
@@ -877,7 +810,6 @@ async function pqsOpenRecombine() {
           <span>지폭: <b style="color:var(--text);">${(c.paperWidth||0).toLocaleString()}mm</b></span>
           <span>오더수량: <b style="color:var(--text);">${(c.orderQtyR||0).toFixed(2)}R</b></span>
           <span>예상수량: <b style="color:#38bdf8;">${(c.expectedQty||0).toFixed(2)}R</b></span>
-          <span>새합계지폭: <b style="color:var(--text);">${(c.newJumboWidth||0).toLocaleString()}mm</b></span>
         </div>
       </div>
     `).join('')
@@ -885,7 +817,7 @@ async function pqsOpenRecombine() {
 }
 function pqsSelectCandidate(idx) {
   _pqsSelectedCandidate = idx
-  document.querySelectorAll('[id^="pqs-cand-"]').forEach((el,i) => {
+  document.querySelectorAll('[id^="pqs-cand-"]').forEach((el, i) => {
     el.style.borderColor = i === idx ? '#fbbf24' : 'var(--border)'
   })
   const execBtn = document.getElementById('pqs-recombine-exec-btn')
@@ -900,9 +832,6 @@ function pqsCloseRecombine() {
 }
 async function pqsExecRecombine() {
   if (_pqsSelectedCandidate === null) { toast('후보를 선택하세요', 'err'); return }
-  const candDiv = document.getElementById('pqs-recombine-candidates')
-  const items = candDiv ? Array.from(candDiv.querySelectorAll('[id^="pqs-cand-"]')) : []
-  // 선택된 후보 데이터 재조회
   try {
     const res2  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/recombine-candidates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' })
     const data2 = await res2.json()
@@ -914,23 +843,22 @@ async function pqsExecRecombine() {
     })
     const data3 = await res3.json()
     if (!data3.success) { toast('재조합 실패: ' + data3.message, 'err'); return }
-    toast('[' + data3.newPqsCode + '] 재조합 생성 완료! (원본 보존)', 'ok')
+    toast('[' + data3.newPqsCode + '] 재조합 생성 완료!', 'ok')
     pqsCloseRecombine()
     await pqsLoadSims()
     pqsOpenEdit(data3.newPqsCode)
   } catch(e) { toast('오류: ' + e.message, 'err') }
 }
 
-// ── 지폭조합 조회로 이동 ─────────────────────────────────────
-function pqsGoToSimHistory(e) {
+// ── 지폭조합 조회로 이동 ──────────────────────────────────
+function pqsGoToSimHistory( e) {
   e.preventDefault()
-  const code = e.target.dataset.simCode
+  const code = (e.target).dataset.simCode
   pqsClosePanelAndRefresh()
   goPage('sim-history')
-  // 해당 세션 자동 선택
   setTimeout(() => {
     const inp = document.getElementById('sh-filter-code')
-    if (inp) { inp.value = code; applySimHistoryFilter() }
+    if (inp && code) { inp.value = code; (window).applySimHistoryFilter?.() }
   }, 300)
 }
 
@@ -938,60 +866,67 @@ function pqsResetView() {
   _pqsComboTypeFilter = ''
   _pqsCurrentCode = ''
   _pqsCurrentData = null
-  // 라디오 초기화
   const allRadio = document.querySelector('input[name="pqs-combo-type-radio"][value=""]')
   if (allRadio) allRadio.checked = true
   pqsOnComboTypeRadio('')
 }
 
-// ── HD형 디테일 HTML 빌드 ────────────────────────────────────
+// ── HD형 디테일 HTML ──────────────────────────────────────
 function pqsBuildDetailHtml(data, editable) {
-  const h  = data.header
-  const ds = data.details || []
-  const mHtml = h.isManualMeter ? `<span style="margin-left:4px;padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;">수동</span>` : ''
-  const rHtml = h.isManualRoll  ? `<span style="margin-left:4px;padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;">수동</span>` : ''
-  const rows = ds.map((d,i) => {
-    const hasH = d.paperHeight > 0
-    const eq = hasH ? Number(d.expectedQty||0) : null
-    const lq = hasH ? Number(d.shortageQty||0) : null
-    const lColor = lq===null ? '#9ca3af' : lq<-0.001?'#f87171':lq>0.001?'#34d399':'#93c5fd'
-    return `<tr>
-      <td class="center">${i+1}</td>
-      <td><b style="color:#10b981;font-size:11px;">${d.seonCode||''}</b></td>
-      <td style="font-size:11px;">${d.sapOrderNo||''} ${d.sapItemNo||''}</td>
-      <td class="num">${(d.paperWidth||0).toLocaleString()}</td>
-      <td class="num" style="color:#f59e0b;">${hasH?(d.paperHeight||0).toLocaleString():'<span style="color:#f59e0b;font-size:10px;">미입력</span>'}</td>
-      <td class="num">${(d.orderQtyR||0).toFixed(2)} ${d.unit||'R'}</td>
-      <td class="center">${d.pokCount||1}</td>
-      <td class="num" style="color:#38bdf8;">${eq!==null?eq.toFixed(2):'-'}</td>
-      <td class="num" style="color:${lColor};">${lq!==null?lq.toFixed(2):'-'}</td>
-      <td class="center">${hasH?_pqsJudgmentBadge(d.judgment):'-'}</td>
-    </tr>`
+  const h      = data.header
+  const combos = data.combos  || []
+  const ds     = data.details || []
+
+  const comboBlocks = combos.map((c) => {
+    const cDets = ds.filter((d) => d.comboId === c.id)
+    const rows = cDets.map((d, i) => {
+      const hasH = d.paperHeight > 0
+      const eq = hasH ? Number(d.expectedQty||0) : null
+      const lq = hasH ? Number(d.shortageQty||0) : null
+      const lColor = lq===null ? '#9ca3af' : lq<-0.001?'#f87171':lq>0.001?'#34d399':'#93c5fd'
+      return `<tr>
+        <td class="center">${i+1}</td>
+        <td style="font-size:11px;">${d.sapOrderNo||''} ${d.sapItemNo||''}</td>
+        <td class="num">${(d.paperWidth||0).toLocaleString()}</td>
+        <td class="num" style="color:#f59e0b;">${hasH?(d.paperHeight||0).toLocaleString():'<span style="color:#f59e0b;font-size:10px;">미입력</span>'}</td>
+        <td class="num">${(d.orderQtyR||0).toFixed(2)} ${d.unit||'R'}</td>
+        <td class="center">${d.pokCount||1}</td>
+        <td class="num" style="color:#38bdf8;">${eq!==null?eq.toFixed(2):'-'}</td>
+        <td class="num" style="color:${lColor};">${lq!==null?lq.toFixed(2):'-'}</td>
+        <td class="center">${hasH?_pqsJudgmentBadge(d.judgment):'-'}</td>
+      </tr>`
+    }).join('')
+    return `<div style="margin-bottom:12px;border:1px solid #7c3aed55;border-radius:8px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#1a0a3e,#0d1a30);padding:7px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <b style="color:#a78bfa;">${c.comboKey}</b>
+        <span style="font-size:11px;color:var(--text-faint);">미터수: <b style="color:#38bdf8;">${(c.meterVal||0).toLocaleString()}m</b></span>
+        <span style="font-size:11px;color:var(--text-faint);">롤수: <b style="color:#38bdf8;">${c.rollCount||1}롤</b></span>
+        ${c.shortageCount>0?'<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 '+c.shortageCount+'건</span>':''}
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table" style="font-size:11px;">
+          <thead><tr>
+            <th class="center">#</th><th>오더번호</th>
+            <th class="num">지폭</th><th class="num" style="color:#f59e0b;">지장</th>
+            <th class="num">오더수량</th><th class="center">폭수</th>
+            <th class="num" style="color:#38bdf8;">예상수량</th><th class="num">부족수량</th><th class="center">판정</th>
+          </tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`
   }).join('')
+
   return `<div style="padding:8px 0 6px;">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
       <b style="color:#10b981;">${h.pqsCode}</b>
       ${_pqsComboTypeBadge(h.comboType)} ${_pqsStatusBadge(h.status)}
       ${h.shortageCount>0?'<span style="padding:2px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 '+h.shortageCount+'건</span>':''}
     </div>
-    <div style="display:flex;gap:16px;font-size:11px;color:var(--text-faint);margin-bottom:10px;flex-wrap:wrap;">
-      <span>참조: <b style="color:#a78bfa;">${h.simCode||''}</b></span>
-      <span>호기: <b style="color:var(--text);">${h.machineNo||''}</b></span>
-      <span>평량: <b style="color:var(--text);">${h.basisWeight||0}g</b></span>
-      <span>미터수: <b style="color:#38bdf8;">${(h.meterVal||0).toLocaleString()}m${mHtml}</b></span>
-      <span>반영롤수: <b style="color:#38bdf8;">${h.rollCount||1}롤${rHtml}</b></span>
+    <div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;">
+      참조: <b style="color:#a78bfa;">${h.simCode||''}</b> | 조합 <b>${h.comboCount||0}개</b> | 오더 <b>${h.orderCount||0}건</b>
     </div>
-    <div style="overflow-x:auto;">
-      <table class="data-table" style="min-width:700px;font-size:11px;">
-        <thead><tr>
-          <th class="center">#</th><th>세선코드</th><th>오더번호</th>
-          <th class="num">지폭(가로)</th><th class="num" style="color:#f59e0b;">지장(세로)</th>
-          <th class="num">오더수량</th><th class="center">폭수</th>
-          <th class="num" style="color:#38bdf8;">예상수량</th><th class="num">부족수량</th><th class="center">판정</th>
-        </tr></thead>
-        <tbody>${rows}</tbody>
-      </table>
-    </div>
+    ${comboBlocks}
     <div style="margin-top:8px;text-align:right;">
       <button onclick="pqsOpenEdit('${h.pqsCode}')" style="padding:6px 14px;font-size:11px;font-weight:700;border-radius:6px;border:1.5px solid #10b981;background:#052e1c;color:#10b981;cursor:pointer;">
         <i class="fas fa-edit"></i> 편집 패널 열기
@@ -1000,3 +935,7 @@ function pqsBuildDetailHtml(data, editable) {
   </div>`
 }
 
+function _setTxt(id, txt) {
+  const el = document.getElementById(id)
+  if (el) el.textContent = txt
+}
