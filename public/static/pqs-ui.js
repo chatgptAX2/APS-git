@@ -432,6 +432,53 @@ function pqsRenderComboBlocks(combos, details, header) {
     const showAutoBtn = (c.isManualMeter || c.isManualRoll) && !isConfirmed
       ? `<button onclick="pqsResetComboVars(${c.id})" style="padding:2px 8px;font-size:10px;border-radius:5px;border:1px solid #6b7280;background:var(--bg-input);color:#9ca3af;cursor:pointer;"><i class="fas fa-undo" style="font-size:9px;"></i> 자동값으로 되돌리기</button>` : ''
 
+    // ★ 평량별 생산길이 한도 힌트 생성
+    const pll = c.prodLenLimits || {}
+    const rollLim  = pll.roll  || null   // { maxLen }
+    const sheetLim = pll.sheet || null   // { minLen, maxLen }
+    // combo_type 판단: roll 계열이면 length_limits(점보롤), sheet 계열이면 sheet_limits
+    const isRollType = (c.comboType || '').toLowerCase() !== 'sheet'
+    // 표시할 min/max: roll이면 최대만, sheet이면 최소·최대
+    let limMinLen | null = null
+    let limMaxLen | null = null
+    if (isRollType && rollLim) {
+      limMaxLen = rollLim.maxLen
+    } else if (!isRollType && sheetLim) {
+      limMinLen = sheetLim.minLen
+      limMaxLen = sheetLim.maxLen
+    } else if (rollLim) {
+      limMaxLen = rollLim.maxLen
+    } else if (sheetLim) {
+      limMinLen = sheetLim.minLen
+      limMaxLen = sheetLim.maxLen
+    }
+    // 현재값이 범위 내인지 체크 (초기 렌더 시)
+    const meterOutOfRange = (limMaxLen !== null && mV > limMaxLen) || (limMinLen !== null && mV < limMinLen)
+    // 힌트 문자열 조합
+    let limHintHtml = ''
+    if (limMinLen !== null && limMaxLen !== null) {
+      const minOk = mV >= limMinLen
+      const maxOk = mV <= limMaxLen
+      limHintHtml = `<span id="pqs-lim-hint-${c.id}" style="font-size:10px;padding:2px 7px;border-radius:5px;` +
+        `background:${meterOutOfRange?'#3b0f0f':'#0a2e1a'};color:${meterOutOfRange?'#f87171':'#34d399'};` +
+        `border:1px solid ${meterOutOfRange?'#ef4444':'#34d39966'};white-space:nowrap;" ` +
+        `title="${c.basisWeight}g/㎡ 기준 생산길이 범위">` +
+        `<i class="fas fa-ruler-horizontal" style="font-size:9px;margin-right:3px;"></i>` +
+        `${limMinLen.toLocaleString()}~${limMaxLen.toLocaleString()}m` +
+        `${meterOutOfRange ? ' ⚠' : ''}</span>`
+    } else if (limMaxLen !== null) {
+      const maxOk = mV <= limMaxLen
+      limHintHtml = `<span id="pqs-lim-hint-${c.id}" style="font-size:10px;padding:2px 7px;border-radius:5px;` +
+        `background:${!maxOk?'#3b0f0f':'#0a2e1a'};color:${!maxOk?'#f87171':'#34d399'};` +
+        `border:1px solid ${!maxOk?'#ef4444':'#34d39966'};white-space:nowrap;" ` +
+        `title="${c.basisWeight}g/㎡ 기준 최대 생산길이">` +
+        `<i class="fas fa-ruler-horizontal" style="font-size:9px;margin-right:3px;"></i>` +
+        `최대 ${limMaxLen.toLocaleString()}m` +
+        `${!maxOk ? ' ⚠' : ''}</span>`
+    }
+    // data 속성으로 한도값 저장 (실시간 업데이트용)
+    const limDataAttr = `data-lim-min="${limMinLen??''}" data-lim-max="${limMaxLen??''}"`
+
     // 조합 집계
     const shortBadge = c.shortageCount > 0
       ? `<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 ${c.shortageCount}건</span>` : ''
@@ -523,14 +570,15 @@ function pqsRenderComboBlocks(combos, details, header) {
       </div>
       <!-- 변수 입력 -->
       ${!isConfirmed ? `
-      <div style="background:#0d1a30;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
+      <div id="pqs-var-row-${c.id}" style="background:#0d1a30;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;" ${limDataAttr}>
         <span style="font-size:11px;color:#a78bfa;font-weight:700;"><i class="fas fa-sliders-h" style="margin-right:4px;"></i>공통 변수 설정</span>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
           미터수(I):
           <input type="number" id="pqs-inp-meter-${c.id}" value="${mV}" min="1" step="100"
-            style="width:80px;padding:3px 6px;border-radius:5px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;font-weight:700;text-align:right;"
+            style="width:80px;padding:3px 6px;border-radius:5px;border:1px solid ${meterOutOfRange?'#ef4444':'#7c3aed'};background:#12082a;color:${meterOutOfRange?'#f87171':'#a78bfa'};font-size:12px;font-weight:700;text-align:right;"
             oninput="pqsOnComboVarInput(${c.id})" title="미터수(I)">
           ${manualM}
+          ${limHintHtml}
           ${c.meterAuto ? '<span style="font-size:10px;color:var(--text-faint);">(자동: ' + c.meterAuto + 'm)</span>' : ''}
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
@@ -548,6 +596,7 @@ function pqsRenderComboBlocks(combos, details, header) {
         <span><i class="fas fa-lock" style="font-size:9px;color:#6b7280;margin-right:4px;"></i>확정됨</span>
         <span>미터수(I): <b style="color:#38bdf8;">${mV.toLocaleString()}m</b> ${manualM}</span>
         <span>반영롤수(J): <b style="color:#38bdf8;">${rC}롤</b> ${manualR}</span>
+        ${limHintHtml}
       </div>`}
       <!-- 오더 라인 테이블 — 엑셀 양식 기준: 지폭조합번호|평량|지폭(C)|지종|지장(E)|수량(F)|지폭(조합)|폭수(H)|미터수(I)|반영롤수(J)|예상수량(K)|부족수량(L) -->
       <div style="overflow-x:auto;padding:0 2px;">
@@ -656,6 +705,26 @@ function pqsOnComboVarInput(comboId) {
     const r = Number(rInp.value)
     if (m > 0 && Number.isInteger(r) && r >= 1) {
       pqsLiveRecalcCombo(comboId, m, r)
+      // ★ 생산길이 한도 힌트 실시간 업데이트
+      const varRow = document.getElementById('pqs-var-row-' + comboId)
+      const limHint = document.getElementById('pqs-lim-hint-' + comboId)
+      if (varRow && limHint) {
+        const limMin = varRow.dataset.limMin ? Number(varRow.dataset.limMin) : null
+        const limMax = varRow.dataset.limMax ? Number(varRow.dataset.limMax) : null
+        const outMin = limMin !== null && m < limMin
+        const outMax = limMax !== null && m > limMax
+        const outOfRange = outMin || outMax
+        // 힌트 배지 색상 갱신
+        limHint.style.background = outOfRange ? '#3b0f0f' : '#0a2e1a'
+        limHint.style.color      = outOfRange ? '#f87171' : '#34d399'
+        limHint.style.borderColor= outOfRange ? '#ef4444' : '#34d39966'
+        // 경고 아이콘 토글
+        const baseText = limHint.textContent?.replace(' ⚠', '') || ''
+        limHint.innerHTML = limHint.innerHTML.replace(/ ⚠$/, '') + (outOfRange ? ' ⚠' : '')
+        // 입력창 테두리·색상 갱신
+        mInp.style.borderColor = outOfRange ? '#ef4444' : '#7c3aed'
+        mInp.style.color       = outOfRange ? '#f87171' : '#a78bfa'
+      }
     }
   }
   // ② 800ms 후 서버 저장 (기존 로직)

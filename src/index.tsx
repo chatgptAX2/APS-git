@@ -5366,10 +5366,55 @@ app.get('/klean-aps-api/pqs/sims/:pqsCode', async (c) => {
     const hist = await db.prepare(
       'SELECT * FROM pqs_var_history WHERE pqs_code=? ORDER BY modified_at DESC'
     ).bind(code).all()
+
+    // ★ 기계별 평량 생산길이 한도 조회 (combo의 machine_no 목록 수집 후 IN 조회)
+    const machineNos = [...new Set((cRows.results||[]).map((r:any) => r.machine_no).filter(Boolean))]
+    const machLimitsMap: Record<string, any> = {}
+    if (machineNos.length > 0) {
+      const placeholders = machineNos.map(() => '?').join(',')
+      const mRows = await db.prepare(
+        `SELECT machine_no, length_limits, sheet_limits, roll_limits3, roll_limits12 FROM mst_machine WHERE machine_no IN (${placeholders})`
+      ).bind(...machineNos).all()
+      for (const m of (mRows.results||[])) {
+        machLimitsMap[String((m as any).machine_no)] = {
+          lengthLimits : _jsonParse((m as any).length_limits,  []),  // 점보롤 [{basisWeight, maxLen}]
+          sheetLimits  : _jsonParse((m as any).sheet_limits,   []),  // 시트    [{basisWeight, minLen, maxLen}]
+          rollLimits3  : _jsonParse((m as any).roll_limits3,   []),  // 밀롤3"  [{basisWeight, maxLen}]
+          rollLimits12 : _jsonParse((m as any).roll_limits12,  []),  // 밀롤12" [{basisWeight, maxLen}]
+        }
+      }
+    }
+
+    // combo 응답에 해당 조합의 평량별 생산길이 한도 첨부
+    const combosWithLimits = (cRows.results||[]).map((r:any) => {
+      const base = _pqsComboRow(r)
+      const mLim = machLimitsMap[String(r.machine_no)] || {}
+      const bw   = Number(r.basis_weight || 0)
+      // 점보롤 최대길이 (length_limits): 해당 평량 정확 매칭, 없으면 가장 근접한 상위 평량
+      const llArr: any[] = mLim.lengthLimits || []
+      const slArr: any[] = mLim.sheetLimits  || []
+      const findLimit = (arr: any[], key: string) => {
+        const exact = arr.find((x:any) => Number(x.basisWeight) === bw)
+        if (exact) return exact
+        // 정확 매칭 없으면 basisWeight >= bw 중 가장 작은 값
+        const upper = arr.filter((x:any) => Number(x.basisWeight) >= bw).sort((a:any,b:any) => a.basisWeight-b.basisWeight)
+        return upper[0] || arr[arr.length-1] || null
+      }
+      const ll = findLimit(llArr, 'basisWeight')  // 점보롤
+      const sl = findLimit(slArr, 'basisWeight')  // 시트
+      return {
+        ...base,
+        prodLenLimits: {
+          roll : ll ? { maxLen: ll.maxLen } : null,                          // 점보롤 최대
+          sheet: sl ? { minLen: sl.minLen, maxLen: sl.maxLen } : null,       // 시트 최소·최대
+        }
+      }
+    })
+
     return c.json({
       success : true,
       header  : _pqsHeaderRow(hRow),
-      combos  : (cRows.results||[]).map(_pqsComboRow),
+      combos  : combosWithLimits,
       details : (dRows.results||[]).map(_pqsDetailRow),
       history : (hist.results||[]).map((r:any) => ({
         id           : r.id,
