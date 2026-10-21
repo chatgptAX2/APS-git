@@ -3626,6 +3626,30 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
 
     // ② aps_sim_session_details batch INSERT
     const combos: any[] = body.combos || []
+
+    // ★ 지폭조합 확정 저장 시 orderId → paper_length 맵 구축
+    //   order_details에 paperHeight(지장) 포함 → 지폭조합 카드에서 예상R 계산에 사용
+    const _allSaveOrderIds: number[] = []
+    for (const combo of combos) {
+      for (const o of (combo.orders || [])) {
+        if (o.orderId != null) _allSaveOrderIds.push(Number(o.orderId))
+      }
+    }
+    const _savePaperLenMap: Map<number, number> = new Map()
+    if (_allSaveOrderIds.length > 0) {
+      const _uniqueSaveIds  = [...new Set(_allSaveOrderIds)]
+      const _savePH = uniqueIds => uniqueIds.map(() => '?').join(',')
+      const _matRows = await db.prepare(
+        `SELECT so.order_id, m.paper_length
+           FROM sales_order so
+           JOIN mst_material m ON m.material_code = so.mat_code
+          WHERE so.order_id IN (${_savePH(_uniqueSaveIds)})`
+      ).bind(..._uniqueSaveIds).all()
+      for (const mr of (_matRows.results || []) as any[]) {
+        _savePaperLenMap.set(Number(mr.order_id), Number(mr.paper_length || 0))
+      }
+    }
+
     if (combos.length > 0) {
       const stmts = combos.map((combo: any, idx: number) => {
         const jumboWidth = combo.jumboWidth
@@ -3641,6 +3665,7 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
         )
         // order_details: 각 오더의 주요 정보 JSON 저장
         // ★ prodLen: combo._prodLen (조합 전체 공통 생산길이 m)
+        // ★ paperHeight: mst_material.paper_length — 지폭조합 카드 예상R 계산용
         const _comboProdLen = (combo as any)._prodLen || null
         const orderDetails = JSON.stringify(
           (combo.orders || []).map((o: any) => ({
@@ -3661,6 +3686,8 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
             orderQtyTon  : o.orderQtyTon  != null ? Number(o.orderQtyTon) : null,
             // 생산길이(m): 조합 레벨 값 — 모든 오더 공통 (Roll/Sheet 구분 없이 저장)
             prodLen      : _comboProdLen,
+            // 지장(mm): mst_material.paper_length — Sheet 오더의 예상R 계산용
+            paperHeight  : _savePaperLenMap.get(Number(o.orderId || 0)) || 0,
           }))
         )
         return db.prepare(`
@@ -5566,7 +5593,31 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
       // 자동 제안 미터수: prodLen 있으면 사용, 없으면 7000
       const firstOd   = odList[0] || {}
       const autoMeter = firstOd.prodLen != null ? Number(firstOd.prodLen) : 7000
-      const autoRoll  = 1
+
+      // ★ 자동 제안 롤수: Sheet 조합에서 오더량 기반 역산
+      //   공식: 1롤당 예상R = (autoMeter × mm_per_m / 지장 / reams_per_unit) × 폭수
+      //   필요롤수 = ceil(오더량R / 1롤당 예상R)
+      //   조합 내 오더들 중 최대 필요롤수 기준 (가장 많이 필요한 오더 기준)
+      //   Roll 조합은 롤수=1 유지 (밀롤 커팅 횟수 개념)
+      let autoRoll = 1
+      if (comboType !== 'roll' && fRow && odList.length > 0) {
+        const rpU = Number(formulaConst?.reams_per_unit || 500)
+        const mmM = Number(formulaConst?.mm_per_m       || 1000)
+        let maxNeededRolls = 1
+        for (const od of odList) {
+          const ph   = paperLengthMap.get(Number(od.orderId)) || 0
+          const pk   = od.doubleWidth === true ? 2 : 1
+          const oqr  = Number(od.orderQtyR ?? 0)
+          if (ph > 0 && oqr > 0 && rpU > 0) {
+            const perRoll = (autoMeter * mmM / ph / rpU) * pk  // 1롤당 예상R
+            if (perRoll > 0) {
+              const needed = Math.ceil(oqr / perRoll)
+              if (needed > maxNeededRolls) maxNeededRolls = needed
+            }
+          }
+        }
+        autoRoll = maxNeededRolls
+      }
 
       // 호기/평량 — aps_sim_session_details 컬럼 확인
       const machineNo     = d.machine_no      || hRow.machine_no      || ''
@@ -25435,6 +25486,41 @@ function calcOrderActualProduction(combo, o) {
   }
 }
 
+// ── Sheet 오더 예상 생산량 및 최소 롤수 계산 ─────────────────────
+// 점보롤(prodLen m) → 밀롤(rollCount R) → Sheet(reams) 전체 프로세스 역산
+//
+// [계산 방법]
+//   1롤당 예상R = (prodLen × 1000 / 지장mm / reams_per_unit) × 폭수
+//   최소필요롤수 = ceil(오더량R / 1롤당 예상R)
+//   총 예상R    = 1롤당 예상R × 최소필요롤수
+//
+// 반환: { perRollR, minRolls, totalExpR, shortageR, ok }
+//   ok=false → 지장 없거나 오더량 없어서 계산 불가
+function calcSheetExpectedQty(o, prodLen) {
+  var ph   = Number(o.paperHeight || o._pl || 0)      // 지장 mm
+  var oqr  = Number(o.orderQtyR   || 0)               // 오더량 R
+  var pk   = o.doubleWidth === true ? 2 : 1            // 폭수
+  var rpU  = 500                                       // 연당매수 기본값
+  var mmM  = 1000                                      // mm/m 환산계수
+
+  if (!ph || !prodLen || !oqr) return { ok: false }
+
+  var perRollR = (prodLen * mmM / ph / rpU) * pk       // 1롤당 예상R
+  if (perRollR <= 0) return { ok: false }
+
+  var minRolls   = Math.ceil(oqr / perRollR)           // 최소 필요 롤수
+  var totalExpR  = perRollR * minRolls                 // 최소 롤수 기준 총 예상R
+  var shortageR  = totalExpR - oqr                     // 초과분(+) 또는 부족(-)
+
+  return {
+    ok        : true,
+    perRollR  : perRollR,
+    minRolls  : minRolls,
+    totalExpR : totalExpR,
+    shortageR : shortageR,
+  }
+}
+
 // ── 현재 활성 탭 상태 ('card' | 'hd') ──────────────────────────
 var _simCurrentTab = 'card'
 var _simHdCurrentId = null  // 헤더-디테일형에서 현재 선택된 comboId
@@ -26675,11 +26761,52 @@ function _buildComboCardHtml(combo) {
                   '</div>' +
                   _extraBadge
               } else if (_aprod) {
-                // setCount=1이고 추가생산 없음 → 오더량과 동일 → '=' 표시
+                // setCount=1이고 추가생산 없음 (Roll 오더) → 오더량과 동일 → '=' 표시
                 actualProdCell =
                   '<div style="font-size:12px;color:var(--text-faint);">= 오더량</div>'
               } else {
                 actualProdCell = '<span style="color:var(--text-faint);font-size:12px;">-</span>'
+              }
+
+              // ★ Sheet 오더: 예상 생산량(R) + 최소 롤수 배지 표시
+              // Roll 오더(_isRoll=true)는 기존 로직 그대로 (커팅 횟수 기반)
+              // Sheet 오더(_isRoll=false)에 대해 추가로 예상R 계산을 덧붙임
+              if (!o._isRoll && _wcCalcLen && _wcCalcLen > 0 && _isFirstSlot) {
+                var _sheetExp = calcSheetExpectedQty(o, _wcCalcLen)
+                if (_sheetExp.ok) {
+                  var _perR    = _sheetExp.perRollR.toFixed(2)
+                  var _minR    = _sheetExp.minRolls
+                  var _totR    = _sheetExp.totalExpR.toFixed(2)
+                  var _oqr2    = Number(o.orderQtyR || 0)
+                  // 충족 여부: 최소 롤수로 오더량 달성 가능한지
+                  var _isOk    = _sheetExp.totalExpR >= _oqr2 - 0.01
+                  var _okColor = _isOk ? '#34d399' : '#f87171'
+                  var _okBg    = _isOk ? '#0a2e1a' : '#2e0a0a'
+                  var _okBrd   = _isOk ? '#34d39944' : '#f8717144'
+                  var _okIcon  = _isOk ? '✓' : '⚠'
+                  actualProdCell =
+                    // 상단: 예상 총 생산량 (최소 롤수 기준)
+                    '<div style="display:flex;flex-direction:column;gap:3px;align-items:flex-end;">' +
+                      '<div style="display:flex;align-items:center;gap:4px;">' +
+                        '<span style="font-size:10px;color:var(--text-faint);">예상</span>' +
+                        '<span style="font-size:13px;font-weight:800;color:'+_okColor+';">'+_totR+'R</span>' +
+                        '<span style="font-size:11px;padding:1px 5px;border-radius:4px;font-weight:700;' +
+                          'background:'+_okBg+';color:'+_okColor+';border:1px solid '+_okBrd+';" ' +
+                          'title="1롤당 예상 '+_perR+'R">'+_okIcon+'</span>' +
+                      '</div>' +
+                      // 하단: 최소 롤수 배지 + 1롤당 예상R
+                      '<div style="display:flex;align-items:center;gap:4px;">' +
+                        '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;' +
+                          'background:#1e1b4b;color:#c4b5fd;border:1px solid #7c3aed55;" ' +
+                          'title="이 오더량을 충족하려면 최소 '+_minR+'롤 생산 필요 (1롤당 '+_perR+'R)">'+
+                          '최소 '+_minR+'롤'+
+                        '</span>' +
+                        '<span style="font-size:10px;color:var(--text-faint);" title="1롤당 예상 생산량">'+
+                          '(1롤='+_perR+'R)'+
+                        '</span>' +
+                      '</div>' +
+                    '</div>'
+                }
               }
 
               return '<tr style="'+orderRowBg+'border-bottom:1px solid var(--border);">'+
