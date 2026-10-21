@@ -613,7 +613,7 @@ function pqsLiveRecalcCombo(comboId, newMeter, newRoll) {
   const mmPerM   = Number(consts.mm_per_m || 1000)
   const rpu      = Number(consts.reams_per_unit || 500)
   // 이 조합의 모든 <tr> 순회
-  const rows = document.querySelectorAll<HTMLTableRowElement>(`tr[data-combo-id="${comboId}"]`)
+  const rows = document.querySelectorAll(`tr[data-combo-id="${comboId}"]`)
   rows.forEach(tr => {
     const ph    = Number(tr.dataset.ph  || 0)
     const oqr   = Number(tr.dataset.oqr || 0)
