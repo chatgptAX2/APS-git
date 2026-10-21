@@ -5372,6 +5372,25 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
 
     if (!simCode) return c.json({ success: false, message: 'simCode 필수' }, 400)
 
+    // ★ 중복 생성 방지: 동일 simCode로 이미 DRAFT/SAVED 상태 존재하면 기존 반환
+    const existH: any = await db.prepare(
+      "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED') ORDER BY created_at DESC LIMIT 1"
+    ).bind(simCode).first()
+    if (existH) {
+      const exH  = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(existH.pqs_code).first()
+      const exC  = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(existH.pqs_code).all()
+      const exD  = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(existH.pqs_code).all()
+      return c.json({
+        success : true,
+        pqsCode : existH.pqs_code,
+        existed : true,
+        message : '이미 생성된 시뮬레이션이 있습니다.',
+        header  : _pqsHeaderRow(exH),
+        combos  : (exC.results||[]).map(_pqsComboRow),
+        details : (exD.results||[]).map(_pqsDetailRow),
+      })
+    }
+
     // 지폭조합 헤더 조회
     const hRow: any = await db.prepare(
       'SELECT * FROM aps_sim_sessions WHERE sim_code=?'
@@ -5453,7 +5472,9 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
       const paperTypeCode = d.paper_type_code || ''
       const jumboWidth    = Number(d.jumbo_width    || 0)
       const lossRate      = Number(d.loss_rate      || 0)
-      const pokCount      = Number(d.pok_count      || 1)
+      // ★ 폭수: doubleWidth=true → 2, false → 1 (order_details 첫 항목 기준)
+      //   aps_sim_session_details.pok_count 컬럼은 없으므로 오더 라인에서 읽음
+      const pokCount      = firstOd.doubleWidth === true ? 2 : (Number(d.pok_count || 0) || 1)
 
       // 조합 INSERT
       const comboRes = await db.prepare(`
@@ -5483,10 +5504,13 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
         globalSeq++
         const seonCode    = comboKey   // e.g. S-2026-10-20-0001#1
         const paperWidth  = Number(od.paperWidth  || 0)
-        const paperHeight = Number(od.paperHeight || 0)
+        // ★ 지장: order_details.prodLen 이 실제 지장값 (paper_height는 항상 0)
+        const paperHeight = Number(od.prodLen || od.paperHeight || 0)
+        // ★ 오더라인 단위 폭수: doubleWidth 기준
+        const odPokCount  = od.doubleWidth === true ? 2 : 1
         const orderQtyR   = Number(od.orderQtyR ?? od.orderQtyKg ?? od.orderQtyTon ?? 0)
         const unit        = od.unit || 'R'
-        const pk          = Number(pokCount || 1)
+        const pk          = odPokCount  // 오더라인별 폭수 사용
         const mimiMm      = Number(formulaConst?.mimi_mm || 30)
         const expectedRealWidth = pk <= 1
           ? paperWidth

@@ -442,36 +442,56 @@ function pqsRenderComboBlocks(combos, details, header) {
       const hasH = d.paperHeight && d.paperHeight > 0
       const effectiveMeter = d.meterVal  != null ? d.meterVal  : mV
       const effectiveRoll  = d.rollCount != null ? d.rollCount : rC
-      const individualBadge = d.isIndividual
-        ? '<span style="padding:1px 5px;border-radius:6px;font-size:9px;background:#2e1065;color:#a78bfa;border:1px solid #7c3aed55;">개별</span>' : ''
+      const isInd = d.isIndividual
 
+      // 지장(E) 셀
+      let heightCell
+      if (!hasH) {
+        heightCell = `<input type="number" min="1" placeholder="입력" style="width:58px;padding:2px 4px;border-radius:4px;border:1px dashed #f59e0b;background:#1a1000;color:#fbbf24;font-size:10px;text-align:right;" onchange="pqsSetHeight(${d.id},this.value)" title="지장(mm)을 입력하면 예상수량이 자동 계산됩니다">`
+      } else {
+        heightCell = `<span style="color:#fbbf24;">${(d.paperHeight||0).toLocaleString()}</span><span style="font-size:9px;color:var(--text-faint);">mm</span>`
+      }
+
+      // 미터수(I) 셀 — 개별값 여부 표시
+      const meterCell = isInd
+        ? `<span style="color:#a78bfa;font-weight:700;">${effectiveMeter.toLocaleString()}</span><span style="font-size:9px;margin-left:2px;padding:1px 3px;border-radius:4px;background:#2e1065;color:#a78bfa;">개별</span>`
+        : `<span style="color:var(--text-faint);">${effectiveMeter.toLocaleString()}</span>`
+      // 반영롤수(J) 셀
+      const rollCell = isInd
+        ? `<span style="color:#a78bfa;font-weight:700;">${effectiveRoll}</span>`
+        : `<span style="color:var(--text-faint);">${effectiveRoll}</span>`
+
+      // 예상수량(K), 부족수량(L), 판정
       let kCell, lCell, judgCell
       if (!hasH) {
-        kCell    = `<input type="number" min="1" placeholder="지장입력" style="width:60px;padding:2px 4px;border-radius:4px;border:1px dashed #f59e0b;background:#1a1000;color:#fbbf24;font-size:10px;text-align:right;" onchange="pqsSetHeight(${d.id},this.value)" title="지장(세로,mm)을 입력하면 자동 계산됩니다">`
+        kCell    = '<span style="color:#f59e0b;font-size:10px;">지장필요</span>'
         lCell    = '<span style="color:var(--text-faint);">-</span>'
-        judgCell = '<span style="color:#f59e0b;font-size:10px;">지장필요</span>'
+        judgCell = '<span style="color:#f59e0b;font-size:10px;padding:1px 5px;border-radius:4px;border:1px dashed #f59e0b;">지장없음</span>'
       } else {
         const eq = d.expectedQty != null ? Number(d.expectedQty) : 0
         const lq = d.shortageQty != null ? Number(d.shortageQty) : 0
-        kCell = `<span style="font-weight:700;color:#38bdf8;">${eq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
+        kCell = `<span style="font-weight:700;color:#38bdf8;">${eq.toFixed(2)}</span><span style="font-size:9px;color:var(--text-faint);">R</span>`
         const lColor = lq < -0.001 ? '#f87171' : lq > 0.001 ? '#34d399' : '#93c5fd'
-        lCell = `<span style="font-weight:700;color:${lColor};">${lq.toFixed(2)}</span><span style="font-size:10px;color:var(--text-faint);"> R</span>`
+        lCell = `<span style="font-weight:700;color:${lColor};">${lq.toFixed(2)}</span><span style="font-size:9px;color:var(--text-faint);">R</span>`
         judgCell = _pqsJudgmentBadge(d.judgment)
       }
 
+      // 개별수정 버튼 (판정이 있을 때만, 확정 전)
       const indBtn = !isConfirmed && hasH
-        ? `<button onclick="pqsEditIndividual(${d.id},${c.id})" style="padding:1px 5px;font-size:9px;border-radius:4px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">개별수정</button>` : ''
+        ? `<button onclick="pqsEditIndividual(${d.id},${c.id})" style="padding:2px 6px;font-size:9px;border-radius:4px;border:1px solid var(--border);background:${isInd?'#2e1065':'var(--bg-input)'};color:${isInd?'#a78bfa':'var(--text-muted)'};cursor:pointer;" title="이 라인에만 다른 미터수/롤수 적용">${isInd?'개별값':'개별'}</button>`
+        : (isInd ? '<span style="font-size:9px;padding:1px 4px;border-radius:4px;background:#2e1065;color:#a78bfa;">개별</span>' : '')
 
       return `<tr>
-        <td class="center" style="color:var(--text-faint);">${i+1}</td>
-        <td style="font-size:11px;color:var(--text-faint);">${d.sapOrderNo||''}</td>
-        <td class="center" style="font-size:11px;">${d.sapItemNo||''}</td>
-        <td style="font-size:10px;color:var(--text-faint);max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.customerName||''}">${d.customerName||''}</td>
+        <td class="center" style="color:var(--text-faint);font-size:11px;">${i+1}</td>
+        <td style="font-size:11px;">${d.sapOrderNo||''}</td>
+        <td class="center" style="font-size:10px;color:var(--text-faint);">${d.sapItemNo||''}</td>
+        <td style="font-size:10px;color:var(--text-faint);max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.customerName||''}">${d.customerName||''}</td>
         <td class="num">${(d.paperWidth||0).toLocaleString()}<span style="font-size:9px;color:var(--text-faint);">mm</span></td>
-        <td class="num" style="color:#f59e0b;">${hasH?(d.paperHeight||0).toLocaleString()+'<span style="font-size:9px;color:var(--text-faint);">mm</span>':'<span style="color:#f59e0b;font-size:10px;">미입력</span>'}</td>
-        <td class="num">${(d.orderQtyR||0).toFixed(2)}<span style="font-size:10px;color:var(--text-faint);"> ${d.unit||'R'}</span></td>
-        <td class="center">${d.pokCount||1}</td>
-        <td class="num" style="font-size:10px;color:var(--text-faint);">${effectiveMeter.toLocaleString()}m×${effectiveRoll}롤 ${individualBadge}</td>
+        <td class="num">${heightCell}</td>
+        <td class="num">${(d.orderQtyR||0).toFixed(0)}<span style="font-size:9px;color:var(--text-faint);">R</span></td>
+        <td class="center" style="font-weight:700;color:${(d.pokCount||1)>1?'#a78bfa':'var(--text)'};">${d.pokCount||1}${(d.pokCount||1)>1?'<span style="font-size:9px;color:var(--text-faint);">배폭</span>':''}</td>
+        <td class="num">${meterCell}<span style="font-size:9px;color:var(--text-faint);">m</span></td>
+        <td class="center">${rollCell}<span style="font-size:9px;color:var(--text-faint);">롤</span></td>
         <td class="num">${kCell}</td>
         <td class="num">${lCell}</td>
         <td class="center">${judgCell}</td>
@@ -480,22 +500,22 @@ function pqsRenderComboBlocks(combos, details, header) {
     }).join('')
 
     return `<div style="margin-bottom:20px;border:2px solid #7c3aed55;border-radius:10px;overflow:hidden;">
-      <!-- 조합 헤더 (배경 구분) -->
+      <!-- 조합 헤더 -->
       <div style="background:linear-gradient(135deg,#1a0a3e,#0d1a30);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <span style="font-weight:800;font-size:15px;color:#a78bfa;">${c.comboKey}</span>
         <span style="font-size:11px;color:var(--text-faint);">호기: <b style="color:var(--text);">${c.machineNo||'-'}</b></span>
-        <span style="font-size:11px;color:var(--text-faint);">평량: <b style="color:var(--text);">${c.basisWeight||0}g</b></span>
+        <span style="font-size:11px;color:var(--text-faint);">평량: <b style="color:var(--text);">${c.basisWeight||0}g/m²</b></span>
         <span style="font-size:11px;color:var(--text-faint);">합계지폭: <b style="color:var(--text);">${(c.jumboWidth||0).toLocaleString()}mm</b></span>
         <span style="font-size:11px;color:var(--text-faint);">Loss: <b style="color:var(--text);">${(c.lossRate||0).toFixed(2)}%</b></span>
         ${shortBadge}${surpBadge}
         <span style="margin-left:auto;font-size:11px;color:var(--text-faint);">예상합계: <b style="color:#38bdf8;">${(c.totalExpectedQty||0).toFixed(2)}R</b></span>
       </div>
-      <!-- ★ 변수 입력 (조합 블록 상단에 1개씩) -->
+      <!-- 변수 입력 -->
       ${!isConfirmed ? `
       <div style="background:#0d1a30;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
-        <span style="font-size:11px;color:#a78bfa;font-weight:700;"><i class="fas fa-sliders-h" style="margin-right:4px;"></i>변수 설정</span>
+        <span style="font-size:11px;color:#a78bfa;font-weight:700;"><i class="fas fa-sliders-h" style="margin-right:4px;"></i>공통 변수 설정</span>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
-          미터수(m):
+          미터수(I):
           <input type="number" id="pqs-inp-meter-${c.id}" value="${mV}" min="1" step="100"
             style="width:80px;padding:3px 6px;border-radius:5px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;font-weight:700;text-align:right;"
             oninput="pqsOnComboVarInput(${c.id})" title="미터수(I)">
@@ -503,7 +523,7 @@ function pqsRenderComboBlocks(combos, details, header) {
           ${c.meterAuto ? '<span style="font-size:10px;color:var(--text-faint);">(자동: ' + c.meterAuto + 'm)</span>' : ''}
         </label>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
-          반영롤수:
+          반영롤수(J):
           <input type="number" id="pqs-inp-roll-${c.id}" value="${rC}" min="1" step="1"
             style="width:55px;padding:3px 6px;border-radius:5px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;font-weight:700;text-align:right;"
             oninput="pqsOnComboVarInput(${c.id})" title="반영롤수(J)">
@@ -515,20 +535,27 @@ function pqsRenderComboBlocks(combos, details, header) {
       </div>` : `
       <div style="background:#0d1a30;padding:6px 14px;display:flex;align-items:center;gap:14px;font-size:11px;color:var(--text-muted);border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
         <span><i class="fas fa-lock" style="font-size:9px;color:#6b7280;margin-right:4px;"></i>확정됨</span>
-        <span>미터수: <b style="color:#38bdf8;">${mV.toLocaleString()}m</b> ${manualM}</span>
-        <span>반영롤수: <b style="color:#38bdf8;">${rC}롤</b> ${manualR}</span>
+        <span>미터수(I): <b style="color:#38bdf8;">${mV.toLocaleString()}m</b> ${manualM}</span>
+        <span>반영롤수(J): <b style="color:#38bdf8;">${rC}롤</b> ${manualR}</span>
       </div>`}
-      <!-- 오더 라인 테이블 -->
+      <!-- 오더 라인 테이블 — 엑셀 양식 기준: 지폭조합번호|평량|지폭(C)|지종|지장(E)|수량(F)|지폭(조합)|폭수(H)|미터수(I)|반영롤수(J)|예상수량(K)|부족수량(L) -->
       <div style="overflow-x:auto;padding:0 2px;">
-        <table class="data-table" style="min-width:800px;font-size:11px;">
+        <table class="data-table" style="min-width:860px;font-size:11px;">
           <thead><tr>
-            <th class="center">#</th><th>오더번호</th><th class="center">항목</th><th>납품처</th>
-            <th class="num">지폭(C)</th><th class="num" style="color:#f59e0b;">지장(E)</th>
-            <th class="num">오더수량(F)</th><th class="center">폭수(H)</th>
-            <th class="num" style="color:var(--text-faint);">적용변수(읽기전용)</th>
-            <th class="num" style="color:#38bdf8;">예상수량(K)</th>
-            <th class="num">부족수량(L)</th>
-            <th class="center">판정</th><th class="center">개별</th>
+            <th class="center" style="width:32px;">#</th>
+            <th style="min-width:90px;">오더번호</th>
+            <th class="center" style="width:50px;">항목</th>
+            <th style="min-width:80px;">납품처</th>
+            <th class="num" style="width:68px;">지폭(C)</th>
+            <th class="num" style="width:72px;color:#fbbf24;">지장(E)</th>
+            <th class="num" style="width:60px;">수량(F)</th>
+            <th class="center" style="width:52px;">폭수(H)</th>
+            <th class="num" style="width:68px;color:var(--text-faint);">미터수(I)</th>
+            <th class="center" style="width:52px;color:var(--text-faint);">롤수(J)</th>
+            <th class="num" style="width:72px;color:#38bdf8;">예상수량(K)</th>
+            <th class="num" style="width:72px;">부족수량(L)</th>
+            <th class="center" style="width:56px;">판정</th>
+            <th class="center" style="width:60px;">개별</th>
           </tr></thead>
           <tbody>${detailRows}</tbody>
         </table>
