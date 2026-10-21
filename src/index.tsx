@@ -26533,6 +26533,42 @@ function _buildComboCardHtml(combo) {
                   combo.orders.forEach(function(o) { displayOrders.push(o) })
                 }
               }
+
+              // ★ Sheet 조합 통일 롤수 사전 계산
+              // 같은 점보롤에서 동시 생산하므로 롤수는 조합 전체 공통 (최소 필요 롤수 최댓값)
+              var _comboUnifiedRolls = 1
+              ;(function() {
+                // combo 레벨 생산길이 사전 계산 (루프 내 _wcCalcLen과 동일 로직)
+                var _preLen = (function() {
+                  if (combo._prodLen && combo._prodLen > 0) return combo._prodLen
+                  try {
+                    var _fOrd = combo.orders[0]
+                    if (!_fOrd) return null
+                    var _bw0 = _fOrd.basisWeight ? Number(_fOrd.basisWeight) : 0
+                    var _mn0 = _fOrd._machineNoResolved || _fOrd.machineNo || ''
+                    var _mo0 = null
+                    for (var _pi = 0; _pi < (_mach||[]).length; _pi++) { if (_mach[_pi].machineNo === String(_mn0)) { _mo0 = _mach[_pi]; break } }
+                    if (!_mo0 || !_bw0) return null
+                    var _sl0 = getSheetLimit(_mo0, _bw0)
+                    var _ll0 = _sl0 || getLengthLimit(_mo0, _bw0)
+                    if (!_ll0) return null
+                    var _nw0 = combo._nWidth || 1
+                    var _base0 = _ll0.milrolLen != null ? _ll0.milrolLen : _ll0.maxLen
+                    return _nw0 >= 2 ? Math.floor(_base0 / _nw0) : _base0
+                  } catch(e) { return null }
+                })()
+                if (!_preLen || _preLen <= 0) return
+                // Sheet 오더의 minRolls 최댓값 = 조합 통일 롤수
+                var _maxMin = 1
+                for (var _ui = 0; _ui < combo.orders.length; _ui++) {
+                  var _uo = combo.orders[_ui]
+                  if (_uo._isRoll) continue
+                  var _exp = calcSheetExpectedQty(_uo, _preLen)
+                  if (_exp.ok && _exp.minRolls > _maxMin) _maxMin = _exp.minRolls
+                }
+                _comboUnifiedRolls = _maxMin
+              })()
+
               return displayOrders.map((o, _displayIdx) => {
               const q = getOrderQtyLabel(o)
               // ── 지폭 + 배폭 정보 표시 ─────────────────────────────
@@ -26770,42 +26806,50 @@ function _buildComboCardHtml(combo) {
                 actualProdCell = '<span style="color:var(--text-faint);font-size:12px;">-</span>'
               }
 
-              // ★ Sheet 오더: 예상 생산량(R) + 최소 롤수 배지 표시
-              // Roll 오더(_isRoll=true)는 기존 로직 그대로 (커팅 횟수 기반)
-              // Sheet 오더(_isRoll=false)에 대해 추가로 예상R 계산을 덧붙임
+              // ★ Sheet 오더: 예상 생산량(R) + 조합 통일 롤수 배지 표시
+              // 같은 점보롤 동시 생산 → 롤수는 조합 내 최대 minRolls (_comboUnifiedRolls)
+              // Roll 오더는 기존 로직 그대로
               if (!o._isRoll && _wcCalcLen && _wcCalcLen > 0 && _isFirstSlot) {
                 var _sheetExp = calcSheetExpectedQty(o, _wcCalcLen)
                 if (_sheetExp.ok) {
-                  var _perR    = _sheetExp.perRollR.toFixed(2)
-                  var _minR    = _sheetExp.minRolls
-                  var _totR    = _sheetExp.totalExpR.toFixed(2)
-                  var _oqr2    = Number(o.orderQtyR || 0)
-                  // 충족 여부: 최소 롤수로 오더량 달성 가능한지
-                  var _isOk    = _sheetExp.totalExpR >= _oqr2 - 0.01
-                  var _okColor = _isOk ? '#34d399' : '#f87171'
-                  var _okBg    = _isOk ? '#0a2e1a' : '#2e0a0a'
-                  var _okBrd   = _isOk ? '#34d39944' : '#f8717144'
-                  var _okIcon  = _isOk ? '✓' : '⚠'
+                  var _perR      = _sheetExp.perRollR.toFixed(2)
+                  var _myMinR    = _sheetExp.minRolls           // 이 오더 단독 최소 롤수
+                  var _unifiedR  = _comboUnifiedRolls            // 조합 통일 롤수 (최댓값)
+                  var _totR      = (_sheetExp.perRollR * _unifiedR).toFixed(2)  // 통일 롤수 기준 총 예상R
+                  var _oqr2      = Number(o.orderQtyR || 0)
+                  // 충족 여부: 통일 롤수 기준 예상R >= 오더량
+                  var _isOk      = (_sheetExp.perRollR * _unifiedR) >= _oqr2 - 0.01
+                  var _okColor   = _isOk ? '#34d399' : '#f87171'
+                  var _okBg      = _isOk ? '#0a2e1a' : '#2e0a0a'
+                  var _okBrd     = _isOk ? '#34d39944' : '#f8717144'
+                  var _okIcon    = _isOk ? '✓' : '⚠'
+                  // 이 오더의 개별 minRolls vs 통일 롤수: 초과 여부 표시
+                  var _isExtra   = _unifiedR > _myMinR  // 다른 오더 때문에 롤 더 뜨는 경우
                   actualProdCell =
-                    // 상단: 예상 총 생산량 (최소 롤수 기준)
                     '<div style="display:flex;flex-direction:column;gap:3px;align-items:flex-end;">' +
+                      // 1행: 예상 총 생산량 (통일 롤수 기준)
                       '<div style="display:flex;align-items:center;gap:4px;">' +
                         '<span style="font-size:10px;color:var(--text-faint);">예상</span>' +
                         '<span style="font-size:13px;font-weight:800;color:'+_okColor+';">'+_totR+'R</span>' +
                         '<span style="font-size:11px;padding:1px 5px;border-radius:4px;font-weight:700;' +
                           'background:'+_okBg+';color:'+_okColor+';border:1px solid '+_okBrd+';" ' +
-                          'title="1롤당 예상 '+_perR+'R">'+_okIcon+'</span>' +
+                          'title="1롤당 예상 '+_perR+'R / 오더량 '+_oqr2+'R">'+_okIcon+'</span>' +
                       '</div>' +
-                      // 하단: 최소 롤수 배지 + 1롤당 예상R
+                      // 2행: 통일 롤수 배지 + 1롤당 예상R
                       '<div style="display:flex;align-items:center;gap:4px;">' +
                         '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;' +
-                          'background:#1e1b4b;color:#c4b5fd;border:1px solid #7c3aed55;" ' +
-                          'title="이 오더량을 충족하려면 최소 '+_minR+'롤 생산 필요 (1롤당 '+_perR+'R)">'+
-                          '최소 '+_minR+'롤'+
+                          'background:#1a1a0a;color:#fbbf24;border:1px solid #d9770655;" ' +
+                          'title="조합 통일 롤수 '+_unifiedR+'롤 (이 오더 단독 최소: '+_myMinR+'롤 | 1롤='+_perR+'R)">'+
+                          '통일 '+_unifiedR+'롤'+
                         '</span>' +
-                        '<span style="font-size:10px;color:var(--text-faint);" title="1롤당 예상 생산량">'+
-                          '(1롤='+_perR+'R)'+
-                        '</span>' +
+                        (_isExtra
+                          ? '<span style="font-size:10px;color:#94a3b8;" title="이 오더 단독 최소 롤수: '+_myMinR+'롤">' +
+                              '(단독 '+_myMinR+'롤)' +
+                            '</span>'
+                          : '<span style="font-size:10px;color:var(--text-faint);" title="1롤당 예상 생산량">'+
+                              '(1롤='+_perR+'R)'+
+                            '</span>'
+                        ) +
                       '</div>' +
                     '</div>'
                 }
