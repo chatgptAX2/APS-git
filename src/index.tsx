@@ -3486,17 +3486,31 @@ app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
       nos.forEach((no: string) => { if (no && !allOrderNos.includes(no)) allOrderNos.push(no) })
     })
 
-    // ② 레코드 삭제 (디테일 → 헤더 순서로 batch)
-    await db.batch([
-      db.prepare('DELETE FROM aps_sim_session_details WHERE sim_code = ?').bind(code),
-      db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code),
-    ])
+    // ② 연결된 PQS 시뮬레이션(DRAFT/SAVED) 목록 조회 (확정 전 단계만 삭제)
+    const pqsRows = await db.prepare(
+      "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED')"
+    ).bind(code).all()
+    const pqsCodes: string[] = (pqsRows.results || []).map((r: any) => r.pqs_code)
+
+    // ③ 레코드 삭제 (PQS cascade → aps_sim 디테일 → 헤더 순서로 batch)
+    const deleteStmts: any[] = []
+    for (const pc of pqsCodes) {
+      deleteStmts.push(db.prepare('DELETE FROM pqs_var_history WHERE pqs_code=?').bind(pc))
+      deleteStmts.push(db.prepare('DELETE FROM pqs_sim_detail WHERE pqs_code=?').bind(pc))
+      deleteStmts.push(db.prepare('DELETE FROM pqs_sim_combo WHERE pqs_code=?').bind(pc))
+      deleteStmts.push(db.prepare('DELETE FROM pqs_sim_header WHERE pqs_code=?').bind(pc))
+    }
+    deleteStmts.push(db.prepare('DELETE FROM aps_sim_session_details WHERE sim_code = ?').bind(code))
+    deleteStmts.push(db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code))
+    await db.batch(deleteStmts)
 
     return c.json({
-      success  : true,
-      simCode  : code,
-      orderNos : allOrderNos,   // 프론트엔드 _confirmedOrderIds 복원용
-      message  : '확정 취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.',
+      success       : true,
+      simCode       : code,
+      orderNos      : allOrderNos,   // 프론트엔드 _confirmedOrderIds 복원용
+      deletedPqsCodes: pqsCodes,
+      message       : '확정 취소 완료. 오더 ' + allOrderNos.length + '건이 미배치로 복원됩니다.'
+                    + (pqsCodes.length ? ` 연결 PQS ${pqsCodes.length}건도 삭제됩니다.` : ''),
     })
   } catch(e: any) {
     return c.json({ success: false, message: e.message || 'DB 오류' }, 500)
@@ -3546,9 +3560,22 @@ app.delete('/klean-aps-api/sim-sessions/:code/details/:id', async (c) => {
     ).bind(code).first()
     const remainingCount = (remaining as any)?.cnt ?? 0
 
-    // 남은 조합이 없으면 세션 헤더도 삭제
+    // 남은 조합이 없으면 세션 헤더도 삭제 + 연결 PQS cascade 삭제
     if (remainingCount === 0) {
-      await db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code).run()
+      const pqsRows2 = await db.prepare(
+        "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED')"
+      ).bind(code).all()
+      const pqsCodes2: string[] = (pqsRows2.results || []).map((r: any) => r.pqs_code)
+      const finalStmts: any[] = []
+      for (const pc of pqsCodes2) {
+        finalStmts.push(db.prepare('DELETE FROM pqs_var_history WHERE pqs_code=?').bind(pc))
+        finalStmts.push(db.prepare('DELETE FROM pqs_sim_detail WHERE pqs_code=?').bind(pc))
+        finalStmts.push(db.prepare('DELETE FROM pqs_sim_combo WHERE pqs_code=?').bind(pc))
+        finalStmts.push(db.prepare('DELETE FROM pqs_sim_header WHERE pqs_code=?').bind(pc))
+      }
+      finalStmts.push(db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code))
+      if (finalStmts.length > 0) await db.batch(finalStmts)
+      else await db.prepare('DELETE FROM aps_sim_sessions WHERE sim_code = ?').bind(code).run()
     }
 
     return c.json({
@@ -5306,11 +5333,15 @@ app.get('/klean-aps-api/pqs/sims', async (c) => {
   const status = c.req.query('status')    || ''
   const limit  = Number(c.req.query('limit') || 100)
   try {
-    let sql = 'SELECT * FROM pqs_sim_header WHERE 1=1'
+    let sql = `SELECT h.* FROM pqs_sim_header h
+      WHERE (
+        h.status = 'CONFIRMED'
+        OR EXISTS (SELECT 1 FROM aps_sim_sessions s WHERE s.sim_code = h.sim_code)
+      )`
     const binds: any[] = []
-    if (ct)     { sql += ' AND combo_type=?'; binds.push(ct) }
-    if (status) { sql += ' AND status=?';     binds.push(status) }
-    sql += ' ORDER BY created_at DESC LIMIT ?'
+    if (ct)     { sql += ' AND h.combo_type=?'; binds.push(ct) }
+    if (status) { sql += ' AND h.status=?';     binds.push(status) }
+    sql += ' ORDER BY h.created_at DESC LIMIT ?'
     binds.push(limit)
     const rows = await db.prepare(sql).bind(...binds).all()
     return c.json({ success: true, sims: (rows.results||[]).map(_pqsHeaderRow) })
