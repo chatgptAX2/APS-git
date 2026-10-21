@@ -2769,11 +2769,11 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
     const rows = await db.prepare(sql).bind(...binds).all()
     // D1 snake_case → camelCase 변환 + 자재마스터 conv_kg 조인
     const matRows = await db.prepare(
-      'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name FROM mst_material'
+      'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name, paper_length FROM mst_material'
     ).all()
     const convMap: Record<string, any> = {}
     for (const m of (matRows.results as any[])) {
-      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '' }
+      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '', paperLength: m.paper_length || 0 }
     }
 
     const orders = (rows.results as any[]).map((o: any) => {
@@ -2822,6 +2822,7 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         updatedAt:    o.updated_at,
         paperTypeCode: cv?.paperTypeCode || '',
         paperTypeName: cv?.paperTypeName || '',
+        paperLength:   cv?.paperLength   || 0,   // ★ mst_material.paper_length — Sheet 예상R 계산용
         ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
       }
     })
@@ -2848,11 +2849,11 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
   ).bind(...ids).all()
 
   const matRows = await db.prepare(
-    'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name FROM mst_material'
+    'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name, paper_length FROM mst_material'
   ).all()
   const convMap: Record<string, any> = {}
   for (const m of (matRows.results as any[])) {
-    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '' }
+    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '', paperLength: m.paper_length || 0 }
   }
 
   const toSave = (rows.results as any[]).map((o: any) => {
@@ -2876,6 +2877,7 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
       coreInch: o.core_inch != null ? Number(o.core_inch) : null,
       paperTypeCode: cv?.paperTypeCode || '',
       paperTypeName: cv?.paperTypeName || '',
+      paperLength:   cv?.paperLength   || 0,   // ★ mst_material.paper_length — Sheet 예상R 계산용
       ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
     }
   })
