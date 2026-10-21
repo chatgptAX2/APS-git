@@ -5447,6 +5447,31 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
 
     const comboType = (hRow.combo_type || 'sheet') as string
 
+    // ★ orderId → paper_length 맵 구축
+    // 모든 조합의 orderId 수집 → sales_order JOIN mst_material 일괄 조회
+    const allOrderIds: number[] = []
+    for (const d of dRows) {
+      const odList: any[] = (() => { try { return JSON.parse(d.order_details || '[]') } catch { return [] } })()
+      for (const od of odList) {
+        if (od.orderId != null) allOrderIds.push(Number(od.orderId))
+      }
+    }
+    // orderId → paper_length 매핑 맵
+    const paperLengthMap: Map<number, number> = new Map()
+    if (allOrderIds.length > 0) {
+      const uniqueIds = [...new Set(allOrderIds)]
+      const placeholders = uniqueIds.map(() => '?').join(',')
+      const matRows = await db.prepare(
+        `SELECT so.order_id, m.paper_length
+           FROM sales_order so
+           JOIN mst_material m ON m.material_code = so.mat_code
+          WHERE so.order_id IN (${placeholders})`
+      ).bind(...uniqueIds).all()
+      for (const mr of (matRows.results || [])) {
+        paperLengthMap.set(Number((mr as any).order_id), Number((mr as any).paper_length || 0))
+      }
+    }
+
     // 활성 계산식 조회
     const fRow: any = await db.prepare(
       'SELECT * FROM pqs_formula_master WHERE combo_type=? AND is_active=1 ORDER BY version DESC LIMIT 1'
@@ -5536,8 +5561,9 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
         globalSeq++
         const seonCode    = comboKey   // e.g. S-2026-10-20-0001#1
         const paperWidth  = Number(od.paperWidth  || 0)
-        // ★ 지장: order_details.prodLen 이 실제 지장값 (paper_height는 항상 0)
-        const paperHeight = Number(od.prodLen || od.paperHeight || 0)
+        // ★ 지장: 자재코드의 paper_length (mst_material) — orderId로 매핑
+        //   prodLen은 생산길이(mm)이므로 지장으로 사용 불가
+        const paperHeight = paperLengthMap.get(Number(od.orderId)) || 0
         // ★ 오더라인 단위 폭수: doubleWidth 기준
         const odPokCount  = od.doubleWidth === true ? 2 : 1
         const orderQtyR   = Number(od.orderQtyR ?? od.orderQtyKg ?? od.orderQtyTon ?? 0)
