@@ -21645,9 +21645,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     o._machineNoResolved = mn  // 보완된 호기번호 캐시
     var ptCode = getPaperTypeCode(o)
 
-    // 길이 그룹 키 결정
-    // Roll 오더는 길이 0(무한) → 키='0' (길이 구분 없이 묶음)
-    // Sheet 오더는 실제 절단 길이 → 동일 길이끼리만 묶음
+    // isRoll 판별: packCode='0' 또는 prodType='Roll'
     var isRoll = (o.packCode === '0') ||
                  (o.prodType === 'Roll')
     o._isRoll = isRoll  // 원지 여부 캐시
@@ -21655,16 +21653,22 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ── Roll 오더: coreInch — 판매오더 DB의 core_inch 컬럼 사용
     // 미등록(null/0) 시 12인치 기본값은 getRollLengthLimit에서 폴백 처리
 
+    // _pl: 조합 카드 지장 표시 및 생산길이 역산 등에 사용하는 캐시 (그룹 키에는 미사용)
+    // Roll → 0(무한), Sheet → 자재마스터 paper_length (없으면 0)
     var pl = isRoll ? 0 : getEffectivePaperLength(o)
-    o._pl = pl  // 유효 지장 캐시
+    o._pl = pl  // 유효 지장 캐시 (표시용 — 그룹 키에서는 제외)
 
+    // ── 그룹 키: 호기 + 지종 + 평량 + Roll/Sheet 구분
+    // [핵심 변경] 지장(pl)을 그룹 키에서 제거
+    //   Sheet 오더는 지장이 달라도 같은 점보롤에서 생산 가능
+    //   → 생산길이는 mst_machine.sheet_limits.maxLen 기준으로 결정 (지장과 무관)
+    //   → 지장이 다른 Sheet 오더들을 같은 그룹으로 묶어 조합 탐색
+    //   Roll 오더는 기존과 동일 (pl=0 이므로 사실상 변화 없음)
     // wjSeparate='yes' 이면 Roll/Sheet 분리 그룹화 (기본값)
-    // wjSeparate='no'  이면 혼합 허용 → pl만으로 구분
+    // wjSeparate='no'  이면 혼합 허용
     var wjSep = c.wjSeparate !== 'no'
     var rollTag = wjSep ? (isRoll ? 'R' : 'S') : 'X'
-    // Roll 오더: 서로 다른 지폭을 합쳐 점보롤 1개를 만들 수 있음
-    // → 지폭은 그룹 키에 포함하지 않음 (BFD에서 폭 조합 최적화)
-    var key = mn + '_' + ptCode + '_' + (o.basisWeight || '') + '_' + pl + '_' + rollTag
+    var key = mn + '_' + ptCode + '_' + (o.basisWeight || '') + '_' + rollTag
     if (!grouped[key]) grouped[key] = []
     grouped[key].push(o)
   })
@@ -21679,9 +21683,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     var machineNo = keyParts[0]
     var ptCode    = keyParts[1]
     var bwStr     = keyParts[2]
-    var plStr     = keyParts[3]   // 지장(paperLength) 그룹 키
+    // rollTag: 그룹 키 4번째 파트 (pl 제거 후 한 칸 앞으로 이동)
+    var _grpRollTag = keyParts[3] || 'X'
     var bw = Number(bwStr)
-    var pl = Number(plStr)        // 0 = Roll(무한), >0 = Sheet 절단 길이
+    // pl은 그룹 키에서 제거됨 — 조합 생성 시 orders의 _pl 값을 직접 참조
 
     // 호기 미지정 그룹(machineNo='')은 단독 처리 — 조합 불가, 미배치로 남김
     if (!machineNo || machineNo === '0') {
@@ -22086,7 +22091,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           basisWeight    : bkt.orders[0].basisWeight,
           paperTypeCode  : bkt.orders[0].paperTypeCode || ptCode,
           machineNo      : machineNo,
-          _pl            : bkt.orders[0]._pl || bkt.orders[0].paperLength || pl,
+          _pl            : bkt.orders[0]._pl || bkt.orders[0].paperLength || 0,
           _isRoll        : bkt.orders[0]._isRoll || false,
           _machineNoResolved : machineNo,
           sapOrderNo     : '_dw_' + bkt.orders[0].sapOrderNo,
@@ -22943,12 +22948,20 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var dwidthOrders = bkt.orders.map(function(o) {
         return Object.assign({}, o, { doubleWidth: true })
       })
+      // paperLength: Sheet 조합은 orders의 _pl 최솟값(대표), Roll은 0
+      // _pl이 모두 0인 경우(API에서 paper_length 미제공) → 0 유지
+      var _dwidthPl = (function() {
+        var hasRoll = dwidthOrders.some(function(o) { return !!o._isRoll })
+        if (hasRoll) return 0
+        var plVals = dwidthOrders.map(function(o) { return o._pl || 0 }).filter(function(v) { return v > 0 })
+        return plVals.length > 0 ? Math.min.apply(null, plVals) : 0
+      })()
       combos.push({
         comboId        : comboIdx++,
         machineNo      : machineNo,
         paperTypeCode  : ptCode,
         basisWeight    : bw,
-        paperLength    : pl,
+        paperLength    : _dwidthPl,
         orders         : dwidthOrders,
         widthSum       : totalW,
         maxWidth       : maxW,
@@ -23023,9 +23036,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         // wjSeparate='no'이면 'X'(혼합허용), 아니면 R/S 분리
         var _rtag2 = (c.wjSeparate === 'no') ? 'X'
           : (_hasRoll2 && !_hasSheet2) ? 'R' : (_hasSheet2 && !_hasRoll2) ? 'S' : 'M'
-        var pKey = machineNo + '_' + ptCode + '_' + bw + '_' + pl + '_' + _rtag2
+        // pKey: pl 제거 \u2014 Sheet \uc624\ub354\ub294 \uc9c0\uc7a5\uc5d0 \ubb34\uad00\ud558\uac8c \uac19\uc740 \ud480\ub85c \ud569\uc0b0
+        var pKey = machineNo + '_' + ptCode + '_' + bw + '_' + _rtag2
         if (!pendingBelowMin[pKey]) {
-          pendingBelowMin[pKey] = { orders: [], maxW: maxW, minW: minW, maxPok: maxPok, fourPokMin: fourPokMin, rollTag: _rtag2, pl: pl }
+          pendingBelowMin[pKey] = { orders: [], maxW: maxW, minW: minW, maxPok: maxPok, fourPokMin: fourPokMin, rollTag: _rtag2 }
         }
         // 프록시가 있으면 실제 오더들(finalOrders)을 pendingBelowMin에 추가
         finalOrders.forEach(function(o) { pendingBelowMin[pKey].orders.push(o) })
@@ -23063,12 +23077,19 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         })
       }
 
+      // paperLength: Sheet 조합은 finalOrders의 _pl 최솟값(대표), Roll은 0
+      var _bfdPl = (function() {
+        var hasRoll = finalOrders.some(function(o) { return !!o._isRoll })
+        if (hasRoll) return 0
+        var plVals = finalOrders.map(function(o) { return o._pl || 0 }).filter(function(v) { return v > 0 })
+        return plVals.length > 0 ? Math.min.apply(null, plVals) : 0
+      })()
       combos.push({
         comboId       : comboIdx++,
         machineNo     : machineNo,
         paperTypeCode : ptCode,
         basisWeight   : bw,
-        paperLength   : pl,
+        paperLength   : _bfdPl,
         // 프록시 포함 버킷은 실제 오더들(finalOrders)로 combos에 등록
         orders        : finalOrders.slice(),
         widthSum      : totalW,
@@ -23144,15 +23165,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
           : pc.orders.some(function(o){ return !o._isRoll }) && !pc.orders.some(function(o){ return !!o._isRoll }) ? 'S'
           : 'M')
         : 'X'
-      var _pcPl   = pc.paperLength != null ? (Number(pc.paperLength) || 0) : 0
-      var key     = pc.machineNo + '_' + (pc.paperTypeCode || '') + '_' + pc.basisWeight + '_' + _pcPl + '_' + _pcRollTag
+      // key: pl \uc81c\uac70 \u2014 Sheet \uc624\ub354\ub294 \uc9c0\uc7a5 \ubb34\uad00\ud558\uac8c \uac19\uc740 \ud480\ub85c \ud569\uc0b0
+      var key     = pc.machineNo + '_' + (pc.paperTypeCode || '') + '_' + pc.basisWeight + '_' + _pcRollTag
       var maxW2   = pc.maxWidth
       var minW2   = pc.minWidth || 0
       var maxPok2 = pc.machineNo === '2' ? c.m2MaxPok : c.m3MaxPok
       var fp2     = pc.machineNo === '2' ? (c.m2FourPokMin || 0) : 0
 
       if (!repackPool[key]) {
-        repackPool[key] = { orders: [], maxW: maxW2, minW: minW2, maxPok: maxPok2, fourPokMin: fp2, ptCode: pc.paperTypeCode || '', pl: _pcPl }
+        repackPool[key] = { orders: [], maxW: maxW2, minW: minW2, maxPok: maxPok2, fourPokMin: fp2, ptCode: pc.paperTypeCode || '' }
       }
 
       pc.orders.forEach(function(order) {
@@ -23242,7 +23263,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     Object.keys(pendingBelowMin).forEach(function(pKey) {
       var pb = pendingBelowMin[pKey]
       if (!repackPool[pKey]) {
-        repackPool[pKey] = { orders: [], maxW: pb.maxW, minW: pb.minW, maxPok: pb.maxPok, fourPokMin: pb.fourPokMin, pl: pb.pl }
+        repackPool[pKey] = { orders: [], maxW: pb.maxW, minW: pb.minW, maxPok: pb.maxPok, fourPokMin: pb.fourPokMin }
       }
 
       var _pbMaxW       = pb.maxW
@@ -23577,12 +23598,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var machNo    = keyParts2[0]
       var ptCode2   = keyParts2[1]
       var bw2       = Number(keyParts2[2])
-      // key 구조: mn_pt_bw_pl_rollTag (5파트, pendingBelowMin/poorIdx 공통 포맷)
-      // pool.pl: 저장된 지장값 우선 사용
-      var _rollTag2 = keyParts2[4] || 'X'
-      // pl2(지장): pool에 저장된 pl 우선, 없으면 key[3]에서 추출
-      var pl2       = (pool.pl != null) ? pool.pl
-                    : (keyParts2.length >= 5 ? (Number(keyParts2[3]) || 0) : 0)
+      // key \uad6c\uc870: mn_pt_bw_rollTag (4\ud30c\ud2b8, pl \uc81c\uac70 \ud6c4)
+      var _rollTag2 = keyParts2[3] || 'X'
+      // pl2: orders\uc758 _pl \ucd5c\uc18f\uac12(\ub300\ud45c\uac12) \u2014 Sheet\ub294 \uc9c0\uc7a5 \ud45c\uc2dc\uc6a9, Roll\uc740 0
+      var pl2 = (function() {
+        var hasRoll2 = orders2.some(function(o) { return !!o._isRoll })
+        if (hasRoll2) return 0
+        var plVals2 = orders2.map(function(o) { return o._pl || 0 }).filter(function(v) { return v > 0 })
+        return plVals2.length > 0 ? Math.min.apply(null, plVals2) : 0
+      })()
 
       orders2.sort(function(a, b) { return b._pw - a._pw })
 
@@ -23855,13 +23879,13 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var mn      = o._machineNoResolved || o.machineNo || ''
       if (!mn || mn === '0') return   // 호기 미지정은 제외
       var bw      = Number(o.basisWeight) || 0
-      var pl      = o._pl != null ? o._pl : 0
       var isRoll  = !!o._isRoll
       var wjSep   = c.wjSeparate !== 'no'
       var rollTag = wjSep ? (isRoll ? 'R' : 'S') : 'X'
-      // ptCode 제거 — machineNo+bw+pl+rollTag 만으로 그룹화
-      var cgKey = mn + '_' + bw + '_' + pl + '_' + rollTag
-      if (!_cgGroups[cgKey]) _cgGroups[cgKey] = { orders: [], mn: mn, bw: bw, pl: pl, rollTag: rollTag }
+      // ptCode \uc81c\uac70, pl \uc81c\uac70 \u2014 machineNo+bw+rollTag \ub9cc\uc73c\ub85c \uadf8\ub8f9\ud654
+      // Sheet \uc624\ub354\ub294 \uc9c0\uc7a5 \ubb34\uad00\ud558\uac8c \uac19\uc740 \ud3c9\ub7c9\ub07c\ub9ac \uc870\ud569 \ub300\uc0c1
+      var cgKey = mn + '_' + bw + '_' + rollTag
+      if (!_cgGroups[cgKey]) _cgGroups[cgKey] = { orders: [], mn: mn, bw: bw, rollTag: rollTag }
       _cgGroups[cgKey].orders.push(o)
     })
 
@@ -23923,12 +23947,19 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       // ptCode 혼합이므로 대표 ptCode는 첫 번째 오더 기준
       var cgPtCode = cgSelOrds[0].paperTypeCode || ''
 
+      // paperLength: cross-grade \uc870\ud569\uc740 orders\uc758 _pl \ucd5c\uc18f\uac12(\ub300\ud45c), Roll\uc740 0
+      var _cgPl = (function() {
+        var hasRollCg = cgSelOrds.some(function(o) { return !!o._isRoll })
+        if (hasRollCg) return 0
+        var plValsCg = cgSelOrds.map(function(o) { return o._pl || 0 }).filter(function(v) { return v > 0 })
+        return plValsCg.length > 0 ? Math.min.apply(null, plValsCg) : 0
+      })()
       combos.push({
         comboId       : comboIdx++,
         machineNo     : mn,
         paperTypeCode : cgPtCode,
         basisWeight   : bw,
-        paperLength   : grp.pl,
+        paperLength   : _cgPl,
         orders        : cgSelOrds,
         widthSum      : cgTotalW,
         maxWidth      : cgMaxW,
