@@ -381,7 +381,32 @@ function pqsPopulateEditPanel(data: any) {
   const cBadge = document.getElementById('pqs-edit-combo-badge')
   if (cBadge) cBadge.outerHTML = _pqsComboTypeBadge(h.comboType).replace('span','span id="pqs-edit-combo-badge"')
 
-  // ★ 확정 건 레벨에는 변수 입력 없음 → 조합 블록 렌더링
+  // ★ 호기·평량: combos 첫 번째 조합값 표시 (header에는 없음)
+  const firstCombo = combos[0] || {}
+  _setTxt('pqs-edit-machine', firstCombo.machineNo || '-')
+  _setTxt('pqs-edit-bw', firstCombo.basisWeight ? firstCombo.basisWeight + 'g/m²' : '-')
+  _setTxt('pqs-edit-jwidth', firstCombo.jumboWidth ? firstCombo.jumboWidth + 'mm' : '-')
+  _setTxt('pqs-edit-loss', firstCombo.lossRate ? firstCombo.lossRate + '%' : '-')
+
+  // ★ 공통 변수 영역: 조합이 1개이면 해당 combo 값 표시, 여러 조합이면 "조합별" 안내
+  const meterInp = document.getElementById('pqs-inp-meter') as HTMLInputElement
+  const rollInp  = document.getElementById('pqs-inp-roll')  as HTMLInputElement
+  const varArea  = document.getElementById('pqs-formula-info')
+  if (combos.length === 1 && meterInp && rollInp) {
+    meterInp.value = String(firstCombo.meterVal || 7000)
+    rollInp.value  = String(firstCombo.rollCount || 1)
+    meterInp.style.display = ''; rollInp.style.display = ''
+  } else if (meterInp && rollInp) {
+    // 여러 조합 → 공통 입력 숨기고 조합 블록에서 개별 입력
+    meterInp.style.display = 'none'; rollInp.style.display = 'none'
+    const mLabel = meterInp.previousElementSibling as HTMLElement
+    const rLabel = rollInp.previousElementSibling as HTMLElement
+    if (mLabel) mLabel.style.display = 'none'
+    if (rLabel) rLabel.style.display = 'none'
+  }
+  if (varArea) varArea.textContent = combos.length > 1 ? '※ 조합이 ' + combos.length + '개입니다. 아래 조합 블록에서 개별 설정하세요.' : ''
+
+  // ★ 조합 블록을 pqs-edit-body 컨테이너에 렌더링
   const editBody = document.getElementById('pqs-edit-body')
   if (editBody) editBody.innerHTML = pqsRenderComboBlocks(combos, ds, h)
 
@@ -762,6 +787,15 @@ function pqsSelectSourceSession(code: string) {
 }
 async function pqsCreateFromSelected() {
   if (!_pqsSelectedSimCode) { toast('세션을 선택하세요', 'err'); return }
+  // ★ 로딩 표시: 버튼 비활성화 + 스피너
+  const createBtn = document.getElementById('pqs-src-create-btn') as HTMLButtonElement
+  const origBtnHtml = createBtn ? createBtn.innerHTML : ''
+  if (createBtn) {
+    createBtn.disabled = true
+    createBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 생성 중...'
+    createBtn.style.opacity = '0.7'
+    createBtn.style.cursor = 'not-allowed'
+  }
   try {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/from-sim-session', {
       method : 'POST',
@@ -774,7 +808,17 @@ async function pqsCreateFromSelected() {
     pqsCloseSourceModal()
     await pqsLoadSims()
     pqsOpenEdit(data.pqsCode)
-  } catch(e:any) { toast('시뮬레이션 생성 중 오류가 발생했습니다.', 'err') }
+  } catch(e:any) {
+    toast('시뮬레이션 생성 중 오류가 발생했습니다.', 'err')
+  } finally {
+    // 버튼 복원
+    if (createBtn) {
+      createBtn.disabled = false
+      createBtn.innerHTML = origBtnHtml || '<i class="fas fa-plus-circle"></i> 생산수량 시뮬레이션 생성'
+      createBtn.style.opacity = ''
+      createBtn.style.cursor = ''
+    }
+  }
 }
 
 // ── 재조합 모달 ────────────────────────────────────────────

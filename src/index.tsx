@@ -6094,25 +6094,41 @@ app.get('/klean-aps-api/pqs/source-sessions', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
+    // 세션 목록 + detail 수
     const rows = await db.prepare(
       "SELECT s.*, COUNT(d.id) as detail_count FROM aps_sim_sessions s LEFT JOIN aps_sim_session_details d ON s.sim_code=d.sim_code WHERE s.status='CONFIRMED' GROUP BY s.sim_code ORDER BY s.confirmed_at DESC LIMIT 100"
     ).all()
-    return c.json({
-      success : true,
-      sessions: (rows.results||[]).map((r: any) => ({
+    const sessions = rows.results || []
+
+    // 각 세션의 첫 번째 detail에서 machine_no/basis_weight를 보완 (헤더에 없는 경우)
+    const result = await Promise.all(sessions.map(async (r: any) => {
+      let machineNo   = r.machine_no   || ''
+      let basisWeight = Number(r.basis_weight || 0)
+      if (!machineNo || basisWeight === 0) {
+        // detail 첫 번째 행에서 가져오기
+        const d1: any = await db.prepare(
+          'SELECT machine_no, basis_weight FROM aps_sim_session_details WHERE sim_code=? ORDER BY seq_no LIMIT 1'
+        ).bind(r.sim_code).first()
+        if (d1) {
+          if (!machineNo)      machineNo   = d1.machine_no   || ''
+          if (basisWeight === 0) basisWeight = Number(d1.basis_weight || 0)
+        }
+      }
+      return {
         simCode     : r.sim_code,
         status      : r.status,
         comboType   : r.combo_type,
-        machineNo   : r.machine_no,
-        basisWeight : r.basis_weight,
+        machineNo,
+        basisWeight,
         paperTypeCode: r.paper_type_code,
         jumboWidth  : r.jumbo_width,
         lossRate    : r.loss_rate,
-        detailCount : r.detail_count,
+        detailCount : Number(r.detail_count || 0),
         confirmedAt : r.confirmed_at,
         createdAt   : r.created_at,
-      }))
-    })
+      }
+    }))
+    return c.json({ success: true, sessions: result })
   } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
 })
 
@@ -11192,7 +11208,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="padding:12px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;">
       <span id="pqs-src-sel-info" style="font-size:12px;color:var(--text-faint);">선택 없음</span>
       <div style="flex:1;"></div>
-      <button onclick="pqsCreateFromSelected()" style="padding:8px 20px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:#10b981;color:#fff;cursor:pointer;">
+      <button id="pqs-src-create-btn" onclick="pqsCreateFromSelected()" style="padding:8px 20px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:#10b981;color:#fff;cursor:pointer;">
         <i class="fas fa-calculator"></i> 생산수량 시뮬레이션 생성
       </button>
       <button onclick="pqsCloseSourceModal()" style="padding:8px 16px;font-size:12px;font-weight:600;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
@@ -11263,33 +11279,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-    <!-- 디테일 테이블 -->
+    <!-- 조합 블록 + 디테일 테이블 -->
     <div style="flex:1;overflow-y:auto;padding:10px 14px;">
-      <div style="overflow-x:auto;">
-        <table class="data-table" style="min-width:1200px;font-size:12px;">
-          <thead>
-            <tr>
-              <th class="center" style="width:30px;">#</th>
-              <th style="min-width:130px;">세선코드</th>
-              <th style="min-width:90px;">오더번호</th>
-              <th style="width:50px;">항목</th>
-              <th style="min-width:80px;">납품처</th>
-              <th class="num" style="width:60px;">지폭(가로)</th>
-              <th class="num" style="width:60px;">실지폭</th>
-              <th class="num" style="width:60px; color:#f59e0b;" title="지장(세로) — 계산식 분모">지장(세로)</th>
-              <th class="num" style="width:60px;">오더수량</th>
-              <th class="center" style="width:44px;">폭수</th>
-              <th class="num" style="width:80px;color:#38bdf8;">예상수량(K)</th>
-              <th class="num" style="width:80px;">부족수량(L)</th>
-              <th class="center" style="width:64px;">판정</th>
-              <th class="center" style="width:44px;">개별</th>
-              <th style="width:60px;">지종</th>
-            </tr>
-          </thead>
-          <tbody id="pqs-detail-tbody">
-            <tr><td colspan="15" class="empty-state">생산수량 시뮬레이션을 불러오면 여기에 표시됩니다.</td></tr>
-          </tbody>
-        </table>
+      <!-- ★ 조합(#N) 블록 컨테이너 — pqsRenderComboBlocks() 결과 삽입 -->
+      <div id="pqs-edit-body">
+        <div class="empty-state" style="padding:40px 0;">생산수량 시뮬레이션을 불러오면 여기에 표시됩니다.</div>
       </div>
 
       <!-- 하단 요약 -->
