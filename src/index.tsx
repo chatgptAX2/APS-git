@@ -22939,13 +22939,17 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var isZeroLoss  = (loss === 0)
       // pokCount = 1커팅당 폭 수 (_nWidth). 커팅횟수×폭 전체 orders.length 아님
       var onePokCount = bkt._nWidth || bkt.orders.length
+      // ★ 배폭 오더: doubleWidth=true 마킹 (저장 시 폭수 판별 기준)
+      var dwidthOrders = bkt.orders.map(function(o) {
+        return Object.assign({}, o, { doubleWidth: true })
+      })
       combos.push({
         comboId        : comboIdx++,
         machineNo      : machineNo,
         paperTypeCode  : ptCode,
         basisWeight    : bw,
         paperLength    : pl,
-        orders         : bkt.orders.slice(),
+        orders         : dwidthOrders,
         widthSum       : totalW,
         maxWidth       : maxW,
         minWidth       : minW,
@@ -22978,9 +22982,9 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         if (o._isDWidthProxy && o._dwidthBkt) {
           hasDWidthProxy = true
           embeddedDwidthBkts.push(o._dwidthBkt)
-          // 실제 오더들을 펼쳐서 추가
+          // 실제 오더들을 펼쳐서 추가 — ★ 배폭 오더 doubleWidth=true 마킹
           o._dwidthBkt.orders.forEach(function(realO) {
-            expandedOrders.push(realO)
+            expandedOrders.push(Object.assign({}, realO, { doubleWidth: true }))
           })
         } else {
           expandedOrders.push(o)
