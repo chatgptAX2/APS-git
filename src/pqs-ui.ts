@@ -481,7 +481,18 @@ function pqsRenderComboBlocks(combos: any[], details: any[], header: any) {
         ? `<button onclick="pqsEditIndividual(${d.id},${c.id})" style="padding:2px 6px;font-size:9px;border-radius:4px;border:1px solid var(--border);background:${isInd?'#2e1065':'var(--bg-input)'};color:${isInd?'#a78bfa':'var(--text-muted)'};cursor:pointer;" title="이 라인에만 다른 미터수/롤수 적용">${isInd?'개별값':'개별'}</button>`
         : (isInd ? '<span style="font-size:9px;padding:1px 4px;border-radius:4px;background:#2e1065;color:#a78bfa;">개별</span>' : '')
 
-      return `<tr>
+      // data-* 속성: 실시간 클라이언트 계산에 사용
+      const trData = [
+        `data-detail-id="${d.id}"`,
+        `data-combo-id="${c.id}"`,
+        `data-ph="${d.paperHeight||0}"`,
+        `data-oqr="${d.orderQtyR||0}"`,
+        `data-pk="${d.pokCount||1}"`,
+        `data-individual="${d.isIndividual?1:0}"`,
+        `data-ind-meter="${d.meterVal!=null?d.meterVal:''}"`,
+        `data-ind-roll="${d.rollCount!=null?d.rollCount:''}"`,
+      ].join(' ')
+      return `<tr ${trData}>
         <td class="center" style="color:var(--text-faint);font-size:11px;">${i+1}</td>
         <td style="font-size:11px;">${d.sapOrderNo||''}</td>
         <td class="center" style="font-size:10px;color:var(--text-faint);">${d.sapItemNo||''}</td>
@@ -490,11 +501,11 @@ function pqsRenderComboBlocks(combos: any[], details: any[], header: any) {
         <td class="num">${heightCell}</td>
         <td class="num">${(d.orderQtyR||0).toFixed(0)}<span style="font-size:9px;color:var(--text-faint);">R</span></td>
         <td class="center" style="font-weight:700;color:${(d.pokCount||1)>1?'#a78bfa':'var(--text)'};">${d.pokCount||1}${(d.pokCount||1)>1?'<span style="font-size:9px;color:var(--text-faint);">배폭</span>':''}</td>
-        <td class="num">${meterCell}<span style="font-size:9px;color:var(--text-faint);">m</span></td>
-        <td class="center">${rollCell}<span style="font-size:9px;color:var(--text-faint);">롤</span></td>
-        <td class="num">${kCell}</td>
-        <td class="num">${lCell}</td>
-        <td class="center">${judgCell}</td>
+        <td class="num" data-cell="meter-${d.id}">${meterCell}<span style="font-size:9px;color:var(--text-faint);">m</span></td>
+        <td class="center" data-cell="roll-${d.id}">${rollCell}<span style="font-size:9px;color:var(--text-faint);">롤</span></td>
+        <td class="num" data-cell="expected-${d.id}">${kCell}</td>
+        <td class="num" data-cell="shortage-${d.id}">${lCell}</td>
+        <td class="center" data-cell="judgment-${d.id}">${judgCell}</td>
         <td class="center">${indBtn}</td>
       </tr>`
     }).join('')
@@ -588,7 +599,66 @@ function pqsRenderGlobalSummary(h: any) {
 
 // ── 조합 변수 변경 (타이머 디바운스) ─────────────────────
 var _pqsVarTimers: any = {}
+// ── 클라이언트 실시간 계산 (API 저장 전 즉각 표시) ──────────────
+function _pqsJudgmentBadgeHtml(j: string): string {
+  if (j === 'shortage') return '<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족</span>'
+  if (j === 'surplus')  return '<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#052e1c;color:#34d399;border:1px solid #34d39955;">잉여</span>'
+  return '<span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#0c1a2e;color:#93c5fd;border:1px solid #3b82f655;">일치</span>'
+}
+
+function pqsLiveRecalcCombo(comboId: number, newMeter: number, newRoll: number) {
+  const combo = (_pqsCurrentData?.combos || []).find((c: any) => c.id === comboId)
+  if (!combo) return
+  const consts   = combo.formulaConstants || { reams_per_unit: 500, mm_per_m: 1000 }
+  const mmPerM   = Number(consts.mm_per_m || 1000)
+  const rpu      = Number(consts.reams_per_unit || 500)
+  // 이 조합의 모든 <tr> 순회
+  const rows = document.querySelectorAll<HTMLTableRowElement>(`tr[data-combo-id="${comboId}"]`)
+  rows.forEach(tr => {
+    const ph    = Number(tr.dataset.ph  || 0)
+    const oqr   = Number(tr.dataset.oqr || 0)
+    const pk    = Number(tr.dataset.pk  || 1)
+    const isInd = tr.dataset.individual === '1'
+    const did   = tr.dataset.detailId
+    if (!did) return
+    // 개별 라인은 자체 미터수/롤수 사용
+    const effMeter = isInd && tr.dataset.indMeter ? Number(tr.dataset.indMeter) : newMeter
+    const effRoll  = isInd && tr.dataset.indRoll  ? Number(tr.dataset.indRoll)  : newRoll
+    // 미터수·롤수 셀 즉각 반영 (개별 라인 제외)
+    if (!isInd) {
+      const mCell = document.querySelector(`[data-cell="meter-${did}"]`)
+      const rCell = document.querySelector(`[data-cell="roll-${did}"]`)
+      if (mCell) mCell.innerHTML = `<span style="color:var(--text-faint);">${effMeter.toLocaleString()}</span><span style="font-size:9px;color:var(--text-faint);">m</span>`
+      if (rCell) rCell.innerHTML = `<span style="color:var(--text-faint);">${effRoll}</span><span style="font-size:9px;color:var(--text-faint);">롤</span>`
+    }
+    // 지장 없으면 K/L/판정 계산 불가
+    if (ph <= 0) return
+    const sheets = effMeter * mmPerM / ph
+    const eq     = Math.round(sheets / rpu * effRoll * pk * 100) / 100
+    const sq     = Math.round((eq - oqr) * 100) / 100
+    const j      = Math.abs(sq) < 0.005 ? 'exact' : sq > 0 ? 'surplus' : 'shortage'
+    const lColor = sq < -0.001 ? '#f87171' : sq > 0.001 ? '#34d399' : '#93c5fd'
+    const kEl = document.querySelector(`[data-cell="expected-${did}"]`)
+    const lEl = document.querySelector(`[data-cell="shortage-${did}"]`)
+    const jEl = document.querySelector(`[data-cell="judgment-${did}"]`)
+    if (kEl) kEl.innerHTML = `<span style="font-weight:700;color:#38bdf8;">${eq.toFixed(2)}</span><span style="font-size:9px;color:var(--text-faint);">R</span>`
+    if (lEl) lEl.innerHTML = `<span style="font-weight:700;color:${lColor};">${sq.toFixed(2)}</span><span style="font-size:9px;color:var(--text-faint);">R</span>`
+    if (jEl) jEl.innerHTML = _pqsJudgmentBadgeHtml(j)
+  })
+}
+
 function pqsOnComboVarInput(comboId: number) {
+  // ① 즉각 클라이언트 계산 (서버 저장 전 실시간 표시)
+  const mInp = document.getElementById('pqs-inp-meter-' + comboId) as HTMLInputElement
+  const rInp = document.getElementById('pqs-inp-roll-'  + comboId) as HTMLInputElement
+  if (mInp && rInp) {
+    const m = Number(mInp.value)
+    const r = Number(rInp.value)
+    if (m > 0 && Number.isInteger(r) && r >= 1) {
+      pqsLiveRecalcCombo(comboId, m, r)
+    }
+  }
+  // ② 800ms 후 서버 저장 (기존 로직)
   clearTimeout(_pqsVarTimers[comboId])
   _pqsVarTimers[comboId] = setTimeout(() => pqsOnComboVarChange(comboId), 800)
 }
