@@ -2510,7 +2510,7 @@ app.post('/klean-aps-api/jumbo-orders', async (c) => {
   // body.jumboOrders: 생성할 점보롤 오더 배열
   const created: any[] = []
   for (const item of (body.jumboOrders || [])) {
-    const now = new Date().toISOString().replace('T',' ').slice(0,19)
+    const now = _nowTs()
     const jOrder = {
       jumboId: jumboSeq++,
       jumboOrderNo: 'J' + String(9000000000 + jumboSeq).slice(-10),
@@ -2708,7 +2708,7 @@ app.post('/klean-aps-api/prod-orders/:id/cancel', async (c) => {
   o.status       = 'CANCELLED'
   o.cancelStatus = 'RFC_SENT'
   ;(o as any).cancelReason   = body.reason
-  ;(o as any).cancelledAt    = new Date().toISOString().replace('T',' ').slice(0,19)
+  ;(o as any).cancelledAt    = _nowTs()
   ;(o as any).cancelledBy    = body.cancelledBy || '시스템'
   return c.json({
     success: true, data: o,
@@ -2886,7 +2886,7 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
   for (const o of toSave) {
     const already = savedOrders.find((s: any) => s.orderId === o.orderId)
     if (already) { Object.assign(already, o); skippedCount++ }
-    else { savedOrders.push({ ...o, savedAt: new Date().toISOString().replace('T',' ').slice(0,19) }); addedCount++ }
+    else { savedOrders.push({ ...o, savedAt: _nowTs() }); addedCount++ }
   }
   return c.json({
     success: true,
@@ -3133,10 +3133,11 @@ app.get('/klean-aps-api/rfc-logs', async (c) => {
 
 // ── 공통 헬퍼 ──────────────────────────────────────────────
 function _nowTs(): string {
+  // KST (UTC+9) 기준 현재 시각 — Cloudflare Workers는 UTC 서버이므로 +9h 보정 필요
   const pad2 = (n: number) => String(n).padStart(2, '0')
-  const now  = new Date()
-  return now.getFullYear()+'-'+pad2(now.getMonth()+1)+'-'+pad2(now.getDate())+' '+
-         pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+  const now  = new Date(Date.now() + 9 * 60 * 60 * 1000)
+  return now.getUTCFullYear()+'-'+pad2(now.getUTCMonth()+1)+'-'+pad2(now.getUTCDate())+' '+
+         pad2(now.getUTCHours())+':'+pad2(now.getUTCMinutes())+':'+pad2(now.getUTCSeconds())
 }
 
 // DB 행 → 프론트엔드 camelCase 헤더 변환
@@ -3259,7 +3260,7 @@ app.get('/klean-aps-api/sim-sessions/:code', async (c) => {
 
 // YYMMDDNN 채번 헬퍼 (동시성 보장: MAX+1 방식)
 async function _genManualComboNo(db: D1Database): Promise<string> {
-  const now = new Date()
+  const now = new Date(Date.now() + 9 * 60 * 60 * 1000) // KST
   const yy  = String(now.getUTCFullYear()).slice(-2)
   const mm  = String(now.getUTCMonth() + 1).padStart(2, '0')
   const dd  = String(now.getUTCDate()).padStart(2, '0')
@@ -4895,7 +4896,7 @@ app.post('/klean-aps-api/combo-patterns', async (c) => {
   const widthsJson = JSON.stringify(widths)
   const widthsSum  = widths.reduce((s, w) => s + w, 0)
   const pokCount   = widths.length
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const now = _nowTs()
   const r = await db.prepare(`
     INSERT INTO aps_combo_pattern
       (pattern_name, machine_no, basis_weight, paper_type_code, widths_json, widths_sum, pok_count,
@@ -4918,7 +4919,7 @@ app.put('/klean-aps-api/combo-patterns/:id', async (c) => {
   const db   = (c.env as any).DB as D1Database
   const id   = Number(c.req.param('id'))
   const body = await c.req.json()
-  const now  = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const now  = _nowTs()
   const fields: string[] = []
   const vals:   any[]    = []
   if (body.pattern_name !== undefined) { fields.push('pattern_name=?'); vals.push(body.pattern_name) }
@@ -4950,7 +4951,7 @@ app.delete('/klean-aps-api/combo-patterns/:id', async (c) => {
 app.patch('/klean-aps-api/combo-patterns/:id/toggle', async (c) => {
   const db  = (c.env as any).DB as D1Database
   const id  = Number(c.req.param('id'))
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const now = _nowTs()
   await db.prepare(
     'UPDATE aps_combo_pattern SET is_active = CASE WHEN is_active=1 THEN 0 ELSE 1 END, updated_at=? WHERE id=?'
   ).bind(now, id).run()
@@ -4962,7 +4963,7 @@ app.patch('/klean-aps-api/combo-patterns/:id/toggle', async (c) => {
 app.patch('/klean-aps-api/combo-patterns/:id/hit', async (c) => {
   const db  = (c.env as any).DB as D1Database
   const id  = Number(c.req.param('id'))
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const now = _nowTs()
   await db.prepare(
     'UPDATE aps_combo_pattern SET hit_count = hit_count + 1, updated_at=? WHERE id=?'
   ).bind(now, id).run()
@@ -4977,7 +4978,7 @@ app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
   // body.combos: { machineNo, basisWeight, widths: number[] }[]
   const combos: any[] = body.combos || []
   if (!combos.length) return c.json({ success: false, message: '조합 목록 필수' }, 400)
-  const now = new Date().toISOString().replace('T', ' ').substring(0, 19)
+  const now = _nowTs()
   let inserted = 0, skipped = 0
   for (const combo of combos) {
     const ws: number[] = (combo.widths || []).map(Number).sort((a: number, b: number) => a - b)
@@ -5012,7 +5013,7 @@ app.post('/klean-aps-api/combo-patterns/bulk-from-combos', async (c) => {
 
 // ── 공통 헬퍼 ──────────────────────────────────────────────
 function _pqsNow() {
-  return new Date().toISOString().replace('T',' ').substring(0,19)
+  return _nowTs()  // KST 기준 공통 함수로 위임
 }
 
 // ★ _jsonParse 정의 (= _parseJson 별칭)
