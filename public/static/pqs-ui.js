@@ -439,8 +439,8 @@ function pqsRenderComboBlocks(combos, details, header) {
     // combo_type 판단: roll 계열이면 length_limits(점보롤), sheet 계열이면 sheet_limits
     const isRollType = (c.comboType || '').toLowerCase() !== 'sheet'
     // 표시할 min/max: roll이면 최대만, sheet이면 최소·최대
-    let limMinLen | null = null
-    let limMaxLen | null = null
+    let limMinLen = null
+    let limMaxLen = null
     if (isRollType && rollLim) {
       limMaxLen = rollLim.maxLen
     } else if (!isRollType && sheetLim) {
