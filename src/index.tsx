@@ -2612,13 +2612,9 @@ app.put('/klean-aps-api/machines/:id', async (c) => {
   try {
     const id = c.req.param('id')
     const b = await c.req.json()
-    // sheetLimits.milrolLen: null/0 → maxLen 자동 보정
-    if (Array.isArray(b.sheetLimits)) {
-      b.sheetLimits = b.sheetLimits.map((s: any) => ({
-        ...s,
-        milrolLen: (s.milrolLen != null && s.milrolLen > 0) ? s.milrolLen : (s.maxLen || 0)
-      }))
-    }
+    // sheetLimits.milrolLen: 입력값 그대로 저장 (null/0 허용)
+    // → milrolLen 미입력 시 null/0으로 유지, isMilrolOrderType()이 false면 maxLen 사용
+    // (과거: null/0 → maxLen 자동 보정 → ZPOR 등에도 milrolLen=maxLen이 저장되는 문제 있었음)
     await db.prepare(`
       UPDATE mst_machine SET
         machine_name=?, max_width=?, min_width=?, max_pok=?,
@@ -21949,7 +21945,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
               var sl = getSheetLimit(mObj, bw)
               if (sl) {
                 var baseSheetLen = (_isMilrolSheet && sl.milrolLen != null && sl.milrolLen > 0) ? sl.milrolLen : sl.maxLen
-                prodLen = N >= 2 ? Math.floor(baseSheetLen / N) : baseSheetLen
+                // Sheet는 배폭(N폭) 여부와 무관하게 생산길이 동일 (N으로 나누지 않음)
+                prodLen = baseSheetLen
               }
             }
           }
@@ -24771,7 +24768,7 @@ async function simGenerate() {
     // 렌더링 오류는 치명적이지 않으므로 계속 진행
   }
 
-  // ── 3.5단계: 학습 패턴 로드 (알고리즘 실행 전)
+  // ── 3.5단계: 학습 패턴 로드 + 오더유형 마스터 캐시 확보 (알고리즘 실행 전)
   var _loadedPatterns = []
   try {
     const patRes = await fetch(API + '/klean-aps-api/combo-patterns?active=1')
@@ -24781,6 +24778,13 @@ async function simGenerate() {
     }
   } catch(e) {
     console.warn('[패턴 로드 실패 — 패턴 없이 진행]', e)
+  }
+  // 오더유형 마스터 캐시 확보 (combo_group 기반 그룹화에 필수)
+  // 캐시가 비어있으면 하드코드 폴백이 사용되어 combo_group이 무시될 수 있음
+  try {
+    await _loadOrderTypeMaster()
+  } catch(e) {
+    console.warn('[오더유형 마스터 로드 실패 — 폴백 사용]', e)
   }
 
   // ── 4단계: 지폭조합 알고리즘 실행 — loss/productivity 두 mode 모두 계산 (80~90%)
