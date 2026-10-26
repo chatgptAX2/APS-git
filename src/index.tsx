@@ -23010,6 +23010,13 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         })
         if (hasAboveThresh889) return  // thresh889 이상 폭 포함 버킷: N폭 묶기 금지
 
+        // ── [BUG FIX] Sheet 오더는 setCount 통합 금지 ──────────────────────────
+        // Sheet 오더는 폭 조합(widthSig)이 같더라도 서로 다른 독립적인 오더이므로
+        // Roll처럼 "같은 점보롤에서 N회 커팅"으로 묶으면 안 됨.
+        // → Sheet 버킷이 포함된 sig 그룹은 setCount 통합 건너뜀 (각 버킷 독립 콤보로 유지)
+        var repBktIsSheet = repBkt0.orders.some(function(o) { return !o._isRoll })
+        if (repBktIsSheet) return  // Sheet 포함 버킷: setCount 통합 금지
+
         // ── 버킷이 1개인 경우: Roll이면 커팅 횟수 부여 (오더는 복제 안 함 — totalTon 부풀마 방지)
         if (idxList.length === 1) {
           var singleBkt = buckets[idxList[0]]
