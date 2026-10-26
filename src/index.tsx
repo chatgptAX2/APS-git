@@ -2780,11 +2780,12 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         if (qR > 0) calcTon = cv.convKg * qR / 1000
       }
       return {
-        orderId:      o.order_id,
-        sapOrderNo:   o.sap_order_no,
-        sapItemNo:    o.sap_item_no,
-        orderType:    o.order_type,
-        customerCode: o.customer_code,
+        orderId:       o.order_id,
+        sapOrderNo:    o.sap_order_no,
+        sapItemNo:     o.sap_item_no,
+        orderType:     o.order_type,
+        orderTypeCode: o.order_type_code || null,  // SAP 오더유형코드 (ZPOR/ZPLN/ZPLM 등)
+        customerCode:  o.customer_code,
         customerName: o.customer_name,
         matCode:      o.mat_code,
         description:  o.description,
@@ -2822,6 +2823,8 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
       }
     })
+    // orderTypeCode: DB의 order_type_code 컬럼값 (ZPOR/ZPLN/ZPLM 등)
+    // 알고리즘에서 o.orderTypeCode로 참조 → getOrderTypeComboGroup() / isMilrolOrderType() 정상 동작
     return c.json({ success: true, data: orders, total: orders.length, count: orders.length })
   } catch (e: any) {
     return c.json({ success: false, message: e.message || 'D1 조회 오류' }, 500)
@@ -2861,7 +2864,8 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
     }
     return {
       orderId: o.order_id, sapOrderNo: o.sap_order_no, sapItemNo: o.sap_item_no,
-      orderType: o.order_type, customerCode: o.customer_code, customerName: o.customer_name,
+      orderType: o.order_type, orderTypeCode: o.order_type_code || null,
+      customerCode: o.customer_code, customerName: o.customer_name,
       matCode: o.mat_code, description: o.description, machineNo: o.machine_no,
       basisWeight: o.basis_weight, paperWidth: o.paper_width,
       orderQtyKg: o.order_qty_kg, orderQtyTon: calcTon ?? o.order_qty_ton,
