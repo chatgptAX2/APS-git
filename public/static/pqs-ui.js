@@ -1149,3 +1149,268 @@ function _setTxt(id, txt) {
   const el = document.getElementById(id)
   if (el) el.textContent = txt
 }
+
+// ══════════════════════════════════════════════════════════════
+// AI 도우미 — 생산수량 최적화
+// ══════════════════════════════════════════════════════════════
+
+var _pqsAiResults    = null   // 마지막 최적화 결과
+var _pqsAiMode       = 'no_shortage'  // 'no_shortage' | 'min_loss'
+var _pqsAiSurplusW   = 1.0
+var _pqsAiShortageW  = 2.0
+
+// ── AI 도우미 모달 열기 ────────────────────────────────────
+function pqsOpenAiModal() {
+  const modal = document.getElementById('pqs-ai-modal')
+  if (!modal) return
+  modal.style.display = 'flex'
+  // 상태 초기화
+  const resultDiv = document.getElementById('pqs-ai-result')
+  const llmDiv    = document.getElementById('pqs-ai-llm')
+  const applyBtn  = document.getElementById('pqs-ai-apply-btn')
+  if (resultDiv) resultDiv.innerHTML = ''
+  if (llmDiv)    llmDiv.innerHTML    = ''
+  if (applyBtn)  applyBtn.style.display = 'none'
+  _pqsAiResults = null
+  // 모드 라디오 초기화
+  const modeR = document.querySelector('input[name="pqs-ai-mode-radio"][value="' + _pqsAiMode + '"]')
+  if (modeR) modeR.checked = true
+  _pqsAiUpdateWeightVisibility()
+}
+function pqsCloseAiModal() {
+  const modal = document.getElementById('pqs-ai-modal')
+  if (modal) modal.style.display = 'none'
+}
+function _pqsAiUpdateWeightVisibility() {
+  const weightRow = document.getElementById('pqs-ai-weight-row')
+  if (weightRow) weightRow.style.display = _pqsAiMode === 'min_loss' ? 'flex' : 'none'
+}
+function pqsAiOnModeChange(val) {
+  _pqsAiMode = val
+  _pqsAiUpdateWeightVisibility()
+}
+
+// ── AI 최적화 실행 ─────────────────────────────────────────
+async function pqsRunAiOptimize() {
+  if (!_pqsCurrentCode) { toast('PQS를 먼저 선택하세요', 'err'); return }
+
+  const runBtn    = document.getElementById('pqs-ai-run-btn')
+  const resultDiv = document.getElementById('pqs-ai-result')
+  const llmDiv    = document.getElementById('pqs-ai-llm')
+  const applyBtn  = document.getElementById('pqs-ai-apply-btn')
+
+  // 가중치 읽기
+  const swInp = document.getElementById('pqs-ai-surplus-w')
+  const shInp = document.getElementById('pqs-ai-shortage-w')
+  if (swInp) _pqsAiSurplusW  = Number(swInp.value) || 1.0
+  if (shInp) _pqsAiShortageW = Number(shInp.value) || 2.0
+
+  if (runBtn) { runBtn.disabled = true; runBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 탐색 중...' }
+  if (resultDiv) resultDiv.innerHTML = '<div style="padding:20px;text-align:center;color:#a78bfa;"><i class="fas fa-spinner fa-spin" style="font-size:24px;"></i><div style="margin-top:12px;font-size:13px;">완전탐색 + LLM 분석 중...</div><div style="font-size:11px;color:var(--text-faint);margin-top:6px;">미터수 × 롤수 1~7 × 폭수 조합을 탐색하고 있습니다</div></div>'
+  if (llmDiv)    llmDiv.innerHTML    = ''
+  if (applyBtn)  applyBtn.style.display = 'none'
+  _pqsAiResults = null
+
+  try {
+    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/ai-optimize', {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body   : JSON.stringify({
+        mode           : _pqsAiMode,
+        surplusWeight  : _pqsAiSurplusW,
+        shortageWeight : _pqsAiShortageW,
+      })
+    })
+    const data = await res.json()
+    if (!data.success) {
+      if (resultDiv) resultDiv.innerHTML = '<div style="padding:20px;color:#f87171;"><i class="fas fa-exclamation-circle"></i> 오류: ' + data.message + '</div>'
+      return
+    }
+    _pqsAiResults = data
+
+    // 결과 렌더링
+    if (resultDiv) resultDiv.innerHTML = _pqsAiBuildResultHtml(data)
+
+    // LLM 설명
+    if (llmDiv) {
+      if (data.llmExplanation) {
+        llmDiv.innerHTML = '<div style="margin-top:14px;padding:14px;border-radius:8px;background:#0a1a0a;border:1px solid #34d39933;">' +
+          '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
+          '<i class="fas fa-brain" style="color:#34d399;font-size:14px;"></i>' +
+          '<span style="font-size:12px;font-weight:700;color:#34d399;">AI 분석</span>' +
+          '</div>' +
+          '<p style="font-size:12px;line-height:1.7;color:#d1fae5;white-space:pre-wrap;">' + _escHtml(data.llmExplanation) + '</p>' +
+          '</div>'
+      } else {
+        llmDiv.innerHTML = ''
+      }
+    }
+
+    // 적용 버튼 표시
+    const okCount = (data.results || []).filter(function(r) { return r.status === 'ok' }).length
+    if (applyBtn && okCount > 0) {
+      applyBtn.style.display = 'inline-flex'
+    }
+
+    // 탐색 통계 토스트
+    const s = data.searchStats || {}
+    toast('AI 탐색 완료: ' + okCount + '개 조합 최적화', 'ok')
+
+  } catch(e) {
+    if (resultDiv) resultDiv.innerHTML = '<div style="padding:20px;color:#f87171;"><i class="fas fa-exclamation-circle"></i> 통신 오류: ' + e.message + '</div>'
+  } finally {
+    if (runBtn) { runBtn.disabled = false; runBtn.innerHTML = '<i class="fas fa-magic"></i> 최적화 실행' }
+  }
+}
+
+function _escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+}
+
+function _pqsAiBuildResultHtml(data) {
+  const results = data.results || []
+  if (!results.length) return '<div style="padding:20px;color:#9ca3af;text-align:center;">결과 없음</div>'
+
+  const modeLabel = data.mode === 'no_shortage' ? '부족=0 우선' : 'Loss 최소화'
+  const searchInfo = data.searchStats
+    ? '<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;"><i class="fas fa-search" style="margin-right:4px;"></i>탐색 모드: <b style="color:#a78bfa;">' + modeLabel + '</b></div>'
+    : ''
+
+  return searchInfo + results.map(function(r) {
+    if (r.status === 'skip' || r.status === 'no_result') {
+      return '<div style="margin-bottom:10px;padding:12px;border-radius:8px;border:1px solid #6b728055;background:#0d1117;">' +
+        '<span style="font-weight:700;color:#a78bfa;">' + (r.comboKey || '') + '</span> ' +
+        '<span style="font-size:11px;color:#9ca3af;margin-left:8px;">' + (r.reason || '탐색 불가') + '</span>' +
+        '</div>'
+    }
+
+    // ok 결과
+    const hasShortage = r.shortageSum > 0.001
+    const hasSurplus  = r.surplusSum  > 0.001
+    const statusColor = hasShortage ? '#f87171' : (hasSurplus ? '#34d399' : '#93c5fd')
+    const statusLabel = hasShortage ? '부족 있음' : (hasSurplus ? '잉여만 있음' : '완전 일치')
+
+    // 폭수 조합 표시
+    const pokDesc = r.orderSummary
+      ? r.orderSummary.map(function(o) {
+          return o.paperWidth + 'mm×<b style="color:' + (o.pokCount > 1 ? '#a78bfa' : '#9ca3af') + ';">' + o.pokCount + '폭</b>'
+        }).join('&nbsp;&nbsp;')
+      : '-'
+
+    // 범위 힌트
+    const rangeHint = (r.minLen && r.maxLen)
+      ? '<span style="font-size:10px;padding:1px 6px;border-radius:4px;background:#0a2e1a;color:#34d399;border:1px solid #34d39944;">' +
+        '<i class="fas fa-ruler-horizontal" style="font-size:9px;margin-right:2px;"></i>' +
+        r.minLen.toLocaleString() + '~' + r.maxLen.toLocaleString() + 'm</span>'
+      : ''
+
+    const noHtWarn = r.noHeightCount
+      ? '<span style="font-size:10px;padding:1px 6px;border-radius:4px;background:#292100;color:#fbbf24;border:1px solid #d9770655;"><i class="fas fa-exclamation-triangle" style="font-size:9px;margin-right:2px;"></i>지장없음 ' + r.noHeightCount + '건 제외</span>'
+      : ''
+
+    return '<div style="margin-bottom:14px;border-radius:10px;border:2px solid ' + statusColor + '44;overflow:hidden;">' +
+      // 헤더
+      '<div style="background:linear-gradient(135deg,#1a0a3e,#0d1a30);padding:10px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+      '<span style="font-weight:800;font-size:14px;color:#a78bfa;">' + (r.comboKey || '') + '</span>' +
+      '<span style="font-size:11px;color:var(--text-faint);">호기: <b style="color:var(--text);">' + (r.machineNo || '-') + '</b></span>' +
+      '<span style="font-size:11px;color:var(--text-faint);">평량: <b style="color:var(--text);">' + (r.basisWeight || 0) + 'g/m²</b></span>' +
+      rangeHint + noHtWarn +
+      '<span style="margin-left:auto;font-size:11px;padding:2px 8px;border-radius:8px;background:' + statusColor + '22;color:' + statusColor + ';border:1px solid ' + statusColor + '55;">' + statusLabel + '</span>' +
+      '</div>' +
+      // 최적값
+      '<div style="background:#0d1a30;padding:12px 14px;display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;">' +
+      '<div style="display:flex;flex-direction:column;gap:6px;">' +
+      '<div style="font-size:11px;color:var(--text-faint);">최적 생산 변수</div>' +
+      '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
+      '<span style="font-size:13px;font-weight:800;color:#38bdf8;"><i class="fas fa-ruler-vertical" style="font-size:10px;margin-right:3px;"></i>' + (r.bestMeterVal || 0).toLocaleString() + 'm</span>' +
+      '<span style="font-size:13px;font-weight:800;color:#38bdf8;"><i class="fas fa-layer-group" style="font-size:10px;margin-right:3px;"></i>' + (r.bestRollCount || 1) + '롤</span>' +
+      '</div>' +
+      '<div style="font-size:11px;margin-top:4px;color:var(--text-faint);">폭수 조합: <span>' + pokDesc + '</span></div>' +
+      '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:4px;min-width:160px;">' +
+      '<div style="font-size:11px;color:var(--text-faint);">예측 결과</div>' +
+      '<div style="font-size:11px;"><span style="color:#f87171;">부족: </span><b style="color:' + (hasShortage?'#f87171':'#9ca3af') + ';">' + (r.shortageSum || 0).toFixed(2) + ' R</b>' +
+      (r.shortageCount ? '<span style="color:#f87171;font-size:10px;margin-left:4px;">' + r.shortageCount + '건</span>' : '') + '</div>' +
+      '<div style="font-size:11px;"><span style="color:#34d399;">잉여: </span><b style="color:' + (hasSurplus?'#34d399':'#9ca3af') + ';">' + (r.surplusSum || 0).toFixed(2) + ' R</b></div>' +
+      '</div>' +
+      '</div>' +
+      // 오더 상세 (접힘)
+      '<details style="background:#060e1a;padding:0;">' +
+      '<summary style="padding:7px 14px;font-size:11px;color:var(--text-faint);cursor:pointer;list-style:none;">' +
+      '<i class="fas fa-chevron-right" style="margin-right:4px;font-size:9px;"></i>오더 상세 (' + (r.orderCount || 0) + '건)</summary>' +
+      '<div style="padding:0 14px 10px;overflow-x:auto;">' +
+      '<table style="font-size:10px;border-collapse:collapse;min-width:400px;width:100%;">' +
+      '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+      '<th style="padding:4px 6px;text-align:left;">#</th>' +
+      '<th style="padding:4px 6px;text-align:left;">오더번호</th>' +
+      '<th style="padding:4px 6px;text-align:right;">지폭</th>' +
+      '<th style="padding:4px 6px;text-align:right;">지장</th>' +
+      '<th style="padding:4px 6px;text-align:right;">오더수량</th>' +
+      '<th style="padding:4px 6px;text-align:center;">폭수</th>' +
+      '</tr></thead>' +
+      '<tbody>' +
+      (r.orderSummary || []).map(function(o) {
+        return '<tr style="border-bottom:1px solid #ffffff11;">' +
+          '<td style="padding:3px 6px;color:var(--text-faint);">' + o.seq + '</td>' +
+          '<td style="padding:3px 6px;">' + (o.sapOrderNo || '') + '</td>' +
+          '<td style="padding:3px 6px;text-align:right;">' + (o.paperWidth || 0).toLocaleString() + 'mm</td>' +
+          '<td style="padding:3px 6px;text-align:right;color:#fbbf24;">' + (o.paperHeight ? o.paperHeight.toLocaleString() + 'mm' : '-') + '</td>' +
+          '<td style="padding:3px 6px;text-align:right;">' + (o.orderQtyR || 0).toFixed(2) + 'R</td>' +
+          '<td style="padding:3px 6px;text-align:center;color:' + (o.pokCount > 1 ? '#a78bfa' : '#9ca3af') + ';font-weight:700;">' + (o.pokCount || 1) + '폭</td>' +
+          '</tr>'
+      }).join('') +
+      '</tbody></table></div></details>' +
+      '</div>'
+  }).join('')
+}
+
+// ── AI 최적화 결과 일괄 적용 ──────────────────────────────
+async function pqsApplyAiResult() {
+  if (!_pqsAiResults) { toast('먼저 최적화를 실행하세요', 'err'); return }
+  if (!_pqsCurrentCode) { toast('PQS 코드 없음', 'err'); return }
+
+  const okItems = (_pqsAiResults.results || []).filter(function(r) { return r.status === 'ok' })
+  if (!okItems.length) { toast('적용할 결과 없음', 'err'); return }
+
+  if (!confirm('[' + _pqsCurrentCode + '] ' + okItems.length + '개 조합에 AI 최적화 결과를 적용하시겠습니까?\n(미터수, 롤수, 폭수가 변경됩니다)')) return
+
+  const applyBtn = document.getElementById('pqs-ai-apply-btn')
+  if (applyBtn) { applyBtn.disabled = true; applyBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 적용 중...' }
+
+  try {
+    const payload = okItems.map(function(r) {
+      return { comboId: r.comboId, meterVal: r.bestMeterVal, rollCount: r.bestRollCount, pokCombo: r.bestPokCombo }
+    })
+    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/ai-apply', {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body   : JSON.stringify({ results: payload })
+    })
+    const data = await res.json()
+    if (!data.success) { toast('적용 실패: ' + data.message, 'err'); return }
+
+    _pqsCurrentData = { ...(_pqsCurrentData || {}), header: data.header, combos: data.combos, details: data.details }
+    pqsPopulateEditPanel(_pqsCurrentData)
+    pqsCloseAiModal()
+    toast('AI 최적화 결과 적용 완료! ✨', 'ok', 4000)
+
+  } catch(e) {
+    toast('적용 오류: ' + e.message, 'err')
+  } finally {
+    if (applyBtn) { applyBtn.disabled = false; applyBtn.innerHTML = '<i class="fas fa-check"></i> 적용하기' }
+  }
+}
+
+// ── 조합별 AI 도우미 버튼 (pqsRenderComboBlocks에서 호출용) ─
+function pqsOpenAiModalForCombo(comboId) {
+  // comboId를 body에 저장해두고 모달 열기 (단일 조합 최적화용)
+  _pqsAiTargetComboId = comboId
+  pqsOpenAiModal()
+  const targetInfo = document.getElementById('pqs-ai-target-info')
+  if (targetInfo) {
+    const combo = (_pqsCurrentData?.combos || []).find(function(c) { return c.id === comboId })
+    targetInfo.textContent = combo ? '대상: ' + combo.comboKey + ' (단일 조합)' : '대상: 조합#' + comboId
+    targetInfo.style.display = 'block'
+  }
+}
+var _pqsAiTargetComboId = null

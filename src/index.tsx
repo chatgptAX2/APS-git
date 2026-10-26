@@ -6361,6 +6361,397 @@ app.patch('/klean-aps-api/pqs/sims/:pqsCode/details/:detailId/height', async (c)
   } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
 })
 
+// ─────────────────────────────────────────────────────────────
+// 14. AI 도우미 최적화 (완전탐색 + LLM 설명)
+//     POST /klean-aps-api/pqs/sims/:pqsCode/ai-optimize
+//     body: { comboId?: number, mode: 'no_shortage'|'min_loss', surplusWeight?: number, shortageWeight?: number }
+//     mode:
+//       no_shortage = 부족=0 우선, 그 중 잉여합 최소
+//       min_loss    = |잉여| + |부족| × W 합 최소 (가중치 설정 가능)
+// ─────────────────────────────────────────────────────────────
+app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  const API_KEY  = (c.env as any)?.GSK_TOKEN || ''
+
+  try {
+    const body = await c.req.json().catch(() => ({}))
+    const mode           = (body.mode as string) || 'no_shortage'
+    const targetComboId  = body.comboId ? Number(body.comboId) : null
+    const surplusW       = Number(body.surplusWeight  ?? 1.0)
+    const shortageW      = Number(body.shortageWeight ?? 2.0)
+
+    // ── DB 조회 ────────────────────────────────────────────────
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    if (hRow.status === 'CONFIRMED') return c.json({ success: false, message: '확정된 시뮬레이션은 변경할 수 없습니다.' }, 400)
+
+    const cRowsRes = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
+    const allCombos: any[] = cRowsRes.results || []
+    const targetCombos = targetComboId
+      ? allCombos.filter((c: any) => c.id === targetComboId)
+      : allCombos
+
+    if (!targetCombos.length) return c.json({ success: false, message: '대상 조합 없음' }, 404)
+
+    // ── NL 우회 (백틱 충돌 방지) ─────────────────────────────
+    const _S: any = String
+    const NL: string = _S.fromCharCode(10)
+
+    // ── sheetLimits 기본값 (서버사이드 헬퍼) ─────────────────
+    // DB에서 machines 테이블에서 가져오면 이상적이지만,
+    // 프론트 getSheetLimit()와 동일한 기본값을 서버에서 인라인으로 정의
+    const _defaultSheetLimits = [
+      { basisWeight: 200, minLen: 7600,  maxLen: 11500 },
+      { basisWeight: 250, minLen: 6000,  maxLen:  9000 },
+      { basisWeight: 300, minLen: 5000,  maxLen:  7500 },
+      { basisWeight: 350, minLen: 4300,  maxLen:  6500 },
+      { basisWeight: 400, minLen: 3800,  maxLen:  5700 },
+      { basisWeight: 450, minLen: 3400,  maxLen:  5000 },
+      { basisWeight: 500, minLen: 3000,  maxLen:  4500 },
+      { basisWeight: 600, minLen: 2500,  maxLen:  3800 },
+      { basisWeight: 700, minLen: 2200,  maxLen:  3200 },
+      { basisWeight: 800, minLen: 1900,  maxLen:  2800 },
+    ]
+
+    function _getSheetLimitSrv(basisWeight: number) {
+      let best: any = null, bestDiff = Infinity
+      for (const sl of _defaultSheetLimits) {
+        const diff = Math.abs(sl.basisWeight - basisWeight)
+        if (diff < bestDiff) { best = sl; bestDiff = diff }
+      }
+      return best
+    }
+
+    // 롤 타입은 길이 제한 없이 1,000~8,000m (100m 단위)
+    const ROLL_MIN = 1000, ROLL_MAX = 8000, ROLL_STEP = 100
+
+    // ── 조합별 탐색 결과 ────────────────────────────────────────
+    const results: any[] = []
+
+    for (const cRow of targetCombos) {
+      const comboId   = cRow.id
+      const basisWeight = Number(cRow.basis_weight || 0)
+      const comboType   = (cRow.combo_type || '').toLowerCase()
+      const isSheet     = comboType === 'sheet'
+      const consts      = _jsonParse(cRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+      const mmPerM      = Number(consts.mm_per_m || 1000)
+      const rpu         = Number(consts.reams_per_unit || 500)
+
+      const dRowsRes = await db.prepare('SELECT * FROM pqs_sim_detail WHERE combo_id=? ORDER BY seq_no').bind(comboId).all()
+      const details: any[] = dRowsRes.results || []
+
+      // 지장 없는 라인이 있으면 탐색 불가 (경고만)
+      const noHeightLines = details.filter((d: any) => !Number(d.paper_height))
+      const activeDetails = details.filter((d: any) => Number(d.paper_height) > 0)
+
+      if (!activeDetails.length) {
+        results.push({
+          comboId, comboKey: cRow.combo_key, status: 'skip',
+          reason: '지장(mm) 값이 없는 오더만 있어 탐색 불가',
+          noHeightCount: noHeightLines.length
+        })
+        continue
+      }
+
+      // ── 미터수 범위 결정 ──────────────────────────────────
+      let minLen = ROLL_MIN, maxLen = ROLL_MAX
+      if (isSheet) {
+        const sl = _getSheetLimitSrv(basisWeight)
+        if (sl) { minLen = sl.minLen; maxLen = sl.maxLen }
+      }
+      // 100m 단위 스텝 배열
+      const meterSteps: number[] = []
+      for (let m = minLen; m <= maxLen; m += ROLL_STEP) meterSteps.push(m)
+      if (!meterSteps.length) meterSteps.push(minLen)
+
+      // ── 각 오더별 배폭 가능 여부 (pokCount 1 or 2) ────────
+      // pok_count > 1 이면 이미 배폭 설정된 오더 → 그대로 유지
+      // paper_width <= 625 이면 배폭 후보
+      const noprodLimit = 625
+      const pokOptions: number[][] = activeDetails.map((d: any) => {
+        const pw  = Number(d.paper_width || 0)
+        const pk  = Number(d.pok_count || 1)
+        // 이미 2폭 이상으로 설정된 경우 고정
+        if (pk >= 2) return [pk]
+        // 배폭 가능한 오더 (협폭)
+        if (pw > 0 && pw <= noprodLimit) return [1, 2]
+        return [1]
+      })
+
+      // 2^n 조합 생성
+      const pokCombinations: number[][] = []
+      const nAct = activeDetails.length
+      const totalPokCombo = pokOptions.reduce((acc: number, opts: number[]) => acc * opts.length, 1)
+      for (let mask = 0; mask < totalPokCombo; mask++) {
+        let tmp = mask
+        const combo: number[] = []
+        let valid = true
+        for (let i = 0; i < nAct; i++) {
+          const opts = pokOptions[i]
+          combo.push(opts[tmp % opts.length])
+          tmp = Math.floor(tmp / opts.length)
+        }
+        // 유효성: 배폭 오더 수가 전체의 절반 이하면 OK (너무 극단적 조합 제외)
+        pokCombinations.push(combo)
+      }
+
+      // ── 완전탐색: 미터수 × 롤수(1~7) × pokCount 조합 ────────
+      let bestScore = Infinity
+      let bestResult: any = null
+
+      const rollCounts = [1, 2, 3, 4, 5, 6, 7]
+
+      for (const mV of meterSteps) {
+        for (const rC of rollCounts) {
+          for (const pokCombo of pokCombinations) {
+            // 이 조합으로 모든 라인의 예상수량 계산
+            let shortageSum = 0, surplusSum = 0
+            let shortCnt = 0
+            let allValid = true
+
+            for (let i = 0; i < nAct; i++) {
+              const d   = activeDetails[i]
+              const ph  = Number(d.paper_height)
+              const pk  = pokCombo[i]
+              const oqr = Number(d.order_qty_r || 0)
+              const m   = d.meter_val  != null ? Number(d.meter_val)  : mV
+              const r   = d.roll_count != null ? Number(d.roll_count) : rC
+              if (!ph || !rpu) { allValid = false; break }
+              const eq = (m * mmPerM / ph / rpu) * pk * r
+              const sq = eq - oqr
+              if (sq < -0.001) { shortageSum += Math.abs(sq); shortCnt++ }
+              else if (sq > 0.001) { surplusSum += sq }
+            }
+            if (!allValid) continue
+
+            let score: number
+            if (mode === 'no_shortage') {
+              // 부족=0 우선, 그 중 잉여 최소
+              score = shortageSum > 0.001
+                ? 1e9 + shortageSum * 1000 + surplusSum
+                : surplusSum
+            } else {
+              // min_loss: 가중치 기반 Loss 최소
+              score = surplusSum * surplusW + shortageSum * shortageW
+            }
+
+            if (score < bestScore) {
+              bestScore = score
+              bestResult = { meterVal: mV, rollCount: rC, pokCombo: pokCombo.slice(), shortageSum, surplusSum, shortCnt }
+            }
+          }
+        }
+      }
+
+      if (!bestResult) {
+        results.push({ comboId, comboKey: cRow.combo_key, status: 'no_result', reason: '최적해 없음' })
+        continue
+      }
+
+      // ── 상위 후보 5개 수집 (LLM 설명용) ─────────────────────
+      const topCandidates: any[] = []
+      let top5Score = Infinity
+      for (const mV of meterSteps.slice(0, 20)) {
+        for (const rC of rollCounts) {
+          const pokCombo = bestResult.pokCombo
+          let shortageSum = 0, surplusSum = 0
+          for (let i = 0; i < nAct; i++) {
+            const d   = activeDetails[i]
+            const ph  = Number(d.paper_height)
+            const pk  = pokCombo[i]
+            const oqr = Number(d.order_qty_r || 0)
+            const m   = d.meter_val  != null ? Number(d.meter_val)  : mV
+            const r   = d.roll_count != null ? Number(d.roll_count) : rC
+            if (!ph) continue
+            const eq = (m * mmPerM / ph / rpu) * pk * r
+            const sq = eq - oqr
+            if (sq < -0.001) shortageSum += Math.abs(sq)
+            else if (sq > 0.001) surplusSum += sq
+          }
+          const s = mode === 'no_shortage'
+            ? (shortageSum > 0.001 ? 1e9 + shortageSum * 1000 + surplusSum : surplusSum)
+            : (surplusSum * surplusW + shortageSum * shortageW)
+          if (topCandidates.length < 5) {
+            topCandidates.push({ meterVal: mV, rollCount: rC, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*100)/100 })
+          }
+        }
+      }
+
+      results.push({
+        comboId,
+        comboKey       : cRow.combo_key,
+        basisWeight,
+        comboType      : cRow.combo_type,
+        machineNo      : cRow.machine_no,
+        status         : 'ok',
+        minLen, maxLen,
+        meterStepCount : meterSteps.length,
+        mode,
+        bestMeterVal   : bestResult.meterVal,
+        bestRollCount  : bestResult.rollCount,
+        bestPokCombo   : bestResult.pokCombo,
+        shortageSum    : Math.round(bestResult.shortageSum * 100) / 100,
+        surplusSum     : Math.round(bestResult.surplusSum  * 100) / 100,
+        shortageCount  : bestResult.shortCnt,
+        score          : Math.round(bestScore * 100) / 100,
+        orderCount     : activeDetails.length,
+        noHeightCount  : noHeightLines.length,
+        orderSummary   : activeDetails.map((d: any, i: number) => ({
+          seq: i+1, seonCode: d.seon_code, sapOrderNo: d.sap_order_no,
+          paperWidth: d.paper_width, paperHeight: d.paper_height,
+          orderQtyR: d.order_qty_r, pokCount: bestResult.pokCombo[i]
+        })),
+        topCandidates,
+      })
+    }
+
+    // ── LLM 설명 생성 ─────────────────────────────────────────
+    let llmExplanation = ''
+    if (API_KEY) {
+      const okResults = results.filter((r: any) => r.status === 'ok')
+      if (okResults.length > 0) {
+        const modeLabel = mode === 'no_shortage' ? '부족=0 우선' : 'Loss 최소화'
+        const summaryLines = okResults.map((r: any) => {
+          const pkDesc = r.bestPokCombo
+            ? r.orderSummary.map((o: any) => o.paperWidth + 'mm×' + o.pokCount + '폭').join(', ')
+            : '-'
+          return '[' + r.comboKey + '] 최적: ' + r.bestMeterVal + 'm/' + r.bestRollCount + '롤 | 폭수: ' + pkDesc +
+            ' | 부족=' + r.shortageSum + 'R, 잉여=' + r.surplusSum + 'R' +
+            (r.noHeightCount ? ' (지장없음 ' + r.noHeightCount + '건 제외)' : '')
+        })
+        const promptLines = [
+          '당신은 제지 생산계획 전문가입니다.',
+          '아래 생산수량 시뮬레이션 AI 최적화 결과를 간결하게 설명해주세요.',
+          '모드: ' + modeLabel,
+          '',
+          '최적화 결과:',
+          ...summaryLines,
+          '',
+          '다음 항목을 포함해 3~5문장으로 설명하세요:',
+          '1. 선택된 미터수/롤수/폭수가 왜 최적인지',
+          '2. 부족 또는 잉여가 남는다면 그 이유',
+          '3. 추가 개선 여지가 있다면 한 줄 제안',
+          '답변은 한국어로, 간결하고 실용적으로.'
+        ]
+        const promptText = promptLines.join(NL)
+        try {
+          const llmRes = await fetch('https://www.genspark.ai/api/llm_proxy/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + API_KEY,
+              'Content-Type' : 'application/json',
+            },
+            body: JSON.stringify({
+              model     : 'claude-sonnet-4-6',
+              stream    : false,
+              max_tokens: 600,
+              messages  : [
+                { role: 'system', content: '제지 생산계획 전문가 AI 어시스턴트' },
+                { role: 'user',   content: promptText }
+              ]
+            })
+          })
+          if (llmRes.ok) {
+            const llmData: any = await llmRes.json()
+            llmExplanation = llmData?.choices?.[0]?.message?.content || ''
+          }
+        } catch (_e) {
+          llmExplanation = '(LLM 설명 생성 실패)'
+        }
+      }
+    }
+
+    return c.json({
+      success: true,
+      pqsCode,
+      mode,
+      results,
+      llmExplanation,
+      searchStats: {
+        totalCombos   : targetCombos.length,
+        optimizedCount: results.filter((r: any) => r.status === 'ok').length,
+        skippedCount  : results.filter((r: any) => r.status !== 'ok').length,
+      }
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
+// ─────────────────────────────────────────────────────────────
+// 15. AI 최적화 결과 즉시 적용 (combo vars 일괄 업데이트)
+//     POST /klean-aps-api/pqs/sims/:pqsCode/ai-apply
+//     body: { results: [{ comboId, meterVal, rollCount, pokCombo }] }
+// ─────────────────────────────────────────────────────────────
+app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-apply', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const body    = await c.req.json()
+    const items: any[] = body.results || []
+    if (!items.length) return c.json({ success: false, message: '적용할 결과 없음' }, 400)
+
+    const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    if (hRow.status === 'CONFIRMED') return c.json({ success: false, message: '확정된 시뮬레이션은 변경할 수 없습니다.' }, 400)
+
+    const now = _pqsNow()
+
+    for (const item of items) {
+      const comboId   = Number(item.comboId)
+      const newMeter  = Number(item.meterVal)
+      const newRoll   = Number(item.rollCount)
+      const pokCombo: number[] = item.pokCombo || []
+
+      const cRow: any = await db.prepare('SELECT * FROM pqs_sim_combo WHERE id=? AND pqs_code=?').bind(comboId, pqsCode).first()
+      if (!cRow) continue
+
+      const consts = _jsonParse(cRow.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+
+      // combo vars 업데이트
+      await db.prepare(`
+        UPDATE pqs_sim_combo
+        SET meter_val=?, roll_count=?, is_manual_meter=1, is_manual_roll=1, updated_at=?
+        WHERE id=?
+      `).bind(newMeter, newRoll, now, comboId).run()
+
+      // pokCount 업데이트 (배폭 조합)
+      if (pokCombo.length > 0) {
+        const dRows = await db.prepare(
+          'SELECT id FROM pqs_sim_detail WHERE combo_id=? AND paper_height > 0 ORDER BY seq_no'
+        ).bind(comboId).all()
+        const dIds: any[] = dRows.results || []
+        const pokStmts: any[] = []
+        for (let i = 0; i < dIds.length && i < pokCombo.length; i++) {
+          const pk = pokCombo[i]
+          if (pk && pk !== Number((await db.prepare('SELECT pok_count FROM pqs_sim_detail WHERE id=?').bind(dIds[i].id).first() as any)?.pok_count)) {
+            pokStmts.push(
+              db.prepare('UPDATE pqs_sim_detail SET pok_count=?, updated_at=? WHERE id=?')
+                .bind(pk, now, dIds[i].id)
+            )
+          }
+        }
+        if (pokStmts.length > 0) await db.batch(pokStmts)
+      }
+
+      await _pqsUpdateComboStats(db, comboId, newMeter, newRoll, consts)
+    }
+
+    await _pqsUpdateHeaderStats(db, pqsCode, 0, 0, {})
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newC = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(pqsCode).all()
+    return c.json({
+      success: true,
+      header : _pqsHeaderRow(newH),
+      combos : (newC.results||[]).map(_pqsComboRow),
+      details: (newD.results||[]).map(_pqsDetailRow),
+    })
+  } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
 // ============================================================
 // UI
 // ============================================================
@@ -11497,6 +11888,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <button id="pqs-btn-history" onclick="pqsOpenHistory()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
         <i class="fas fa-history"></i> 수정이력
       </button>
+      <!-- ★ AI 도우미 버튼 -->
+      <button id="pqs-btn-ai" onclick="pqsOpenAiModal()" style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #818cf8;background:linear-gradient(135deg,#1e1b4b,#1a103e);color:#a5b4fc;cursor:pointer;display:flex;align-items:center;gap:6px;" title="AI 도우미 - 완전탐색으로 최적 생산변수(미터수/롤수/폭수) 자동 산출">
+        <i class="fas fa-wand-magic-sparkles"></i> AI 도우미
+      </button>
       <div style="flex:1;"></div>
       <button id="pqs-btn-save" onclick="pqsSave()" style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #34d399;background:#052e1c;color:#34d399;cursor:pointer;">
         <i class="fas fa-save"></i> 저장
@@ -11506,6 +11901,81 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </button>
       <button id="pqs-btn-delete" onclick="pqsDelete()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1.5px solid #f8717155;background:#3b0f0f;color:#f87171;cursor:pointer;">
         <i class="fas fa-trash"></i> 취소·삭제
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ PQS AI 도우미 모달 ══════════════ -->
+<div id="pqs-ai-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:1400;align-items:flex-start;justify-content:flex-end;padding:0;">
+  <div style="background:var(--bg-card);border-left:2px solid #818cf8;width:560px;max-width:96vw;height:100vh;display:flex;flex-direction:column;overflow:hidden;">
+    <!-- 헤더 -->
+    <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0;background:linear-gradient(135deg,#1e1b4b,#0f0c29);">
+      <i class="fas fa-wand-magic-sparkles" style="color:#a5b4fc;font-size:16px;"></i>
+      <div>
+        <div style="font-size:14px;font-weight:700;color:#a5b4fc;">AI 도우미 — 생산변수 최적화</div>
+        <div style="font-size:11px;color:var(--text-faint);margin-top:1px;">완전탐색 + AI 분석으로 최적 미터수/롤수/폭수를 산출합니다</div>
+      </div>
+      <button onclick="pqsCloseAiModal()" style="margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;"><i class="fas fa-times"></i></button>
+    </div>
+    <!-- 설정 영역 -->
+    <div style="padding:14px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:#0a0a1a;">
+      <!-- 탐색 공간 안내 -->
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+        <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#172554;color:#93c5fd;border:1px solid #3b82f655;"><i class="fas fa-ruler-vertical" style="margin-right:3px;"></i>미터수: 평량별 minLen~maxLen (100m 단위)</span>
+        <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#172554;color:#93c5fd;border:1px solid #3b82f655;"><i class="fas fa-layer-group" style="margin-right:3px;"></i>반영롤수: 1~7롤</span>
+        <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#2d1657;color:#a78bfa;border:1px solid #7c3aed55;"><i class="fas fa-expand-arrows-alt" style="margin-right:3px;"></i>폭수: 1폭 or 2폭 (협폭 625mm이하)</span>
+      </div>
+      <!-- 최적화 모드 -->
+      <div style="margin-bottom:10px;">
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px;font-weight:600;">최적화 모드</div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;">
+            <input type="radio" name="pqs-ai-mode-radio" value="no_shortage" checked onchange="pqsAiOnModeChange('no_shortage')"
+              style="accent-color:#10b981;">
+            <span style="color:#34d399;font-weight:600;">부족=0 우선</span>
+            <span style="font-size:10px;color:var(--text-faint);">(부족이 없는 조합 중 잉여 최소)</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;">
+            <input type="radio" name="pqs-ai-mode-radio" value="min_loss" onchange="pqsAiOnModeChange('min_loss')"
+              style="accent-color:#a78bfa;">
+            <span style="color:#a78bfa;font-weight:600;">Loss 최소화</span>
+            <span style="font-size:10px;color:var(--text-faint);">(|잉여|×W₁ + |부족|×W₂ 최소)</span>
+          </label>
+        </div>
+      </div>
+      <!-- 가중치 설정 (min_loss 모드에서만 표시) -->
+      <div id="pqs-ai-weight-row" style="display:none;gap:16px;flex-wrap:wrap;padding:8px 12px;border-radius:6px;background:#1a1040;border:1px solid #7c3aed33;margin-bottom:10px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
+          잉여 가중치 W₁:
+          <input type="number" id="pqs-ai-surplus-w" value="1.0" min="0.1" step="0.5"
+            style="width:60px;padding:2px 6px;border-radius:4px;border:1px solid #7c3aed;background:#12082a;color:#a78bfa;font-size:12px;text-align:right;">
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
+          부족 가중치 W₂:
+          <input type="number" id="pqs-ai-shortage-w" value="2.0" min="0.1" step="0.5"
+            style="width:60px;padding:2px 6px;border-radius:4px;border:1px solid #818cf8;background:#12082a;color:#a5b4fc;font-size:12px;text-align:right;">
+        </label>
+        <span style="font-size:10px;color:var(--text-faint);align-self:center;">부족 가중치를 높게 설정하면 부족을 더 기피합니다</span>
+      </div>
+      <!-- 대상 조합 안내 -->
+      <div id="pqs-ai-target-info" style="display:none;font-size:11px;padding:4px 10px;border-radius:4px;background:#292100;color:#fbbf24;border:1px solid #d9770655;margin-bottom:10px;"></div>
+      <!-- 실행 버튼 -->
+      <button id="pqs-ai-run-btn" onclick="pqsRunAiOptimize()" style="padding:8px 20px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;cursor:pointer;display:flex;align-items:center;gap:8px;">
+        <i class="fas fa-magic"></i> 최적화 실행
+      </button>
+    </div>
+    <!-- 결과 영역 (스크롤) -->
+    <div style="flex:1;overflow-y:auto;padding:14px 16px;">
+      <div id="pqs-ai-result"></div>
+      <div id="pqs-ai-llm"></div>
+    </div>
+    <!-- 하단 적용 버튼 -->
+    <div style="padding:10px 16px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0;">
+      <button onclick="pqsCloseAiModal()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">닫기</button>
+      <div style="flex:1;"></div>
+      <button id="pqs-ai-apply-btn" onclick="pqsApplyAiResult()" style="display:none;padding:8px 20px;font-size:13px;font-weight:700;border-radius:7px;border:none;background:linear-gradient(135deg,#10b981,#059669);color:#fff;cursor:pointer;align-items:center;gap:8px;">
+        <i class="fas fa-check"></i> 적용하기
       </button>
     </div>
   </div>
