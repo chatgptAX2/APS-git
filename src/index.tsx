@@ -25499,7 +25499,9 @@ function calcOrderActualProduction(combo, o) {
       var _slAP = _mObjAP ? getSheetLimit(_mObjAP, bw2) : null
       var _llAP = _slAP || (_mObjAP ? getLengthLimit(_mObjAP, bw2) : null)
       if (_llAP) {
-        var _baseAP = _llAP.milrolLen != null ? _llAP.milrolLen : _llAP.maxLen
+        // milrolLen: 밀롤창고적치 오더유형(ZPLM/ZPOM)일 때만 사용
+        var _isApMilrol = isMilrolOrderType(o.orderTypeCode)
+        var _baseAP = (_isApMilrol && _llAP.milrolLen != null && _llAP.milrolLen > 0) ? _llAP.milrolLen : _llAP.maxLen
         var _nwAP = combo._nWidth || 1
         prodLen = _nwAP >= 2 ? Math.floor(_baseAP / _nwAP) : _baseAP
       }
@@ -26160,7 +26162,9 @@ function _buildComboCardHtml(combo) {
           var _ll0 = _sl0 || getLengthLimit(_mObjWb, _bwWb)
           if (!_ll0) return null
           var _nw0 = combo._nWidth || 1
-          var _base0 = _ll0.milrolLen != null ? _ll0.milrolLen : _ll0.maxLen
+          // milrolLen: 밀롤창고적치 오더유형(ZPLM/ZPOM)일 때만 사용 — ZPOR 등 일반 Sheet는 maxLen
+          var _isMilWb = combo.orders && combo.orders.some(function(o){ return isMilrolOrderType(o.orderTypeCode) })
+          var _base0 = (_isMilWb && _ll0.milrolLen != null && _ll0.milrolLen > 0) ? _ll0.milrolLen : _ll0.maxLen
           return _nw0 >= 2 ? Math.floor(_base0 / _nw0) : _base0
         }
       } catch(e) { return null }
@@ -26382,7 +26386,9 @@ function _buildComboCardHtml(combo) {
         var _dwSl = getSheetLimit(_dwMachObj, _dwBw)
         var _dwLl = _dwSl || getLengthLimit(_dwMachObj, _dwBw)
         if (_dwLl) {
-          var _dwBase = _dwLl.milrolLen != null ? _dwLl.milrolLen : _dwLl.maxLen
+          // milrolLen: 밀롤창고적치 오더유형(ZPLM/ZPOM)일 때만 사용
+          var _isDwMilrol = combo.orders && combo.orders.some(function(o){ return isMilrolOrderType(o.orderTypeCode) })
+          var _dwBase = (_isDwMilrol && _dwLl.milrolLen != null && _dwLl.milrolLen > 0) ? _dwLl.milrolLen : _dwLl.maxLen
           _dwidthProdLen = _dwNw >= 2 ? Math.floor(_dwBase / _dwNw) : _dwBase
         }
       }
@@ -26618,7 +26624,9 @@ function _buildComboCardHtml(combo) {
                     var _ll0 = _sl0 || getLengthLimit(_mo0, _bw0)
                     if (!_ll0) return null
                     var _nw0 = combo._nWidth || 1
-                    var _base0 = _ll0.milrolLen != null ? _ll0.milrolLen : _ll0.maxLen
+                    // milrolLen: 밀롤창고적치 오더유형(ZPLM/ZPOM)일 때만 사용
+                    var _isMilPre = combo.orders && combo.orders.some(function(o){ return isMilrolOrderType(o.orderTypeCode) })
+                    var _base0 = (_isMilPre && _ll0.milrolLen != null && _ll0.milrolLen > 0) ? _ll0.milrolLen : _ll0.maxLen
                     return _nw0 >= 2 ? Math.floor(_base0 / _nw0) : _base0
                   } catch(e) { return null }
                 })()
@@ -26680,7 +26688,9 @@ function _buildComboCardHtml(combo) {
                     var _llWc = _slWc || getLengthLimit(_mObjWc, _bwWc)
                     if (!_llWc) return null
                     var _nwWc = combo._nWidth || 1
-                    var _baseWc = _llWc.milrolLen != null ? _llWc.milrolLen : _llWc.maxLen
+                    // milrolLen: 밀롤창고적치 오더유형(ZPLM/ZPOM)일 때만 사용
+                    var _isMilWc = combo.orders && combo.orders.some(function(o){ return isMilrolOrderType(o.orderTypeCode) })
+                    var _baseWc = (_isMilWc && _llWc.milrolLen != null && _llWc.milrolLen > 0) ? _llWc.milrolLen : _llWc.maxLen
                     return _nwWc >= 2 ? Math.floor(_baseWc / _nwWc) : _baseWc
                   }
                 } catch(e) { return null }
