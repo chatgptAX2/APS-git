@@ -3919,7 +3919,7 @@ app.get('/klean-aps-api/master/order-types', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT order_type, name_ko, category, remark, use_yn, sort_order
+      `SELECT order_type, name_ko, category, combo_group, remark, use_yn, sort_order
        FROM mst_order_type WHERE use_yn='Y' ORDER BY sort_order, order_type`
     ).all()
     return c.json({ success: true, data: rows.results })
@@ -3938,16 +3938,17 @@ app.post('/klean-aps-api/master/order-types', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body = await c.req.json()
-    const { order_type, name_ko, category, remark, use_yn, sort_order } = body
+    const { order_type, name_ko, category, combo_group, remark, use_yn, sort_order } = body
     if (!order_type?.trim() || !name_ko?.trim())
       return c.json({ success: false, message: '오더유형 코드와 명칭은 필수입니다.' }, 400)
     await db.prepare(
-      `INSERT INTO mst_order_type (order_type, name_ko, category, remark, use_yn, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO mst_order_type (order_type, name_ko, category, combo_group, remark, use_yn, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       order_type.trim().toUpperCase(),
       name_ko.trim(),
       category?.trim() || null,
+      combo_group?.trim() || 'normal',
       remark?.trim() || null,
       use_yn || 'Y',
       sort_order ?? 0
@@ -3966,15 +3967,16 @@ app.put('/klean-aps-api/master/order-types/:order_type', async (c) => {
   try {
     const code = c.req.param('order_type')
     const body = await c.req.json()
-    const { name_ko, category, remark, use_yn, sort_order } = body
+    const { name_ko, category, combo_group, remark, use_yn, sort_order } = body
     if (!name_ko?.trim()) return c.json({ success: false, message: '명칭은 필수입니다.' }, 400)
     const result = await db.prepare(
       `UPDATE mst_order_type
-       SET name_ko=?, category=?, remark=?, use_yn=?, sort_order=?
+       SET name_ko=?, category=?, combo_group=?, remark=?, use_yn=?, sort_order=?
        WHERE order_type=?`
     ).bind(
       name_ko.trim(),
       category?.trim() || null,
+      combo_group?.trim() || 'normal',
       remark?.trim() || null,
       use_yn || 'Y',
       sort_order ?? 0,
@@ -11670,6 +11672,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">코드</th>
             <th style="padding:9px 12px;text-align:left;border-bottom:2px solid var(--border);">명칭</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:110px;">분류</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">조합그룹</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">비고</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:54px;">순서</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:54px;">사용</th>
@@ -11895,6 +11898,18 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <option value="밀롤창고적치">밀롤창고적치</option>
           <option value="제지납기확정">제지납기확정</option>
           <option value="수출">수출</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">
+          조합그룹
+          <span style="font-size:11px;color:#9ca3af;margin-left:4px;">같은 그룹끼리만 조합 가능 · milrol은 밀롤적치길이 사용</span>
+        </label>
+        <select id="ot-modal-combo-group"
+                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
+          <option value="normal">normal — 일반 납기확정 (혼합 가능)</option>
+          <option value="milrol">milrol — 밀롤창고 적치 (밀롤적치길이 사용)</option>
+          <option value="export">export — 수출 (혼합 가능)</option>
         </select>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -17256,6 +17271,11 @@ async function loadOrderType() {
         '<td style="padding:7px 12px;text-align:center;">' +
           (r.category ? '<span style="background:' + cc[0] + ';color:' + cc[1] + ';padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.category + '</span>' : '<span style="color:#9ca3af;">-</span>') +
         '</td>' +
+        '<td style="padding:7px 12px;text-align:center;">' + (function(cg) {
+          if (cg === 'milrol') return '<span style="background:#ede9fe;color:#6d28d9;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">milrol</span>'
+          if (cg === 'export') return '<span style="background:#fef9c3;color:#854d0e;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">export</span>'
+          return '<span style="background:#f3f4f6;color:#6b7280;padding:2px 8px;border-radius:10px;font-size:11px;">normal</span>'
+        })(r.combo_group || 'normal') + '</td>' +
         '<td style="padding:7px 12px;text-align:center;font-size:12px;color:#6b7280;">' + (r.remark || '-') + '</td>' +
         '<td style="padding:7px 12px;text-align:center;color:#6b7280;">' + (r.sort_order ?? '-') + '</td>' +
         '<td style="padding:7px 12px;text-align:center;"><span style="' + useStyle + 'padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.use_yn + '</span></td>' +
@@ -17291,15 +17311,16 @@ var _otAllRows = []
 
 async function openOrderTypeModal(code) {
   _otEditCode = code
-  var modal     = document.getElementById('order-type-modal')
-  var titleEl   = document.getElementById('ot-modal-title')
-  var codeEl    = document.getElementById('ot-modal-code')
-  var nameEl    = document.getElementById('ot-modal-name')
-  var catEl     = document.getElementById('ot-modal-category')
-  var remarkEl  = document.getElementById('ot-modal-remark')
-  var sortEl    = document.getElementById('ot-modal-sort')
-  var useEl     = document.getElementById('ot-modal-use')
-  var errEl     = document.getElementById('ot-modal-err')
+  var modal        = document.getElementById('order-type-modal')
+  var titleEl      = document.getElementById('ot-modal-title')
+  var codeEl       = document.getElementById('ot-modal-code')
+  var nameEl       = document.getElementById('ot-modal-name')
+  var catEl        = document.getElementById('ot-modal-category')
+  var comboGrpEl   = document.getElementById('ot-modal-combo-group')
+  var remarkEl     = document.getElementById('ot-modal-remark')
+  var sortEl       = document.getElementById('ot-modal-sort')
+  var useEl        = document.getElementById('ot-modal-use')
+  var errEl        = document.getElementById('ot-modal-err')
   if (errEl) { errEl.style.display = 'none'; errEl.textContent = '' }
 
   if (code) {
@@ -17312,27 +17333,30 @@ async function openOrderTypeModal(code) {
       var json = await res.json()
       _otAllRows = json.data || []
       var row = _otAllRows.find(function(r) { return r.order_type === code }) || {}
-      if (nameEl)   nameEl.value   = row.name_ko    || ''
-      if (catEl)    catEl.value    = row.category   || ''
-      if (remarkEl) remarkEl.value = row.remark     || ''
-      if (sortEl)   sortEl.value   = row.sort_order ?? 0
-      if (useEl)    useEl.value    = row.use_yn     || 'Y'
+      if (nameEl)     nameEl.value     = row.name_ko     || ''
+      if (catEl)      catEl.value      = row.category    || ''
+      if (comboGrpEl) comboGrpEl.value = row.combo_group || 'normal'
+      if (remarkEl)   remarkEl.value   = row.remark      || ''
+      if (sortEl)     sortEl.value     = row.sort_order  ?? 0
+      if (useEl)      useEl.value      = row.use_yn      || 'Y'
     } catch(e) {
-      if (nameEl)   nameEl.value   = ''
-      if (catEl)    catEl.value    = ''
-      if (remarkEl) remarkEl.value = ''
-      if (sortEl)   sortEl.value   = 0
-      if (useEl)    useEl.value    = 'Y'
+      if (nameEl)     nameEl.value     = ''
+      if (catEl)      catEl.value      = ''
+      if (comboGrpEl) comboGrpEl.value = 'normal'
+      if (remarkEl)   remarkEl.value   = ''
+      if (sortEl)     sortEl.value     = 0
+      if (useEl)      useEl.value      = 'Y'
     }
   } else {
     // 신규 모드
     titleEl.innerHTML = '<i class="fas fa-plus" style="color:#f59e0b;margin-right:6px;"></i>오더유형 추가'
-    if (codeEl)   { codeEl.value = ''; codeEl.disabled = false }
-    if (nameEl)   nameEl.value   = ''
-    if (catEl)    catEl.value    = ''
-    if (remarkEl) remarkEl.value = ''
-    if (sortEl)   sortEl.value   = 0
-    if (useEl)    useEl.value    = 'Y'
+    if (codeEl)     { codeEl.value = ''; codeEl.disabled = false }
+    if (nameEl)     nameEl.value     = ''
+    if (catEl)      catEl.value      = ''
+    if (comboGrpEl) comboGrpEl.value = 'normal'
+    if (remarkEl)   remarkEl.value   = ''
+    if (sortEl)     sortEl.value     = 0
+    if (useEl)      useEl.value      = 'Y'
   }
   modal.style.display = 'flex'
   setTimeout(function() { if (code) { if (nameEl) nameEl.focus() } else { if (codeEl) codeEl.focus() } }, 100)
@@ -17347,21 +17371,23 @@ function closeOrderTypeModal() {
 }
 
 async function saveOrderType() {
-  var codeEl   = document.getElementById('ot-modal-code')
-  var nameEl   = document.getElementById('ot-modal-name')
-  var catEl    = document.getElementById('ot-modal-category')
-  var remarkEl = document.getElementById('ot-modal-remark')
-  var sortEl   = document.getElementById('ot-modal-sort')
-  var useEl    = document.getElementById('ot-modal-use')
-  var errEl    = document.getElementById('ot-modal-err')
-  var saveBtn  = document.getElementById('ot-modal-save-btn')
+  var codeEl      = document.getElementById('ot-modal-code')
+  var nameEl      = document.getElementById('ot-modal-name')
+  var catEl       = document.getElementById('ot-modal-category')
+  var comboGrpEl  = document.getElementById('ot-modal-combo-group')
+  var remarkEl    = document.getElementById('ot-modal-remark')
+  var sortEl      = document.getElementById('ot-modal-sort')
+  var useEl       = document.getElementById('ot-modal-use')
+  var errEl       = document.getElementById('ot-modal-err')
+  var saveBtn     = document.getElementById('ot-modal-save-btn')
 
-  var code    = (codeEl?.value || '').trim().toUpperCase()
-  var nameko  = (nameEl?.value || '').trim()
-  var cat     = (catEl?.value || '').trim()
-  var remark  = (remarkEl?.value || '').trim()
-  var sort    = parseInt(sortEl?.value || '0', 10) || 0
-  var useyn   = useEl?.value || 'Y'
+  var code      = (codeEl?.value || '').trim().toUpperCase()
+  var nameko    = (nameEl?.value || '').trim()
+  var cat       = (catEl?.value || '').trim()
+  var comboGrp  = (comboGrpEl?.value || 'normal').trim()
+  var remark    = (remarkEl?.value || '').trim()
+  var sort      = parseInt(sortEl?.value || '0', 10) || 0
+  var useyn     = useEl?.value || 'Y'
 
   if (errEl) { errEl.style.display = 'none'; errEl.textContent = '' }
 
@@ -17372,11 +17398,13 @@ async function saveOrderType() {
   try {
     var url    = _otEditCode ? '/klean-aps-api/master/order-types/' + _otEditCode : '/klean-aps-api/master/order-types'
     var method = _otEditCode ? 'PUT' : 'POST'
-    var body   = { order_type: code, name_ko: nameko, category: cat || null, remark: remark || null, use_yn: useyn, sort_order: sort }
+    var body   = { order_type: code, name_ko: nameko, category: cat || null, combo_group: comboGrp, remark: remark || null, use_yn: useyn, sort_order: sort }
     var res    = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     var json   = await res.json()
     if (!json.success) throw new Error(json.message)
     closeOrderTypeModal()
+    // _orderTypeMaster 캐시 초기화 → 다음 시뮬레이션 시 최신 combo_group 반영
+    _orderTypeMaster = []
     await loadOrderType()
     toast(_otEditCode ? '수정되었습니다.' : '등록되었습니다.')
   } catch(e) {
@@ -19846,21 +19874,27 @@ function excRuleDelete(idx) {
 // 오더유형 마스터 캐시 (mst_order_type DB → 메모리)
 var _orderTypeMaster = []  // [{ order_type, name_ko, category, remark }]
 
-// 밀롤창고적치 오더유형 판별 헬퍼
-// mst_order_type.category = '밀롤창고적치' 인 경우 → milrolLen 사용
-// 캐시가 로드되지 않은 경우 코드명 직접 비교 폴백 (ZPLM/ZPOM)
-function isMilrolOrderType(orderTypeCode) {
-  if (!orderTypeCode) return false
+// 오더유형 combo_group 조회 헬퍼
+// mst_order_type.combo_group 반환 (캐시 미로드 시 하드코드 폴백)
+function getOrderTypeComboGroup(orderTypeCode) {
+  if (!orderTypeCode) return 'normal'
   if (_orderTypeMaster.length > 0) {
     for (var _mi = 0; _mi < _orderTypeMaster.length; _mi++) {
       if (_orderTypeMaster[_mi].order_type === orderTypeCode) {
-        return _orderTypeMaster[_mi].category === '밀롤창고적치'
+        return _orderTypeMaster[_mi].combo_group || 'normal'
       }
     }
-    return false  // 캐시에 없으면 false
+    return 'normal'  // 캐시에 없으면 normal
   }
   // 캐시 미로드 시 하드코드 폴백
-  return orderTypeCode === 'ZPLM' || orderTypeCode === 'ZPOM'
+  if (orderTypeCode === 'ZPLM' || orderTypeCode === 'ZPOM') return 'milrol'
+  if (orderTypeCode === 'ZEOM' || orderTypeCode === 'ZEOR') return 'export'
+  return 'normal'
+}
+
+// 밀롤창고적치 오더유형 판별 헬퍼 (combo_group === 'milrol')
+function isMilrolOrderType(orderTypeCode) {
+  return getOrderTypeComboGroup(orderTypeCode) === 'milrol'
 }
 
 // DB에서 오더유형 마스터 로드 (앱 시작 / 모달 오픈 시)
@@ -21783,7 +21817,10 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // wjSeparate='no'  이면 혼합 허용
     var wjSep = c.wjSeparate !== 'no'
     var rollTag = wjSep ? (isRoll ? 'R' : 'S') : 'X'
-    var key = mn + '_' + ptCode + '_' + (o.basisWeight || '') + '_' + rollTag
+    // comboGroup: 같은 그룹끼리만 조합 (milrol / normal / export 등)
+    // _orderTypeMaster 캐시가 없을 때를 대비해 getOrderTypeComboGroup 폴백 포함
+    var comboGroup = getOrderTypeComboGroup(o.orderTypeCode)
+    var key = mn + '_' + ptCode + '_' + (o.basisWeight || '') + '_' + rollTag + '_' + comboGroup
     if (!grouped[key]) grouped[key] = []
     grouped[key].push(o)
   })
@@ -24147,15 +24184,18 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
   // ── [Fix2+3] 미배치 오더에 정확한 사유 태깅 ────────────────────
   // 그룹별 지폭 목록을 미리 집계 (Fix3: bestTotal 계산에 사용)
-  // 그룹 키: machineNo + ptCode + basisWeight + rollTag
-  // ★ pl(지장) 제거 — 조합 알고리즘과 동일하게 지장 무관 그룹화 (Sheet 오더는 지장이 달라도 같은 조합 가능)
+  // 그룹 키: machineNo + ptCode + basisWeight + rollTag + comboGroup
+  // ★ 조합 알고리즘과 동일한 키 구조 유지
+  //   - pl(지장) 제외: 지장이 달라도 같은 조합 가능 (Sheet 오더)
+  //   - comboGroup 포함: 같은 combo_group 끼리만 조합 (milrol/normal/export 분리)
   var grpWidthMap = {}
   orders.forEach(function(x) {
-    var xmn  = x._machineNoResolved || x.machineNo || ''
-    var xpt  = x.paperTypeCode || ''
-    var xbw  = x.basisWeight || ''
-    var xRollTag = (c.wjSeparate !== 'no') ? (x._isRoll ? 'R' : 'S') : 'X'
-    var xkey = xmn + '_' + xpt + '_' + xbw + '_' + xRollTag
+    var xmn       = x._machineNoResolved || x.machineNo || ''
+    var xpt       = x.paperTypeCode || ''
+    var xbw       = x.basisWeight || ''
+    var xRollTag  = (c.wjSeparate !== 'no') ? (x._isRoll ? 'R' : 'S') : 'X'
+    var xComboGrp = getOrderTypeComboGroup(x.orderTypeCode)
+    var xkey = xmn + '_' + xpt + '_' + xbw + '_' + xRollTag + '_' + xComboGrp
     if (!grpWidthMap[xkey]) grpWidthMap[xkey] = []
     grpWidthMap[xkey].push(x._pw || 0)
   })
@@ -24202,10 +24242,11 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ④-a thresh889 미만 단독 1폭 생산 불가 (thresh889 기준)
     // 이미지 규칙: thresh889 미만은 2폭 생산 불가 → 배폭 필수 (단독 1폭 불가)
     // 단, 5톤 이하의 2폭 배폭은 허용 (③번 rule)
-    var ptCode_ = o.paperTypeCode || ''
-    var pl_     = o._pl != null ? o._pl : 0
-    var _oRollTag = (c.wjSeparate !== 'no') ? (o._isRoll ? 'R' : 'S') : 'X'
-    var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + _oRollTag
+    var ptCode_    = o.paperTypeCode || ''
+    var pl_        = o._pl != null ? o._pl : 0  // 표시용 유지
+    var _oRollTag  = (c.wjSeparate !== 'no') ? (o._isRoll ? 'R' : 'S') : 'X'
+    var _oComboGrp = getOrderTypeComboGroup(o.orderTypeCode)
+    var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + _oRollTag + '_' + _oComboGrp
     var grpWidths = (grpWidthMap[grpKey_] || []).filter(function(w){ return w > 0 })
     var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
     var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
