@@ -19846,6 +19846,23 @@ function excRuleDelete(idx) {
 // 오더유형 마스터 캐시 (mst_order_type DB → 메모리)
 var _orderTypeMaster = []  // [{ order_type, name_ko, category, remark }]
 
+// 밀롤창고적치 오더유형 판별 헬퍼
+// mst_order_type.category = '밀롤창고적치' 인 경우 → milrolLen 사용
+// 캐시가 로드되지 않은 경우 코드명 직접 비교 폴백 (ZPLM/ZPOM)
+function isMilrolOrderType(orderTypeCode) {
+  if (!orderTypeCode) return false
+  if (_orderTypeMaster.length > 0) {
+    for (var _mi = 0; _mi < _orderTypeMaster.length; _mi++) {
+      if (_orderTypeMaster[_mi].order_type === orderTypeCode) {
+        return _orderTypeMaster[_mi].category === '밀롤창고적치'
+      }
+    }
+    return false  // 캐시에 없으면 false
+  }
+  // 캐시 미로드 시 하드코드 폴백
+  return orderTypeCode === 'ZPLM' || orderTypeCode === 'ZPOM'
+}
+
 // DB에서 오더유형 마스터 로드 (앱 시작 / 모달 오픈 시)
 function _loadOrderTypeMaster() {
   if (_orderTypeMaster.length > 0) return Promise.resolve(_orderTypeMaster)
@@ -21879,7 +21896,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var N = nWidth && nWidth >= 1 ? nWidth : 1
 
         // ── Roll: 인치별 최대길이 그대로 (배폭 여부 무관) ────────────────
-        // ── Sheet: milrolLen 기준 (모든 시트 오더 공통), N배폭이면 길이 ÷ N
+        // ── Sheet: 밀롤창고적치 오더유형(ZPLM/ZPOM 등)이면 milrolLen, 아니면 maxLen
         {
           var sampleCoreInch = null
           for (var si = 0; si < sorted.length; si++) {
@@ -21889,11 +21906,12 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             var rl = getRollLengthLimit(sampleCoreInch || 12, bw, mObj)
             if (rl) prodLen = rl.maxLen  // Roll: 배폭 여부 무관, 인치별 최대길이 그대로
           } else {
-            // Sheet: milrolLen 기준 (없으면 maxLen 폴백), N배폭이면 길이 ÷ N
+            // Sheet: 밀롤창고적치 오더유형 여부에 따라 milrolLen / maxLen 분기
+            var _isMilrolSheet = sorted.some(function(o) { return isMilrolOrderType(o.orderTypeCode) })
             if (mObj) {
               var sl = getSheetLimit(mObj, bw)
               if (sl) {
-                var baseSheetLen = (sl.milrolLen != null && sl.milrolLen > 0) ? sl.milrolLen : sl.maxLen
+                var baseSheetLen = (_isMilrolSheet && sl.milrolLen != null && sl.milrolLen > 0) ? sl.milrolLen : sl.maxLen
                 prodLen = N >= 2 ? Math.floor(baseSheetLen / N) : baseSheetLen
               }
             }
@@ -23463,7 +23481,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             } else {
               var sl = getSheetLimit(_pbMObj, _pbBw)
               if (sl) {
-                var baseLen = (sl.milrolLen != null && sl.milrolLen > 0) ? sl.milrolLen : sl.maxLen
+                var _dwIsMilrol = isMilrolOrderType(ord.orderTypeCode)
+                var baseLen = (_dwIsMilrol && sl.milrolLen != null && sl.milrolLen > 0) ? sl.milrolLen : sl.maxLen
                 prodLen = Math.floor(baseLen / 2)
               }
             }
@@ -23636,7 +23655,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
             } else {
               var rpSl = getSheetLimit(rpMObj, rpBw)
               if (rpSl) {
-                var rpBaseLen = (rpSl.milrolLen != null && rpSl.milrolLen > 0) ? rpSl.milrolLen : rpSl.maxLen
+                var _rpIsMilrol = isMilrolOrderType(_rnoOrd.orderTypeCode)
+                var rpBaseLen = (_rpIsMilrol && rpSl.milrolLen != null && rpSl.milrolLen > 0) ? rpSl.milrolLen : rpSl.maxLen
                 rpProdLen = Math.floor(rpBaseLen / 2)
               }
             }
