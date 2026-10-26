@@ -26739,11 +26739,21 @@ function _buildComboCardHtml(combo) {
                   _wcNw    = _dmNW2 >= 2 ? _dmNW2 : 0
                   _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
                 } else {
-                  // 일반 BFD 오더 (배폭 없음)
-                  _wcJumbo = origPw
-                  _wcLen   = _wcCalcLen
-                  _wcNw    = 0
-                  _wcBg    = ''
+                  // _dwidthBkts에서 못 찾힌 오더: 단독 자가배폭 여부 추가 체크
+                  // (enrichDoubleWidthInfo로 확인 — widthBars와 동일 로직)
+                  var _dwMixInfo = !combo._isManual ? enrichDoubleWidthInfo(o, _machinesCache || []) : null
+                  if (_dwMixInfo && _dwMixInfo._isDoubleWidth) {
+                    _wcJumbo = _dwMixInfo._jumboWidth || (origPw * 2 + (getConstraints().mimi || 30))
+                    _wcLen   = _dwMixInfo._prodLength
+                    _wcNw    = 2
+                    _wcBg    = 'background:var(--dwidth-row-bg);border-left:3px solid var(--badge-dwidth-brd);'
+                  } else {
+                    // 진짜 일반 BFD 오더 (배폭 없음)
+                    _wcJumbo = origPw
+                    _wcLen   = _wcCalcLen
+                    _wcNw    = 0
+                    _wcBg    = ''
+                  }
                 }
 
               } else if (combo._isBFDSet && combo._nWidth >= 1) {
