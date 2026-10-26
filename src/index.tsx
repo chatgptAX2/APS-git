@@ -24127,14 +24127,15 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
 
   // ── [Fix2+3] 미배치 오더에 정확한 사유 태깅 ────────────────────
   // 그룹별 지폭 목록을 미리 집계 (Fix3: bestTotal 계산에 사용)
-  // 그룹 키: machineNo + ptCode + basisWeight + paperLength (길이도 포함)
+  // 그룹 키: machineNo + ptCode + basisWeight + rollTag
+  // ★ pl(지장) 제거 — 조합 알고리즘과 동일하게 지장 무관 그룹화 (Sheet 오더는 지장이 달라도 같은 조합 가능)
   var grpWidthMap = {}
   orders.forEach(function(x) {
     var xmn  = x._machineNoResolved || x.machineNo || ''
     var xpt  = x.paperTypeCode || ''
     var xbw  = x.basisWeight || ''
-    var xpl  = x._pl != null ? x._pl : 0
-    var xkey = xmn + '_' + xpt + '_' + xbw + '_' + xpl
+    var xRollTag = (c.wjSeparate !== 'no') ? (x._isRoll ? 'R' : 'S') : 'X'
+    var xkey = xmn + '_' + xpt + '_' + xbw + '_' + xRollTag
     if (!grpWidthMap[xkey]) grpWidthMap[xkey] = []
     grpWidthMap[xkey].push(x._pw || 0)
   })
@@ -24183,7 +24184,8 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // 단, 5톤 이하의 2폭 배폭은 허용 (③번 rule)
     var ptCode_ = o.paperTypeCode || ''
     var pl_     = o._pl != null ? o._pl : 0
-    var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + pl_
+    var _oRollTag = (c.wjSeparate !== 'no') ? (o._isRoll ? 'R' : 'S') : 'X'
+    var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + _oRollTag
     var grpWidths = (grpWidthMap[grpKey_] || []).filter(function(w){ return w > 0 })
     var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
     var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
