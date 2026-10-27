@@ -6502,6 +6502,9 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       let bestResult: any = null
 
       const rollCounts = [1, 2, 3, 4, 5, 6, 7]
+      // min_loss용 정규화 기준값 (루프 밖에서 한 번만 계산)
+      const totalOrdQty = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
+      const normBase = totalOrdQty > 0 ? totalOrdQty : 1
 
       for (const mV of meterSteps) {
         for (const rC of rollCounts) {
@@ -6531,10 +6534,12 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
               // 1순위: 부족 건수 최소 → 2순위: 부족량 최소 → 3순위: 잉여량 최소
               score = shortCnt * 1e9 + shortageSum * 1000 + surplusSum
             } else {
-              // min_loss: 총 오더수량 대비 정규화하여 규모 무관 일관 비교
-              const totalOrdQty = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
-              const norm = totalOrdQty > 0 ? totalOrdQty : 1
-              score = (surplusSum / norm) * surplusW + (shortageSum / norm) * shortageW
+              // min_loss:
+              //   1순위: 부족 건수 최소 (shortCnt × 1e9)
+              //   2순위: 가중치 기반 부족/잉여 Loss 최소 (총 오더수량 정규화)
+              //   - shortageW 는 부족 페널티 (기본 2.0), surplusW 는 잉여 페널티 (기본 1.0)
+              const lossScore = (shortageSum / normBase) * shortageW + (surplusSum / normBase) * surplusW
+              score = shortCnt * 1e9 + lossScore
             }
 
             if (score < bestScore) {
@@ -6570,12 +6575,20 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
             if (sq < -0.001) shortageSum += Math.abs(sq)
             else if (sq > 0.001) surplusSum += sq
           }
-          const shortCntTop = shortageSum > 0.001 ? 1 : 0  // top5용 단순 부족 여부
-          const totalOrdQtyTop = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
-          const normTop = totalOrdQtyTop > 0 ? totalOrdQtyTop : 1
+          // top5용 부족 건수(정확히 계산)
+          let shortCntTop = 0
+          for (let i = 0; i < nAct; i++) {
+            const d = activeDetails[i]; const ph = Number(d.paper_height); const pk = pokCombo[i]
+            const oqr = Number(d.order_qty_r || 0)
+            const m = d.meter_val != null ? Number(d.meter_val) : mV
+            const r = d.roll_count != null ? Number(d.roll_count) : rC
+            if (!ph) continue
+            const eq = (m * mmPerM / ph / rpu) * pk * r
+            if (eq - oqr < -0.001) shortCntTop++
+          }
           const s = mode === 'no_shortage'
             ? (shortCntTop * 1e9 + shortageSum * 1000 + surplusSum)
-            : ((surplusSum / normTop) * surplusW + (shortageSum / normTop) * shortageW)
+            : (shortCntTop * 1e9 + (shortageSum / normBase) * shortageW + (surplusSum / normBase) * surplusW)
           if (topCandidates.length < 5) {
             topCandidates.push({ meterVal: mV, rollCount: rC, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*100)/100 })
           }
