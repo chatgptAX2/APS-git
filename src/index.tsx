@@ -6528,13 +6528,13 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
 
             let score: number
             if (mode === 'no_shortage') {
-              // 부족=0 우선, 그 중 잉여 최소
-              score = shortageSum > 0.001
-                ? 1e9 + shortageSum * 1000 + surplusSum
-                : surplusSum
+              // 1순위: 부족 건수 최소 → 2순위: 부족량 최소 → 3순위: 잉여량 최소
+              score = shortCnt * 1e9 + shortageSum * 1000 + surplusSum
             } else {
-              // min_loss: 가중치 기반 Loss 최소
-              score = surplusSum * surplusW + shortageSum * shortageW
+              // min_loss: 총 오더수량 대비 정규화하여 규모 무관 일관 비교
+              const totalOrdQty = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
+              const norm = totalOrdQty > 0 ? totalOrdQty : 1
+              score = (surplusSum / norm) * surplusW + (shortageSum / norm) * shortageW
             }
 
             if (score < bestScore) {
@@ -6570,9 +6570,12 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
             if (sq < -0.001) shortageSum += Math.abs(sq)
             else if (sq > 0.001) surplusSum += sq
           }
+          const shortCntTop = shortageSum > 0.001 ? 1 : 0  // top5용 단순 부족 여부
+          const totalOrdQtyTop = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
+          const normTop = totalOrdQtyTop > 0 ? totalOrdQtyTop : 1
           const s = mode === 'no_shortage'
-            ? (shortageSum > 0.001 ? 1e9 + shortageSum * 1000 + surplusSum : surplusSum)
-            : (surplusSum * surplusW + shortageSum * shortageW)
+            ? (shortCntTop * 1e9 + shortageSum * 1000 + surplusSum)
+            : ((surplusSum / normTop) * surplusW + (shortageSum / normTop) * shortageW)
           if (topCandidates.length < 5) {
             topCandidates.push({ meterVal: mV, rollCount: rC, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*100)/100 })
           }
