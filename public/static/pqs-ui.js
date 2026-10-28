@@ -1428,42 +1428,49 @@ function _pqsAiBuildResultHtml(data) {
 }
 
 // ── 추가 필요 오더 (표시 전용 · 계산 미반영) ───────────────
+// 어두운 패널 위에 렌더링되므로 라이트/다크 테마와 무관하게 모든 글자색을 직접 지정한다
+// (테마 변수 사용 시 라이트 테마에서 어두운 배경 + 어두운 글자가 되어 가독성 저하)
 function _pqsAdditionalHtml(add) {
   if (!add || !add.items || !add.items.length) return ''
-  const th = 'padding:4px 6px;text-align:'
-  const groupRows = (add.groups || []).map(function(g) {
-    return '<tr style="border-bottom:1px solid #ffffff11;">' +
-      '<td style="padding:3px 6px;font-weight:700;color:#fbbf24;">' + _escHtml(g.matCode || '(자재코드 미확인)') + '</td>' +
-      '<td style="padding:3px 6px;color:var(--text-muted);">' + _escHtml(g.description || '') + '</td>' +
-      '<td style="padding:3px 6px;text-align:right;">' + (g.basisWeight || 0) + 'g</td>' +
-      '<td style="padding:3px 6px;text-align:right;">' + (g.paperWidth || 0).toLocaleString() + 'mm</td>' +
-      '<td style="padding:3px 6px;text-align:right;">' + (g.paperLength ? g.paperLength.toLocaleString() + 'mm' : '-') + '</td>' +
-      '<td style="padding:3px 6px;text-align:right;font-weight:800;color:#f87171;">' + Number(g.needQtyR).toFixed(2) + 'R</td>' +
-      '<td style="padding:3px 6px;text-align:right;font-weight:800;color:#f87171;">' + g.needQtyCeil.toLocaleString() + 'R</td>' +
+  const C_TXT = '#f1f5f9', C_SUB = '#cbd5e1', C_HEAD = '#94a3b8', C_CODE = '#fcd34d', C_RED = '#fca5a5'
+  const th = 'padding:6px 8px;font-weight:700;color:' + C_SUB + ';background:#2a1a1a;white-space:nowrap;text-align:'
+  const td = 'padding:5px 8px;color:' + C_TXT + ';'
+  const bd = 'border-bottom:1px solid #ffffff22;'
+  const groupRows = (add.groups || []).map(function(g, i) {
+    const bg = i % 2 ? 'background:#ffffff08;' : ''
+    return '<tr style="' + bd + bg + '">' +
+      '<td style="' + td + 'font-weight:700;color:' + C_CODE + ';white-space:nowrap;">' + _escHtml(g.matCode || '(자재코드 미확인)') + '</td>' +
+      '<td style="' + td + 'color:' + C_SUB + ';">' + _escHtml(g.description || '') + '</td>' +
+      '<td style="' + td + 'text-align:right;white-space:nowrap;">' + (g.basisWeight || 0) + 'g</td>' +
+      '<td style="' + td + 'text-align:right;white-space:nowrap;">' + (g.paperWidth || 0).toLocaleString() + 'mm</td>' +
+      '<td style="' + td + 'text-align:right;white-space:nowrap;">' + (g.paperLength ? g.paperLength.toLocaleString() + 'mm' : '-') + '</td>' +
+      '<td style="' + td + 'text-align:right;font-weight:800;color:' + C_RED + ';white-space:nowrap;">' + Number(g.needQtyR).toFixed(2) + 'R</td>' +
+      '<td style="' + td + 'text-align:right;font-weight:800;color:' + C_RED + ';white-space:nowrap;">' + g.needQtyCeil.toLocaleString() + 'R</td>' +
       '</tr>'
   }).join('')
-  const itemRows = add.items.map(function(it) {
-    return '<tr style="border-bottom:1px solid #ffffff11;">' +
-      '<td style="padding:3px 6px;color:var(--text-faint);">' + _escHtml(it.comboKey || '') + '</td>' +
-      '<td style="padding:3px 6px;">' + _escHtml(it.sapOrderNo || '') + (it.sapItemNo ? '-' + _escHtml(it.sapItemNo) : '') + '</td>' +
-      '<td style="padding:3px 6px;">' + _escHtml(it.matCode || '') + '</td>' +
-      '<td style="padding:3px 6px;text-align:right;">' + (it.orderQtyR || 0).toFixed(2) + 'R</td>' +
-      '<td style="padding:3px 6px;text-align:right;">' + (it.expectedQty || 0).toFixed(2) + 'R</td>' +
-      '<td style="padding:3px 6px;text-align:right;font-weight:700;color:#f87171;">' + Number(it.needQtyR).toFixed(2) + 'R</td>' +
+  const itemRows = add.items.map(function(it, i) {
+    const bg = i % 2 ? 'background:#ffffff08;' : ''
+    return '<tr style="' + bd + bg + '">' +
+      '<td style="' + td + 'color:' + C_SUB + ';white-space:nowrap;">' + _escHtml(it.comboKey || '') + '</td>' +
+      '<td style="' + td + 'white-space:nowrap;">' + _escHtml(it.sapOrderNo || '') + (it.sapItemNo ? '-' + _escHtml(it.sapItemNo) : '') + '</td>' +
+      '<td style="' + td + 'color:' + C_CODE + ';white-space:nowrap;">' + _escHtml(it.matCode || '') + '</td>' +
+      '<td style="' + td + 'text-align:right;white-space:nowrap;">' + (it.orderQtyR || 0).toFixed(2) + 'R</td>' +
+      '<td style="' + td + 'text-align:right;white-space:nowrap;">' + (it.expectedQty || 0).toFixed(2) + 'R</td>' +
+      '<td style="' + td + 'text-align:right;font-weight:700;color:' + C_RED + ';white-space:nowrap;">' + Number(it.needQtyR).toFixed(2) + 'R</td>' +
       '</tr>'
   }).join('')
-  return '<div style="background:#1a0f0f;padding:10px 14px;border-top:1px solid #f8717144;">' +
-    '<div style="font-size:12px;font-weight:700;color:#f87171;margin-bottom:4px;"><i class="fas fa-plus-circle" style="margin-right:5px;"></i>' +
-    '추가 필요 오더 <span style="font-weight:400;color:var(--text-faint);font-size:11px;">(합계 ' + Number(add.totalNeedR).toFixed(2) + 'R · 참고용, 계산에 반영되지 않음)</span></div>' +
-    '<div style="font-size:10px;color:var(--text-faint);margin-bottom:6px;">SAP에서 아래 자재로 판매오더를 추가 작성한 뒤 \'판매오더 불러오기\'로 가져오세요. 실제 오더가 불러와지기 전까지는 시뮬레이션에 포함되지 않습니다.</div>' +
-    '<div style="overflow-x:auto;"><table style="font-size:10px;border-collapse:collapse;min-width:480px;width:100%;margin-bottom:8px;">' +
-    '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+  return '<div style="background:#1c1213;padding:12px 16px;border-top:1px solid #f8717166;color:' + C_TXT + ';">' +
+    '<div style="font-size:14px;font-weight:700;color:' + C_RED + ';margin-bottom:6px;"><i class="fas fa-plus-circle" style="margin-right:6px;"></i>' +
+    '추가 필요 오더 <span style="font-weight:500;color:' + C_SUB + ';font-size:12px;">(합계 ' + Number(add.totalNeedR).toFixed(2) + 'R · 참고용, 계산에 반영되지 않음)</span></div>' +
+    '<div style="font-size:12px;color:' + C_SUB + ';margin-bottom:10px;line-height:1.5;">SAP에서 아래 자재로 판매오더를 추가 작성한 뒤 \'판매오더 불러오기\'로 가져오세요. 실제 오더가 불러와지기 전까지는 시뮬레이션에 포함되지 않습니다.</div>' +
+    '<div style="overflow-x:auto;"><table style="font-size:12px;border-collapse:collapse;min-width:560px;width:100%;margin-bottom:10px;">' +
+    '<thead><tr style="' + bd + '">' +
     '<th style="' + th + 'left;">자재코드</th><th style="' + th + 'left;">자재내역</th><th style="' + th + 'right;">평량</th>' +
     '<th style="' + th + 'right;">지폭</th><th style="' + th + 'right;">길이(지장)</th><th style="' + th + 'right;">필요수량</th><th style="' + th + 'right;">필요수량(올림)</th>' +
     '</tr></thead><tbody>' + groupRows + '</tbody></table></div>' +
-    '<details><summary style="font-size:10px;color:var(--text-faint);cursor:pointer;">부족 오더별 내역 (' + add.items.length + '건)</summary>' +
-    '<div style="overflow-x:auto;margin-top:4px;"><table style="font-size:10px;border-collapse:collapse;min-width:480px;width:100%;">' +
-    '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+    '<details><summary style="font-size:12px;color:' + C_SUB + ';cursor:pointer;padding:4px 0;">부족 오더별 내역 (' + add.items.length + '건)</summary>' +
+    '<div style="overflow-x:auto;margin-top:6px;"><table style="font-size:12px;border-collapse:collapse;min-width:560px;width:100%;">' +
+    '<thead><tr style="' + bd + '">' +
     '<th style="' + th + 'left;">조합</th><th style="' + th + 'left;">부족 오더</th><th style="' + th + 'left;">자재코드</th>' +
     '<th style="' + th + 'right;">오더수량</th><th style="' + th + 'right;">예상수량</th><th style="' + th + 'right;">부족수량</th>' +
     '</tr></thead><tbody>' + itemRows + '</tbody></table></div></details>' +
