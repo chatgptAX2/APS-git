@@ -6381,6 +6381,9 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
     const targetComboId  = body.comboId ? Number(body.comboId) : null
     const surplusW       = Number(body.surplusWeight  ?? 1.0)
     const shortageW      = Number(body.shortageWeight ?? 2.0)
+    // max_surplus_rate 모드: 조합 전체 허용 잉여율(%) = 잉여합 / 총 주문수량 × 100
+    const _rateRaw        = Number(body.maxSurplusRate ?? 0.5)
+    const maxSurplusRate   = (isFinite(_rateRaw) && _rateRaw >= 0 && _rateRaw <= 100) ? _rateRaw : 0.5
 
     // ── DB 조회 ────────────────────────────────────────────────
     const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
@@ -6506,7 +6509,58 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       const totalOrdQty = activeDetails.reduce((s: number, d: any) => s + Number(d.order_qty_r || 0), 0)
       const normBase = totalOrdQty > 0 ? totalOrdQty : 1
 
-      for (const mV of meterSteps) {
+      // ── 특정 (미터수, 롤수, 폭수조합)의 부족/잉여 계산 헬퍼 ──
+      const _evalAt = (mV: number, rC: number, pokCombo: number[]) => {
+        let shortageSum = 0, surplusSum = 0, shortCnt = 0
+        for (let i = 0; i < nAct; i++) {
+          const d   = activeDetails[i]
+          const ph  = Number(d.paper_height)
+          const pk  = pokCombo[i]
+          const oqr = Number(d.order_qty_r || 0)
+          const m   = d.meter_val  != null ? Number(d.meter_val)  : mV
+          const r   = d.roll_count != null ? Number(d.roll_count) : rC
+          if (!ph || !rpu) return null
+          const sq = (m * mmPerM / ph / rpu) * pk * r - oqr
+          if (sq < -0.001) { shortageSum += -sq; shortCnt++ }
+          else if (sq > 0.001) { surplusSum += sq }
+        }
+        return { shortageSum, surplusSum, shortCnt }
+      }
+
+      // ── max_surplus_rate 모드: 조합 전체 잉여율 상한 하에서 부족 최소 ──
+      //   잉여합은 미터수에 대해 단조증가, 부족은 단조감소 →
+      //   (롤수, 폭수조합)별로 '잉여율 상한을 만족하는 최대 미터수'가 그 조합의 최적해 (1m 단위 이진탐색)
+      const _rateCands: any[] = []
+      if (mode === 'max_surplus_rate') {
+        const surplusCap = totalOrdQty * maxSurplusRate / 100 + 1e-9
+        for (const rC of rollCounts) {
+          for (const pokCombo of pokCombinations) {
+            const atMin = _evalAt(minLen, rC, pokCombo)
+            if (!atMin || atMin.surplusSum > surplusCap) continue
+            let lo = minLen, hi = maxLen
+            while (lo < hi) {
+              const mid = Math.floor((lo + hi + 1) / 2)
+              const e = _evalAt(mid, rC, pokCombo)
+              if (e && e.surplusSum <= surplusCap) lo = mid
+              else hi = mid - 1
+            }
+            const ev = _evalAt(lo, rC, pokCombo)
+            if (!ev) continue
+            _rateCands.push({ meterVal: lo, rollCount: rC, pokCombo: pokCombo.slice(), shortageSum: ev.shortageSum, surplusSum: ev.surplusSum, shortCnt: ev.shortCnt })
+          }
+        }
+        _rateCands.sort((a: any, b: any) =>
+          (a.shortCnt - b.shortCnt) ||
+          (Math.abs(a.shortageSum - b.shortageSum) > 1e-6 ? a.shortageSum - b.shortageSum : 0) ||
+          (a.surplusSum - b.surplusSum) ||
+          (a.rollCount - b.rollCount))
+        if (_rateCands.length) {
+          bestResult = _rateCands[0]
+          bestScore  = bestResult.shortageSum
+        }
+      }
+
+      for (const mV of (mode === 'max_surplus_rate' ? [] : meterSteps)) {
         for (const rC of rollCounts) {
           for (const pokCombo of pokCombinations) {
             // 이 조합으로 모든 라인의 예상수량 계산
@@ -6548,7 +6602,10 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       }
 
       if (!bestResult) {
-        results.push({ comboId, comboKey: cRow.combo_key, status: 'no_result', reason: '최적해 없음' })
+        results.push({ comboId, comboKey: cRow.combo_key, status: 'no_result',
+          reason: mode === 'max_surplus_rate'
+            ? ('허용 잉여율 ' + maxSurplusRate + '% 이내로 만들 수 있는 조합이 없습니다 (미터수 ' + minLen + '~' + maxLen + 'm 범위에서 최소 미터수만으로도 잉여가 상한 초과)')
+            : '최적해 없음' })
         continue
       }
 
@@ -6580,7 +6637,38 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         }
       }
       _allCands.sort((a: any, b: any) => a.score - b.score)
-      const topCandidates: any[] = _allCands.slice(0, 5)
+      let topCandidates: any[] = _allCands.slice(0, 5)
+      if (mode === 'max_surplus_rate') {
+        topCandidates = _rateCands.slice(0, 5).map((x: any) => ({
+          meterVal: x.meterVal, rollCount: x.rollCount, shortageCount: x.shortCnt,
+          shortageSum: Math.round(x.shortageSum * 100) / 100,
+          surplusSum : Math.round(x.surplusSum  * 100) / 100,
+          score      : Math.round(x.surplusSum / normBase * 100000) / 1000   // 잉여율(%)
+        }))
+      }
+
+      // ── 오더별 예상수량/과부족 + 경고 (모든 모드 공통) ──
+      const _orderRows = activeDetails.map((d: any, i: number) => {
+        const ph  = Number(d.paper_height)
+        const pk  = bestResult.pokCombo[i]
+        const oqr = Number(d.order_qty_r || 0)
+        const m   = d.meter_val  != null ? Number(d.meter_val)  : bestResult.meterVal
+        const r   = d.roll_count != null ? Number(d.roll_count) : bestResult.rollCount
+        const eq  = (m * mmPerM / ph / rpu) * pk * r
+        // 이 오더를 딱 맞추는 데 필요한 (미터수 × 롤수)
+        const reqML = oqr * ph * rpu / (mmPerM * pk)
+        return { eq, diff: eq - oqr, reqML }
+      })
+      const _reqVals = _orderRows.map((o: any) => o.reqML).filter((v: number) => v > 0)
+      const lengthSpread = _reqVals.length > 1 ? Math.max(..._reqVals) / Math.min(..._reqVals) : 1
+      const surplusRatePct = Math.round(bestResult.surplusSum / normBase * 100000) / 1000
+      const warnings: string[] = []
+      if (bestResult.shortCnt > 0) {
+        warnings.push('부족 ' + bestResult.shortCnt + '건, 부족합 ' + (Math.round(bestResult.shortageSum * 100) / 100) + 'R → 추가 오더 또는 다른 지폭조합 필요')
+      }
+      if (mode === 'max_surplus_rate' && lengthSpread > 1 + maxSurplusRate / 100 * 2) {
+        warnings.push('오더별 필요 미터수×롤수 편차 ' + (Math.round(lengthSpread * 100) / 100) + '배: 이 지폭조합은 공통 미터수/롤수로 한 번에 맞추기 어렵습니다')
+      }
 
       results.push({
         comboId,
@@ -6598,13 +6686,21 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         shortageSum    : Math.round(bestResult.shortageSum * 100) / 100,
         surplusSum     : Math.round(bestResult.surplusSum  * 100) / 100,
         shortageCount  : bestResult.shortCnt,
+        surplusRate    : surplusRatePct,
+        maxSurplusRate : mode === 'max_surplus_rate' ? maxSurplusRate : null,
+        totalOrderQty  : totalOrdQty,
+        lengthSpread   : Math.round(lengthSpread * 100) / 100,
+        warnings,
         score          : Math.round(bestScore * 100) / 100,
         orderCount     : activeDetails.length,
         noHeightCount  : noHeightLines.length,
         orderSummary   : activeDetails.map((d: any, i: number) => ({
           seq: i+1, seonCode: d.seon_code, sapOrderNo: d.sap_order_no,
           paperWidth: d.paper_width, paperHeight: d.paper_height,
-          orderQtyR: d.order_qty_r, pokCount: bestResult.pokCombo[i]
+          orderQtyR: d.order_qty_r, pokCount: bestResult.pokCombo[i],
+          expectedQty: Math.round(_orderRows[i].eq * 100) / 100,
+          diffQty    : Math.round(_orderRows[i].diff * 100) / 100,
+          requiredMeterRoll: Math.round(_orderRows[i].reqML)
         })),
         topCandidates,
       })
@@ -6615,13 +6711,15 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
     if (API_KEY) {
       const okResults = results.filter((r: any) => r.status === 'ok')
       if (okResults.length > 0) {
-        const modeLabel = mode === 'no_shortage' ? '부족=0 우선' : 'Loss 최소화'
+        const modeLabel = mode === 'no_shortage' ? '부족=0 우선'
+          : mode === 'max_surplus_rate' ? ('잉여율 ' + maxSurplusRate + '% 이하에서 부족 최소')
+          : 'Loss 최소화'
         const summaryLines = okResults.map((r: any) => {
           const pkDesc = r.bestPokCombo
             ? r.orderSummary.map((o: any) => o.paperWidth + 'mm×' + o.pokCount + '폭').join(', ')
             : '-'
           return '[' + r.comboKey + '] 최적: ' + r.bestMeterVal + 'm/' + r.bestRollCount + '롤 | 폭수: ' + pkDesc +
-            ' | 부족=' + r.shortageSum + 'R, 잉여=' + r.surplusSum + 'R' +
+            ' | 부족=' + r.shortageSum + 'R(' + r.shortageCount + '건), 잉여=' + r.surplusSum + 'R(잉여율 ' + r.surplusRate + '%)' +
             (r.noHeightCount ? ' (지장없음 ' + r.noHeightCount + '건 제외)' : '')
         })
         const promptLines = [
@@ -11948,7 +12046,27 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <span style="color:#a78bfa;font-weight:600;">Loss 최소화</span>
             <span style="font-size:10px;color:var(--text-faint);">(|잉여|×W₁ + |부족|×W₂ 최소)</span>
           </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;">
+            <input type="radio" name="pqs-ai-mode-radio" value="max_surplus_rate" onchange="pqsAiOnModeChange('max_surplus_rate')"
+              style="accent-color:#f59e0b;">
+            <span style="color:#fbbf24;font-weight:600;">잉여율 상한</span>
+            <span style="font-size:10px;color:var(--text-faint);">(조합 전체 잉여율 이하에서 부족 최소)</span>
+          </label>
         </div>
+      </div>
+      <!-- 허용 잉여율 (max_surplus_rate 모드에서만 표시) -->
+      <div id="pqs-ai-rate-row" style="display:none;gap:12px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-radius:6px;background:#2a1d05;border:1px solid #f59e0b44;margin-bottom:10px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
+          허용 잉여율(조합 전체):
+          <input type="number" id="pqs-ai-max-rate" value="0.5" min="0" max="100" step="0.1"
+            style="width:70px;padding:2px 6px;border-radius:4px;border:1px solid #f59e0b;background:#1a1203;color:#fbbf24;font-size:12px;text-align:right;">
+          <span style="color:#fbbf24;">%</span>
+        </label>
+        <span style="display:flex;gap:4px;">
+          <button type="button" onclick="pqsAiSetRate(0.2)" style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b66;background:#1a1203;color:#fbbf24;cursor:pointer;">0.2%</button>
+          <button type="button" onclick="pqsAiSetRate(0.5)" style="padding:2px 8px;font-size:11px;border-radius:4px;border:1px solid #f59e0b66;background:#1a1203;color:#fbbf24;cursor:pointer;">0.5%</button>
+        </span>
+        <span style="font-size:10px;color:var(--text-faint);">잉여율 = 잉여합 ÷ 총 주문수량. 미터수는 1m 단위로 탐색합니다</span>
       </div>
       <!-- 가중치 설정 (min_loss 모드에서만 표시) -->
       <div id="pqs-ai-weight-row" style="display:none;gap:16px;flex-wrap:wrap;padding:8px 12px;border-radius:6px;background:#1a1040;border:1px solid #7c3aed33;margin-bottom:10px;">

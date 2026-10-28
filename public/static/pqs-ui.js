@@ -1184,6 +1184,17 @@ function pqsCloseAiModal() {
 function _pqsAiUpdateWeightVisibility() {
   const weightRow = document.getElementById('pqs-ai-weight-row')
   if (weightRow) weightRow.style.display = _pqsAiMode === 'min_loss' ? 'flex' : 'none'
+  const rateRow = document.getElementById('pqs-ai-rate-row')
+  if (rateRow) rateRow.style.display = _pqsAiMode === 'max_surplus_rate' ? 'flex' : 'none'
+}
+function pqsAiSetRate(v) {
+  const inp = document.getElementById('pqs-ai-max-rate')
+  if (inp) inp.value = v
+}
+function _pqsAiModeLabel(mode) {
+  if (mode === 'no_shortage') return '부족=0 우선'
+  if (mode === 'max_surplus_rate') return '잉여율 상한'
+  return 'Loss 최소화'
 }
 function pqsAiOnModeChange(val) {
   _pqsAiMode = val
@@ -1204,6 +1215,9 @@ async function pqsRunAiOptimize() {
   const shInp = document.getElementById('pqs-ai-shortage-w')
   if (swInp) _pqsAiSurplusW  = Number(swInp.value) || 1.0
   if (shInp) _pqsAiShortageW = Number(shInp.value) || 2.0
+  const rateInp = document.getElementById('pqs-ai-max-rate')
+  let maxRate = rateInp ? Number(rateInp.value) : 0.5
+  if (!isFinite(maxRate) || maxRate < 0 || maxRate > 100) { toast('허용 잉여율은 0~100(%) 범위로 입력하세요', 'err'); return }
 
   if (runBtn) { runBtn.disabled = true; runBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 탐색 중...' }
   if (resultDiv) resultDiv.innerHTML = '<div style="padding:20px;text-align:center;color:#a78bfa;"><i class="fas fa-spinner fa-spin" style="font-size:24px;"></i><div style="margin-top:12px;font-size:13px;">완전탐색 + LLM 분석 중...</div><div style="font-size:11px;color:var(--text-faint);margin-top:6px;">미터수 × 롤수 1~7 × 폭수 조합을 탐색하고 있습니다</div></div>'
@@ -1219,6 +1233,7 @@ async function pqsRunAiOptimize() {
         mode           : _pqsAiMode,
         surplusWeight  : _pqsAiSurplusW,
         shortageWeight : _pqsAiShortageW,
+        maxSurplusRate : maxRate,
       })
     })
     const data = await res.json()
@@ -1271,7 +1286,7 @@ function _pqsAiBuildResultHtml(data) {
   const results = data.results || []
   if (!results.length) return '<div style="padding:20px;color:#9ca3af;text-align:center;">결과 없음</div>'
 
-  const modeLabel = data.mode === 'no_shortage' ? '부족=0 우선' : 'Loss 최소화'
+  const modeLabel = _pqsAiModeLabel(data.mode)
   const searchInfo = data.searchStats
     ? '<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;"><i class="fas fa-search" style="margin-right:4px;"></i>탐색 모드: <b style="color:#a78bfa;">' + modeLabel + '</b></div>'
     : ''
@@ -1331,9 +1346,16 @@ function _pqsAiBuildResultHtml(data) {
       '<div style="font-size:11px;color:var(--text-faint);">예측 결과</div>' +
       '<div style="font-size:11px;"><span style="color:#f87171;">부족: </span><b style="color:' + (hasShortage?'#f87171':'#9ca3af') + ';">' + (r.shortageSum || 0).toFixed(2) + ' R</b>' +
       (r.shortageCount ? '<span style="color:#f87171;font-size:10px;margin-left:4px;">' + r.shortageCount + '건</span>' : '') + '</div>' +
-      '<div style="font-size:11px;"><span style="color:#34d399;">잉여: </span><b style="color:' + (hasSurplus?'#34d399':'#9ca3af') + ';">' + (r.surplusSum || 0).toFixed(2) + ' R</b></div>' +
+      '<div style="font-size:11px;"><span style="color:#34d399;">잉여: </span><b style="color:' + (hasSurplus?'#34d399':'#9ca3af') + ';">' + (r.surplusSum || 0).toFixed(2) + ' R</b>' +
+      '<span style="color:#fbbf24;font-size:10px;margin-left:4px;">잉여율 ' + (r.surplusRate != null ? r.surplusRate : 0) + '%' +
+      (r.maxSurplusRate != null ? ' / 상한 ' + r.maxSurplusRate + '%' : '') + '</span></div>' +
       '</div>' +
       '</div>' +
+      ((r.warnings && r.warnings.length)
+        ? '<div style="background:#2a1405;padding:8px 14px;border-top:1px solid #f59e0b33;font-size:11px;color:#fbbf24;">' +
+          r.warnings.map(function(w) { return '<div><i class="fas fa-exclamation-triangle" style="margin-right:4px;font-size:10px;"></i>' + _escHtml(w) + '</div>' }).join('') +
+          '</div>'
+        : '') +
       // 오더 상세 (접힘)
       '<details style="background:#060e1a;padding:0;">' +
       '<summary style="padding:7px 14px;font-size:11px;color:var(--text-faint);cursor:pointer;list-style:none;">' +
@@ -1347,6 +1369,8 @@ function _pqsAiBuildResultHtml(data) {
       '<th style="padding:4px 6px;text-align:right;">지장</th>' +
       '<th style="padding:4px 6px;text-align:right;">오더수량</th>' +
       '<th style="padding:4px 6px;text-align:center;">폭수</th>' +
+      '<th style="padding:4px 6px;text-align:right;">예상수량</th>' +
+      '<th style="padding:4px 6px;text-align:right;">과부족</th>' +
       '</tr></thead>' +
       '<tbody>' +
       (r.orderSummary || []).map(function(o) {
@@ -1357,6 +1381,8 @@ function _pqsAiBuildResultHtml(data) {
           '<td style="padding:3px 6px;text-align:right;color:#fbbf24;">' + (o.paperHeight ? o.paperHeight.toLocaleString() + 'mm' : '-') + '</td>' +
           '<td style="padding:3px 6px;text-align:right;">' + (o.orderQtyR || 0).toFixed(2) + 'R</td>' +
           '<td style="padding:3px 6px;text-align:center;color:' + (o.pokCount > 1 ? '#a78bfa' : '#9ca3af') + ';font-weight:700;">' + (o.pokCount || 1) + '폭</td>' +
+          '<td style="padding:3px 6px;text-align:right;">' + (o.expectedQty != null ? Number(o.expectedQty).toFixed(2) + 'R' : '-') + '</td>' +
+          '<td style="padding:3px 6px;text-align:right;font-weight:700;color:' + (o.diffQty < -0.001 ? '#f87171' : (o.diffQty > 0.001 ? '#34d399' : '#9ca3af')) + ';">' + (o.diffQty != null ? (o.diffQty > 0 ? '+' : '') + Number(o.diffQty).toFixed(2) + 'R' : '-') + '</td>' +
           '</tr>'
       }).join('') +
       '</tbody></table></div></details>' +
