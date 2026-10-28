@@ -46,12 +46,11 @@ node --check dist/_worker.js && node --check public/static/pqs-ui.js
 ```
 - 배포: `gsk hosted deploy` → 승인(`gsk hosted action_approve`) → `gsk hosted action_wait`
 - hosted deploy는 D1/R2 바인딩만 지원합니다 (KV, cron `triggers` 불가).
-- 로컬 마이그레이션(`wrangler d1 migrations apply --local`)은 0009(`plant` 중복 컬럼)에서 실패하는 기존 이슈가 있어,
-  필요한 마이그레이션은 `d1 execute --file`로 적용합니다.
-- 배포 로그에 `0031_sales_order_type_code.sql`의 `duplicate column` 오류가 반복될 수 있으며(컬럼은 이미 존재), 동작에는 영향이 없습니다.
+- 마이그레이션: 빈 DB에서 `npx wrangler d1 migrations apply webapp-production --local`로 0002~0031 전체가 통과합니다.
+  (0008을 원본 버전으로 복원해 0009 `ALTER`의 `duplicate column plant` 오류를 해소했습니다. 운영 DB 구조와 동일합니다.)
+- 운영 DB의 `d1_migrations`에는 0031이 수동으로 기록돼 있고(컬럼은 사전 존재), `idx_sales_order_type_code` 인덱스를 추가했습니다.
 
 ## 미구현 / 다음 단계
 - 잉여율 초과 후보 차단 옵션 (현재는 경고만)
 - 재조합 모달의 브라우저 시각 검증 및 운영 데이터 기반 검증
-- 0031 마이그레이션을 중복 실행해도 오류가 나지 않게 정리
 - `src/pqs-ui.ts`는 오래된 사본이며 페이지에서 로드되지 않습니다 (`public/static/pqs-ui.js`가 실제 사용 파일).
