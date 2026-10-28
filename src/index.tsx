@@ -6112,240 +6112,326 @@ app.delete('/klean-aps-api/pqs/sims/:pqsCode', async (c) => {
 })
 
 // ─────────────────────────────────────────────────────────────
-// 10. 재조합 후보 생성 (combo 기준)
+// 10~11. 재조합 (같은 생산수량 시뮬레이션 안에서 오더 이동 / 교환)
+//   - 부족 오더를 다른 조합으로 옮기거나(이동), 다른 조합의 오더와 맞바꾼다(교환)
+//   - 후보 조건: 같은 호기·평량·조합유형(·지종), 양쪽 조합 모두 기계 제약(최대/최소 지폭, 최대 폭수, 4폭 조건) 만족
+//   - 이동된 오더는 대상 조합의 공통 미터수×롤수로 재계산 (개별 값은 초기화)
+//   - 지폭조합 시뮬레이션은 다시 열지 않으며, 추가 필요 오더는 계산에 넣지 않는다 (표시 전용)
 // ─────────────────────────────────────────────────────────────
+async function _pqsLoadMachineRules(db: D1Database, machineNos: string[]): Promise<Record<string, any>> {
+  const map: Record<string, any> = {}
+  const D = CONSTRAINT_DEFAULTS_SERVER
+  for (const mn of machineNos) {
+    let row: any = null
+    try { row = await db.prepare('SELECT * FROM mst_machine WHERE machine_no=?').bind(mn).first() } catch { row = null }
+    const isM2 = String(mn) === '2'
+    const isM3 = String(mn) === '3'
+    const num = (v: any, fb: any) => (v != null && v !== '' && isFinite(Number(v))) ? Number(v) : fb
+    const excRaw = row ? row.bw_exception_list : (isM3 ? D['m3-exc-bw'] : '')
+    map[mn] = {
+      machineNo : mn,
+      maxW      : num(row?.max_width, isM2 ? D['m2-max'] : isM3 ? D['m3-max'] : null),
+      minW      : num(row?.min_width, isM2 ? D['m2-min'] : isM3 ? D['m3-min'] : 0),
+      maxPok    : num(row?.max_pok,   isM2 ? D['m2-maxpok'] : isM3 ? D['m3-maxpok'] : 4),
+      fourPokMin: row ? num(row.four_pok_min_width, 0) : (isM2 ? D['m2-4pok-min'] : 0),
+      mimi      : num(row?.mimi, D['mimi']),
+      excBw     : String(excRaw || '').split(',').map((x: string) => Number(x.trim())).filter((x: number) => x > 0),
+      excMaxW   : num(row?.bw_exception_max_width, isM3 ? D['m3-exc-max'] : null),
+    }
+  }
+  return map
+}
+
+function _pqsRcbMaxW(rule: any, bw: number): number | null {
+  if (!rule) return null
+  if (rule.excMaxW && rule.excBw && rule.excBw.indexOf(Number(bw)) >= 0) return rule.excMaxW
+  return rule.maxW
+}
+
+// 오더 1유닛이 차지하는 지폭: 배폭(n>=2)이면 paperWidth*n + mimi*(n-1)
+function _pqsRcbUnitWidth(d: any, mimi: number): number {
+  const pw = Number(d.paper_width || 0)
+  const pk = Math.max(1, Number(d.pok_count || 1))
+  return pk >= 2 ? pw * pk + mimi * (pk - 1) : pw
+}
+
+// 한 조합(오더 목록) 평가: 지폭 합계 + 부족/잉여 (오더별 개별값이 있으면 그것을, 없으면 조합 공통 미터×롤)
+function _pqsRcbEvalCombo(combo: any, dets: any[], rule: any, consts: any) {
+  const mV = Number(combo.meter_val || 0), rC = Number(combo.roll_count || 0)
+  const mimi = Number(rule?.mimi ?? 30)
+  let jumbo = 0, shortCnt = 0, shortSum = 0, surplusSum = 0, totalOrd = 0
+  for (const d of dets) {
+    jumbo += _pqsRcbUnitWidth(d, mimi)
+    const oqr = Number(d.order_qty_r || 0)
+    totalOrd += oqr
+    const ph = Number(d.paper_height || 0)
+    if (!(ph > 0)) continue
+    const m = d.meter_val  != null ? Number(d.meter_val)  : mV
+    const r = d.roll_count != null ? Number(d.roll_count) : rC
+    const sq = _calcExpectedQty(m, ph, Number(d.pok_count || 1), r, consts) - oqr
+    if (sq < -0.001) { shortCnt++; shortSum += -sq }
+    else if (sq > 0.001) surplusSum += sq
+  }
+  return { jumbo, slots: dets.length, shortCnt, shortSum, surplusSum, totalOrd,
+           surplusRate: totalOrd > 0 ? surplusSum / totalOrd * 100 : 0 }
+}
+
+// 기계 제약 검사 (beforeJumbo: 변경 전 지폭 — 이미 최소지폭 미달인 조합은 '더 나빠지지 않는' 경우만 허용)
+function _pqsRcbCheck(dets: any[], rule: any, bw: number, beforeJumbo: number): { ok: boolean, jumbo: number, reason: string } {
+  const mimi = Number(rule?.mimi ?? 30)
+  const jumbo = dets.reduce((s: number, d: any) => s + _pqsRcbUnitWidth(d, mimi), 0)
+  if (!dets.length) return { ok: false, jumbo, reason: '조합이 비게 됨' }
+  const maxW = _pqsRcbMaxW(rule, bw)
+  if (maxW && jumbo > maxW) return { ok: false, jumbo, reason: '지폭 합계 ' + jumbo + 'mm가 최대지폭 ' + maxW + 'mm 초과' }
+  if (rule?.maxPok && dets.length > rule.maxPok) return { ok: false, jumbo, reason: '폭수 ' + dets.length + '개가 최대 ' + rule.maxPok + '폭 초과' }
+  if (rule?.minW && jumbo < rule.minW && jumbo < beforeJumbo - 0.5) return { ok: false, jumbo, reason: '지폭 합계 ' + jumbo + 'mm가 최소지폭 ' + rule.minW + 'mm 미달' }
+  if (rule?.fourPokMin > 0 && rule?.maxPok && dets.length >= rule.maxPok &&
+      !dets.some((d: any) => Number(d.pok_count || 1) >= 2 || Number(d.paper_width || 0) >= rule.fourPokMin)) {
+    return { ok: false, jumbo, reason: '4폭 조건(1폭 이상 ' + rule.fourPokMin + 'mm 이상) 불충족' }
+  }
+  return { ok: true, jumbo, reason: '' }
+}
+
+// 이동된 오더는 대상 조합 공통값을 쓰도록 개별 미터/롤 초기화한 사본으로 평가
+function _pqsRcbAsMoved(d: any) { return { ...d, meter_val: null, roll_count: null } }
+
+// 라인 X(조합 A)에 대한 이동/교환 후보 산출 (순수 함수)
+function _pqsRcbCandidates(X: any, A: any, combos: any[], detsByCombo: Map<number, any[]>,
+                           rules: Record<string, any>, maxSurplusRate: number) {
+  const out: any[] = []
+  const rejected: string[] = []
+  const rule = rules[String(A.machine_no)]
+  const consts = _jsonParse(A.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+  const aDets = detsByCombo.get(A.id) || []
+  const bw = Number(A.basis_weight || 0)
+  const evA0 = _pqsRcbEvalCombo(A, aDets, rule, consts)
+  for (const B of combos) {
+    if (B.id === A.id) continue
+    if (String(B.machine_no) !== String(A.machine_no)) continue
+    if (Number(B.basis_weight) !== bw) continue
+    if ((B.combo_type || '') !== (A.combo_type || '')) continue
+    if (A.paper_type_code && B.paper_type_code && A.paper_type_code !== B.paper_type_code) continue
+    const bDets = detsByCombo.get(B.id) || []
+    const bConsts = _jsonParse(B.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+    const evB0 = _pqsRcbEvalCombo(B, bDets, rule, bConsts)
+    const before = { shortCnt: evA0.shortCnt + evB0.shortCnt, shortSum: evA0.shortSum + evB0.shortSum }
+    const aRest = aDets.filter((d: any) => d.id !== X.id)
+    const xMoved = _pqsRcbAsMoved(X)
+
+    const build = (type: string, aNew: any[], bNew: any[], Y: any | null) => {
+      const ca = _pqsRcbCheck(aNew, rule, bw, evA0.jumbo)
+      const cb = _pqsRcbCheck(bNew, rule, bw, evB0.jumbo)
+      if (!ca.ok || !cb.ok) {
+        rejected.push((type === 'move' ? '이동' : '교환') + ' → ' + B.combo_key + ': ' + (!ca.ok ? '원 조합 ' + ca.reason : '대상 조합 ' + cb.reason))
+        return
+      }
+      const evA = _pqsRcbEvalCombo(A, aNew, rule, consts)
+      const evB = _pqsRcbEvalCombo(B, bNew, rule, bConsts)
+      const after = { shortCnt: evA.shortCnt + evB.shortCnt, shortSum: evA.shortSum + evB.shortSum }
+      // 개선 조건: 부족 건수가 늘지 않고 부족량이 줄어야 함
+      if (after.shortCnt > before.shortCnt) return
+      if (!(after.shortSum < before.shortSum - 0.001)) return
+      const ph = Number(X.paper_height || 0)
+      const xEq = ph > 0 ? _calcExpectedQty(Number(B.meter_val || 0), ph, Number(X.pok_count || 1), Number(B.roll_count || 0), bConsts) : 0
+      const xSq = xEq - Number(X.order_qty_r || 0)
+      const over = Math.max(evA.surplusRate, evB.surplusRate) > maxSurplusRate + 1e-9
+      out.push({
+        type, targetComboId: B.id, targetComboKey: B.combo_key, targetSeq: B.combo_seq,
+        swapDetailId: Y ? Y.id : null,
+        swapOrder: Y ? { sapOrderNo: Y.sap_order_no, sapItemNo: Y.sap_item_no, customerName: Y.customer_name,
+                         paperWidth: Y.paper_width, pokCount: Y.pok_count, orderQtyR: Y.order_qty_r } : null,
+        thisAfter: { expectedQty: Math.round(xEq * 100) / 100, shortageQty: Math.round(xSq * 100) / 100, judgment: _pqsJudgment(xSq) },
+        source: { comboKey: A.combo_key, jumboBefore: evA0.jumbo, jumboAfter: evA.jumbo,
+                  shortCntBefore: evA0.shortCnt, shortCntAfter: evA.shortCnt,
+                  shortSumBefore: Math.round(evA0.shortSum * 100) / 100, shortSumAfter: Math.round(evA.shortSum * 100) / 100,
+                  surplusRateAfter: Math.round(evA.surplusRate * 100) / 100 },
+        target: { comboKey: B.combo_key, jumboBefore: evB0.jumbo, jumboAfter: evB.jumbo,
+                  shortCntBefore: evB0.shortCnt, shortCntAfter: evB.shortCnt,
+                  shortSumBefore: Math.round(evB0.shortSum * 100) / 100, shortSumAfter: Math.round(evB.shortSum * 100) / 100,
+                  surplusRateAfter: Math.round(evB.surplusRate * 100) / 100 },
+        totalShortBefore: Math.round(before.shortSum * 100) / 100,
+        totalShortAfter : Math.round(after.shortSum * 100) / 100,
+        shortCntBefore: before.shortCnt, shortCntAfter: after.shortCnt,
+        overSurplus: over,
+        _sort: [over ? 1 : 0, after.shortCnt, after.shortSum, evA.surplusSum + evB.surplusSum, type === 'move' ? 0 : 1],
+      })
+    }
+    // ① 이동
+    build('move', aRest, [...bDets, xMoved], null)
+    // ② 교환 (B의 각 오더 Y와 맞교환)
+    for (const Y of bDets) {
+      build('swap', [...aRest, _pqsRcbAsMoved(Y)], [...bDets.filter((d: any) => d.id !== Y.id), xMoved], Y)
+    }
+  }
+  out.sort((p: any, q: any) => {
+    for (let i = 0; i < p._sort.length; i++) {
+      if (Math.abs(p._sort[i] - q._sort[i]) > 1e-9) return p._sort[i] - q._sort[i]
+    }
+    return 0
+  })
+  out.forEach((o: any) => { delete o._sort })
+  return { candidates: out.slice(0, 5), rejected: [...new Set(rejected)].slice(0, 6) }
+}
+
+async function _pqsRcbLoad(db: D1Database, pqsCode: string) {
+  const cRes = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
+  const dRes = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(pqsCode).all()
+  const combos: any[] = cRes.results || []
+  const details: any[] = dRes.results || []
+  const detsByCombo = new Map<number, any[]>()
+  for (const c of combos) detsByCombo.set(c.id, [])
+  for (const d of details) { const arr = detsByCombo.get(d.combo_id); if (arr) arr.push(d) }
+  const rules = await _pqsLoadMachineRules(db, [...new Set(combos.map((c: any) => String(c.machine_no || '')).filter(Boolean))] as string[])
+  return { combos, details, detsByCombo, rules }
+}
+
+// 재조합 후보 조회 (부족 오더별 이동/교환 후보 + 후보 없는 오더의 추가 필요 오더)
 app.post('/klean-aps-api/pqs/sims/:pqsCode/recombine-candidates', async (c) => {
   const db      = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   const pqsCode = c.req.param('pqsCode')
   try {
-    const body    = await c.req.json()
-    const comboId = body.comboId ? Number(body.comboId) : null
+    const body = await c.req.json().catch(() => ({}))
+    const _r = Number((body as any).maxSurplusRate ?? 0.5)
+    const maxSurplusRate = (isFinite(_r) && _r >= 0 && _r <= 100) ? _r : 0.5
+    const onlyDetailId = (body as any).detailId ? Number((body as any).detailId) : null
 
     const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
     if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    const { combos, details, detsByCombo, rules } = await _pqsRcbLoad(db, pqsCode)
+    const comboMap = new Map<number, any>(combos.map((x: any) => [x.id, x]))
 
-    // 부족 라인 조회 (특정 조합 또는 전체)
-    let shortDRows: any
-    if (comboId) {
-      shortDRows = await db.prepare(
-        "SELECT * FROM pqs_sim_detail WHERE pqs_code=? AND combo_id=? AND judgment='shortage' ORDER BY shortage_qty"
-      ).bind(pqsCode, comboId).all()
-    } else {
-      shortDRows = await db.prepare(
-        "SELECT * FROM pqs_sim_detail WHERE pqs_code=? AND judgment='shortage' ORDER BY shortage_qty"
-      ).bind(pqsCode).all()
+    // 부족 라인 = 현재 조합 공통값(또는 개별값) 기준 재계산으로 판정
+    const shortLines: any[] = []
+    for (const d of details) {
+      const A = comboMap.get(d.combo_id)
+      if (!A) continue
+      const ph = Number(d.paper_height || 0)
+      if (!(ph > 0)) continue
+      const consts = _jsonParse(A.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+      const m = d.meter_val  != null ? Number(d.meter_val)  : Number(A.meter_val)
+      const r = d.roll_count != null ? Number(d.roll_count) : Number(A.roll_count)
+      const eq = _calcExpectedQty(m, ph, Number(d.pok_count || 1), r, consts)
+      const sq = eq - Number(d.order_qty_r || 0)
+      if (sq < -0.001 && (!onlyDetailId || onlyDetailId === d.id)) shortLines.push({ d, A, eq, sq })
     }
-    const shortLines: any[] = shortDRows.results || []
-    if (!shortLines.length) return c.json({ success: true, candidates: [], message: '부족 라인 없음' })
+    if (!shortLines.length) return c.json({ success: true, items: [], additional: null, message: '부족 오더 없음' })
 
-    // 기준 조합 정보
-    const cRow: any = comboId
-      ? await db.prepare('SELECT * FROM pqs_sim_combo WHERE id=?').bind(comboId).first()
-      : await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq LIMIT 1').bind(pqsCode).first()
-    const consts    = _jsonParse(cRow?.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
-    const meterVal  = Number(cRow?.meter_val  || 7000)
-    const rollCount = Number(cRow?.roll_count || 1)
-    const bw        = Number(cRow?.basis_weight || 0)
-    const ptc       = cRow?.paper_type_code || ''
-
-    let unassigned: any[] = []
-    try {
-      let uSql = `SELECT o.*, m.paper_height FROM aps_orders o LEFT JOIN aps_materials m ON o.material_code = m.material_code WHERE o.status NOT IN ('CONFIRMED','CANCELLED') AND o.basis_weight=?`
-      const uBinds: any[] = [bw]
-      if (ptc) { uSql += ' AND o.paper_type_code=?'; uBinds.push(ptc) }
-      uSql += ' LIMIT 50'
-      const uRows = await db.prepare(uSql).bind(...uBinds).all()
-      unassigned = uRows.results || []
-    } catch { unassigned = [] }
-
-    const totalShortage = shortLines.reduce((s: number, d: any) => s + Math.abs(Number(d.shortage_qty||0)), 0)
-    const maxWidth  = 2200
-    const candidates: any[] = []
-    for (const ua of unassigned) {
-      const uaWidth = Number(ua.paper_width || 0)
-      const uaHeight= Number(ua.paper_height || 0)
-      const uaQty   = Number(ua.order_qty_r || 0)
-      const uaPok   = 1
-      if (!uaWidth || !uaHeight || !uaQty) continue
-      const baseWidth = Number(cRow?.jumbo_width || 0)
-      if (baseWidth + uaWidth > maxWidth) continue
-      const uaExpected = _calcExpectedQty(meterVal, uaHeight, uaPok, rollCount, consts)
-      const uaShortage = uaExpected - uaQty
-      const fulfilledQty = Math.min(uaExpected, totalShortage)
-      const fulfillRate  = totalShortage > 0 ? (fulfilledQty / totalShortage * 100) : 0
-      const newLoss      = (baseWidth+uaWidth) > 0 ? (1 - baseWidth/(baseWidth+uaWidth)) * 100 : Number(cRow?.loss_rate||0)
-      candidates.push({
-        orderId      : ua.order_id || ua.id,
-        sapOrderNo   : ua.sap_order_no || '',
-        sapItemNo    : ua.sap_item_no  || '',
-        customerName : ua.customer_name|| '',
-        paperWidth   : uaWidth,
-        paperHeight  : uaHeight,
-        orderQtyR    : uaQty,
-        pokCount     : uaPok,
-        expectedQty  : Math.round(uaExpected * 100) / 100,
-        shortageQty  : Math.round(uaShortage * 100) / 100,
-        newJumboWidth: baseWidth + uaWidth,
-        fulfillRate  : Math.round(fulfillRate * 100) / 100,
-        remainShortage: Math.max(0, totalShortage - fulfilledQty),
-        newLossRate  : Math.round(newLoss * 100) / 100,
-        priority     : fulfillRate * 100 - newLoss,
+    const items: any[] = []
+    const noCandRows: any[] = []
+    for (const s of shortLines) {
+      const res = _pqsRcbCandidates(s.d, s.A, combos, detsByCombo, rules, maxSurplusRate)
+      if (!res.candidates.length) noCandRows.push({ detail: s.d, expectedQty: s.eq, pokCount: s.d.pok_count, comboKey: s.A.combo_key })
+      items.push({
+        detailId: s.d.id, comboId: s.A.id, comboKey: s.A.combo_key,
+        sapOrderNo: s.d.sap_order_no, sapItemNo: s.d.sap_item_no, customerName: s.d.customer_name,
+        paperWidth: s.d.paper_width, paperHeight: s.d.paper_height, pokCount: s.d.pok_count,
+        orderQtyR: s.d.order_qty_r,
+        expectedQty: Math.round(s.eq * 100) / 100, shortageQty: Math.round(s.sq * 100) / 100,
+        candidates: res.candidates, rejected: res.candidates.length ? [] : res.rejected,
       })
     }
-    candidates.sort((a, b) => b.priority - a.priority)
-    return c.json({
-      success     : true,
-      totalShortage: Math.round(totalShortage * 100) / 100,
-      shortLines  : shortLines.map(_pqsDetailRow),
-      candidates  : candidates.slice(0, 3),
-    })
+    let additional: any = null
+    if (noCandRows.length) {
+      const matMap = await _pqsLoadMatInfo(db, noCandRows.map((x: any) => x.detail))
+      additional = _pqsBuildAdditional(noCandRows, matMap, 0)
+    }
+    return c.json({ success: true, maxSurplusRate, items, additional,
+                    status: hRow.status, note: '재조합은 같은 호기·평량·조합유형의 조합끼리만 가능합니다. 추가 필요 오더는 참고용이며 계산에 반영되지 않습니다.' })
   } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
 })
 
-// ─────────────────────────────────────────────────────────────
-// 11. 재조합 실행 (새 PQS 생성 — combo 구조 유지)
-// ─────────────────────────────────────────────────────────────
+// 재조합 실행 (같은 PQS 안에서 이동/교환) body: { type:'move'|'swap', detailId, targetComboId, swapDetailId? }
 app.post('/klean-aps-api/pqs/sims/:pqsCode/recombine', async (c) => {
   const db      = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   const pqsCode = c.req.param('pqsCode')
   try {
-    const body  = await c.req.json()
-    const now   = _pqsNow()
+    const body = await c.req.json()
+    const type = body.type === 'swap' ? 'swap' : 'move'
+    const detailId = Number(body.detailId), targetComboId = Number(body.targetComboId)
+    const swapDetailId = body.swapDetailId ? Number(body.swapDetailId) : null
+    if (!detailId || !targetComboId) return c.json({ success: false, message: '대상 오더/조합이 필요합니다.' }, 400)
+    if (type === 'swap' && !swapDetailId) return c.json({ success: false, message: '교환할 오더가 필요합니다.' }, 400)
+
     const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
     if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    if (hRow.status === 'CONFIRMED') return c.json({ success: false, message: '확정된 시뮬레이션은 변경할 수 없습니다.' }, 400)
 
-    const origCombos = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
-    const addedOrders: any[] = body.addedOrders || []
-    const targetComboId: number | null = body.comboId ? Number(body.comboId) : null
+    const { combos, details, detsByCombo, rules } = await _pqsRcbLoad(db, pqsCode)
+    const X = details.find((d: any) => d.id === detailId)
+    if (!X) return c.json({ success: false, message: '오더 라인을 찾을 수 없습니다.' }, 404)
+    const A = combos.find((x: any) => x.id === X.combo_id)
+    const B = combos.find((x: any) => x.id === targetComboId)
+    if (!A || !B || A.id === B.id) return c.json({ success: false, message: '대상 조합이 올바르지 않습니다.' }, 400)
+    const Y = swapDetailId ? details.find((d: any) => d.id === swapDetailId && d.combo_id === B.id) : null
+    if (type === 'swap' && !Y) return c.json({ success: false, message: '교환 대상 오더가 대상 조합에 없습니다.' }, 400)
 
-    const dateStr = now.substring(0,10).replace(/-/g,'')
-    const cntRow: any = await db.prepare('SELECT COUNT(*) as cnt FROM pqs_sim_header WHERE pqs_code LIKE ?').bind(`PQS-${dateStr}-%`).first()
-    const seq2 = String(((cntRow?.cnt as number)||0) + 1).padStart(4,'0')
-    const newPqsCode = `PQS-${dateStr}-${seq2}`
-
-    // 헤더 INSERT
-    await db.prepare(`
-      INSERT INTO pqs_sim_header
-        (pqs_code, sim_code, combo_type, status, is_recombo, parent_pqs_code,
-         combo_count, order_count, total_expected_qty, total_order_qty, total_shortage,
-         shortage_count, surplus_count, exact_count, note,
-         created_by, created_at, confirmed_at, updated_at)
-      VALUES (?,?,?,?,?,?,  0,0,0,0,0, 0,0,0,'재조합', ?,?,NULL,?)
-    `).bind(
-      newPqsCode, hRow.sim_code, hRow.combo_type, 'DRAFT', 1, pqsCode,
-      '사용자', now, now
-    ).run()
-
-    // 기존 조합 복사
-    let newGlobalSeq = 0
-    for (const origC of (origCombos.results||[]) as any[]) {
-      const consts  = _jsonParse(origC.formula_constants, {})
-      const origD   = await db.prepare(
-        'SELECT * FROM pqs_sim_detail WHERE combo_id=? ORDER BY seq_no'
-      ).bind(origC.id).all()
-
-      const comboRes = await db.prepare(`
-        INSERT INTO pqs_sim_combo
-          (pqs_code, combo_key, detail_code, combo_seq, combo_type,
-           machine_no, basis_weight, paper_type_code, jumbo_width, loss_rate, pok_count,
-           order_count, meter_val, roll_count, meter_auto, roll_count_auto,
-           is_manual_meter, is_manual_roll,
-           formula_id, formula_version, formula_constants,
-           total_expected_qty, total_order_qty, total_shortage,
-           shortage_count, surplus_count, exact_count, note,
-           created_at, updated_at)
-        VALUES (?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?,?, 0,0,0, 0,0,0,'재조합', ?,?)
-      `).bind(
-        newPqsCode, origC.combo_key, origC.detail_code, origC.combo_seq, origC.combo_type,
-        origC.machine_no, origC.basis_weight, origC.paper_type_code,
-        origC.jumbo_width, origC.loss_rate, origC.pok_count,
-        (origD.results||[]).length + (origC.id === targetComboId ? addedOrders.length : 0),
-        origC.meter_val, origC.roll_count, origC.meter_auto, origC.roll_count_auto,
-        origC.is_manual_meter, origC.is_manual_roll,
-        origC.formula_id, origC.formula_version, origC.formula_constants,
-        now, now
-      ).run()
-      const newComboId = comboRes.meta.last_row_id as number
-
-      const detStmts: any[] = []
-      for (const d of (origD.results||[]) as any[]) {
-        newGlobalSeq++
-        detStmts.push(db.prepare(`
-          INSERT INTO pqs_sim_detail
-            (pqs_code, combo_id, seon_code, seq_no, sap_order_no, sap_item_no, customer_name,
-             paper_width, real_width, paper_height, order_qty_r, pok_count, unit, paper_type_code,
-             meter_val, roll_count, is_individual,
-             sheets_per_unit, expected_qty, shortage_qty, judgment,
-             width_mismatch, width_expected, formula_id, formula_constants, formula_version,
-             note, created_at, updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        `).bind(
-          newPqsCode, newComboId, d.seon_code, newGlobalSeq,
-          d.sap_order_no, d.sap_item_no, d.customer_name,
-          d.paper_width, d.real_width, d.paper_height, d.order_qty_r,
-          d.pok_count, d.unit, d.paper_type_code,
-          d.meter_val, d.roll_count, d.is_individual,
-          d.sheets_per_unit, d.expected_qty, d.shortage_qty, d.judgment,
-          d.width_mismatch, d.width_expected,
-          d.formula_id, d.formula_constants, d.formula_version,
-          '재조합', now, now
-        ))
-      }
-
-      // 추가 오더 (해당 조합에만)
-      if (origC.id === targetComboId) {
-        for (const ao of addedOrders) {
-          newGlobalSeq++
-          const ph = Number(ao.paperHeight || 0)
-          const pk = Number(ao.pokCount || 1)
-          const oqr= Number(ao.orderQtyR || 0)
-          const mV = Number(origC.meter_val)
-          const rC = Number(origC.roll_count)
-          const mimiMm = Number(consts?.mimi_mm||30)
-          const expRW = pk<=1 ? Number(ao.paperWidth||0) : Number(ao.paperWidth||0)*pk+mimiMm
-          let sheets = null, eq = null, sq = null, jg = 'exact'
-          if (ph > 0) {
-            sheets = mV * Number(consts?.mm_per_m||1000) / ph
-            eq = _calcExpectedQty(mV, ph, pk, rC, consts)
-            sq = eq - oqr
-            jg = _pqsJudgment(sq)
-          }
-          detStmts.push(db.prepare(`
-            INSERT INTO pqs_sim_detail
-              (pqs_code, combo_id, seon_code, seq_no, sap_order_no, sap_item_no, customer_name,
-               paper_width, real_width, paper_height, order_qty_r, pok_count, unit, paper_type_code,
-               meter_val, roll_count, is_individual,
-               sheets_per_unit, expected_qty, shortage_qty, judgment,
-               width_mismatch, width_expected, formula_id, formula_constants, formula_version,
-               note, created_at, updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,0,?,?,?,?,0,?,?,?,?,?,?,?)
-          `).bind(
-            newPqsCode, newComboId, origC.combo_key, newGlobalSeq,
-            ao.sapOrderNo||'', ao.sapItemNo||'', ao.customerName||'',
-            ao.paperWidth||0, expRW, ph, oqr, pk, ao.unit||'R', ao.paperTypeCode||'',
-            sheets, eq, sq, jg, expRW,
-            origC.formula_id, origC.formula_constants, origC.formula_version,
-            '재조합 추가', now, now
-          ))
-        }
-      }
-      if (detStmts.length > 0) await db.batch(detStmts)
-      await _pqsUpdateComboStats(db, newComboId, Number(origC.meter_val), Number(origC.roll_count), consts)
+    // 서버에서 후보 조건 재검증 (같은 호기/평량/조합유형/지종 + 기계 제약)
+    if (String(A.machine_no) !== String(B.machine_no) || Number(A.basis_weight) !== Number(B.basis_weight) ||
+        (A.combo_type || '') !== (B.combo_type || '') ||
+        (A.paper_type_code && B.paper_type_code && A.paper_type_code !== B.paper_type_code)) {
+      return c.json({ success: false, message: '호기·평량·조합유형이 같은 조합끼리만 재조합할 수 있습니다.' }, 400)
     }
-    await _pqsUpdateHeaderStats(db, newPqsCode, 0, 0, {})
+    const rule = rules[String(A.machine_no)]
+    const bw = Number(A.basis_weight || 0)
+    const aDets = detsByCombo.get(A.id) || [], bDets = detsByCombo.get(B.id) || []
+    const aNew = [...aDets.filter((d: any) => d.id !== X.id), ...(Y ? [_pqsRcbAsMoved(Y)] : [])]
+    const bNew = [...bDets.filter((d: any) => !Y || d.id !== Y.id), _pqsRcbAsMoved(X)]
+    const jA0 = _pqsRcbEvalCombo(A, aDets, rule, {}).jumbo, jB0 = _pqsRcbEvalCombo(B, bDets, rule, {}).jumbo
+    const ca = _pqsRcbCheck(aNew, rule, bw, jA0), cb = _pqsRcbCheck(bNew, rule, bw, jB0)
+    if (!ca.ok) return c.json({ success: false, message: '원 조합 제약 위반: ' + ca.reason }, 400)
+    if (!cb.ok) return c.json({ success: false, message: '대상 조합 제약 위반: ' + cb.reason }, 400)
 
-    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(newPqsCode).first()
-    const newC = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(newPqsCode).all()
-    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(newPqsCode).all()
+    const now = _pqsNow()
+    const stmts: any[] = []
+    const moveStmt = (d: any, toCombo: any, fromCombo: any, label: string) => {
+      stmts.push(db.prepare(
+        `UPDATE pqs_sim_detail SET combo_id=?, seon_code=?, meter_val=NULL, roll_count=NULL, is_individual=0, note=?, updated_at=? WHERE id=?`
+      ).bind(toCombo.id, toCombo.combo_key, label, now, d.id))
+      stmts.push(db.prepare(`
+        INSERT INTO pqs_var_history
+          (pqs_code, combo_id, detail_id, field_name, old_val, new_val, auto_suggested,
+           modified_by, modified_at, reason, judgment_before, judgment_after)
+        VALUES (?,?,?,'combo_move',?,?,NULL, '사용자',?,?,?,NULL)
+      `).bind(pqsCode, toCombo.id, d.id, Number(fromCombo.combo_seq || 0), Number(toCombo.combo_seq || 0), now,
+              label, d.judgment || null))
+    }
+    const sapLabel = (d: any) => (d.sap_order_no || '') + (d.sap_item_no ? '-' + d.sap_item_no : '')
+    moveStmt(X, B, A, '재조합 ' + (type === 'swap' ? '교환' : '이동') + ': ' + sapLabel(X) + ' ' + A.combo_key + ' → ' + B.combo_key)
+    if (Y) moveStmt(Y, A, B, '재조합 교환: ' + sapLabel(Y) + ' ' + B.combo_key + ' → ' + A.combo_key)
+    await db.batch(stmts)
+
+    // 양쪽 조합의 지폭/Loss/실지폭 갱신 후 통계 재계산
+    for (const cb2 of [A, B]) {
+      const dRes = await db.prepare('SELECT * FROM pqs_sim_detail WHERE combo_id=? ORDER BY seq_no').bind(cb2.id).all()
+      const ds: any[] = dRes.results || []
+      const mimi = Number(rule?.mimi ?? 30)
+      const jumbo = ds.reduce((s: number, d: any) => s + _pqsRcbUnitWidth(d, mimi), 0)
+      const maxW = _pqsRcbMaxW(rule, bw)
+      const loss = maxW ? Math.round((maxW - jumbo) / maxW * 10000) / 100 : Number(cb2.loss_rate || 0)
+      const up: any[] = [db.prepare('UPDATE pqs_sim_combo SET jumbo_width=?, loss_rate=?, updated_at=? WHERE id=?').bind(jumbo, loss, now, cb2.id)]
+      for (const d of ds) {
+        const exp = _pqsRcbUnitWidth(d, mimi)
+        up.push(db.prepare('UPDATE pqs_sim_detail SET real_width=?, width_expected=?, width_mismatch=? WHERE id=?')
+          .bind(jumbo, exp, jumbo > 0 && Math.abs(jumbo - exp) > 1 ? 1 : 0, d.id))
+      }
+      await db.batch(up)
+      const consts = _jsonParse(cb2.formula_constants, { reams_per_unit: 500, mm_per_m: 1000 })
+      await _pqsUpdateComboStats(db, cb2.id, Number(cb2.meter_val), Number(cb2.roll_count), consts)
+    }
+    await db.prepare('UPDATE pqs_sim_header SET is_recombo=1, updated_at=? WHERE pqs_code=?').bind(now, pqsCode).run()
+    await _pqsUpdateHeaderStats(db, pqsCode, 0, 0, {})
+
+    const newH = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    const newC = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
+    const newD = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(pqsCode).all()
     return c.json({
-      success    : true,
-      newPqsCode,
-      header     : _pqsHeaderRow(newH),
-      combos     : (newC.results||[]).map(_pqsComboRow),
-      details    : (newD.results||[]).map(_pqsDetailRow),
-      originCode : pqsCode,
+      success: true,
+      message: type === 'swap' ? '오더를 교환했습니다.' : '오더를 이동했습니다.',
+      header : _pqsHeaderRow(newH),
+      combos : (newC.results||[]).map(_pqsComboRow),
+      details: (newD.results||[]).map(_pqsDetailRow),
     })
   } catch(e:any) { return c.json({ success: false, message: e.message }, 500) }
 })
@@ -12279,25 +12365,23 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:820px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
     <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
       <i class="fas fa-random" style="color:#fbbf24;"></i>
-      <b style="color:var(--text);">재조합 후보 제안</b>
+      <b style="color:var(--text);">재조합 (같은 시뮬레이션 내 오더 이동/교환)</b>
       <span id="pqs-recombine-info" style="font-size:11px;color:var(--text-faint);"></span>
       <div style="flex:1;"></div>
       <button onclick="pqsCloseRecombine()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
     </div>
-    <div style="padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-faint);">
+    <div style="padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text-faint);line-height:1.6;">
       <i class="fas fa-info-circle" style="color:#fbbf24;"></i>
-      목표: <b style="color:#fbbf24;">①부족분 충족 최대화</b> → <b style="color:#34d399;">②Loss율 최소화</b> → <b style="color:#60a5fa;">③잔여부족 최소화</b>
+      부족 오더를 <b style="color:#fbbf24;">같은 시뮬레이션 안의 다른 조합으로 이동/교환</b>합니다. 같은 호기·평량·조합유형이고 기계 제약(최대/최소 지폭·최대 폭수·4폭 조건)을 만족하는 경우만 후보로 표시됩니다.
+      후보가 없거나 재조합 후에도 부족하면 <b style="color:#f87171;">추가 필요 오더</b>(SAP 추가 작성, 계산 미반영)로 안내합니다.
     </div>
     <div id="pqs-recombine-candidates" style="flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:8px;">
       <div class="empty-state" style="padding:40px;">로딩 중...</div>
     </div>
     <div style="padding:10px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;">
-      <span id="pqs-recombine-sel-info" style="font-size:12px;color:var(--text-faint);">후보를 선택하세요</span>
+      <span id="pqs-recombine-sel-info" style="font-size:11px;color:var(--text-faint);">이동/교환 후에는 대상 조합의 공통 미터수×롤수로 다시 계산됩니다. 수정이력에 기록됩니다.</span>
       <div style="flex:1;"></div>
-      <button id="pqs-recombine-exec-btn" onclick="pqsExecRecombine()" disabled style="padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:none;background:#374151;color:#9ca3af;cursor:not-allowed;">
-        <i class="fas fa-random"></i> 재조합 실행
-      </button>
-      <button onclick="pqsCloseRecombine()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">취소</button>
+      <button onclick="pqsCloseRecombine()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">닫기</button>
     </div>
   </div>
 </div>

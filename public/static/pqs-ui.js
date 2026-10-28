@@ -887,7 +887,7 @@ async function pqsOpenHistory() {
   if (!tbody) return
   if (!hist.length) { tbody.innerHTML='<tr><td colspan="8" class="empty-state">수정 이력 없음</td></tr>'; return }
   tbody.innerHTML = hist.map((r) => {
-    const fLabel = r.fieldName === 'meter_val' ? '미터수(m)' : r.fieldName === 'roll_count' ? '반영롤수' : r.fieldName
+    const fLabel = r.fieldName === 'meter_val' ? '미터수(m)' : r.fieldName === 'roll_count' ? '반영롤수' : r.fieldName === 'combo_move' ? '조합 이동(조합#)' : r.fieldName
     const comboLabel = r.comboId ? '조합#' + r.comboId : '-'
     const targetLabel = r.detailId ? '라인#' + r.detailId : comboLabel + ' 공통'
     const bf = {shortage:'부족',surplus:'잉여',exact:'일치'}[r.judgmentBefore]||r.judgmentBefore||'-'
@@ -989,76 +989,110 @@ async function pqsCreateFromSelected() {
   }
 }
 
-// ── 재조합 모달 ────────────────────────────────────────────
-var _pqsSelectedCandidate = null
+// ── 재조합 모달 (같은 시뮬레이션 안에서 오더 이동/교환) ─────────────
+var _pqsRcbData = null
+function _pqsRcbSide(label, s) {
+  var c = function(n) { return n > 0 ? '#f87171' : '#34d399' }
+  return '<div style="flex:1;min-width:230px;padding:6px 8px;border-radius:6px;background:#ffffff08;">' +
+    '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px;">' + label + ' <b style="color:var(--text);">' + _escHtml(s.comboKey) + '</b></div>' +
+    '<div style="font-size:11px;">지폭 ' + Number(s.jumboBefore).toLocaleString() + ' → <b>' + Number(s.jumboAfter).toLocaleString() + 'mm</b></div>' +
+    '<div style="font-size:11px;">부족 ' + s.shortCntBefore + '건/' + Number(s.shortSumBefore).toFixed(2) + 'R → <b style="color:' + c(s.shortCntAfter) + ';">' +
+    s.shortCntAfter + '건/' + Number(s.shortSumAfter).toFixed(2) + 'R</b></div>' +
+    '<div style="font-size:10px;color:var(--text-faint);">잉여율 ' + Number(s.surplusRateAfter).toFixed(2) + '%</div></div>'
+}
+function _pqsRcbCandHtml(itIdx, cIdx, cd) {
+  var typeLbl = cd.type === 'swap' ? '교환' : '이동'
+  var typeCol = cd.type === 'swap' ? '#a78bfa' : '#38bdf8'
+  var swapTxt = cd.swapOrder
+    ? '<div style="font-size:11px;color:var(--text-muted);margin:4px 0;">맞교환 오더: <b style="color:var(--text);">' + _escHtml(cd.swapOrder.sapOrderNo || '') + '-' + _escHtml(cd.swapOrder.sapItemNo || '') +
+      '</b> · ' + _escHtml(cd.swapOrder.customerName || '') + ' · ' + Number(cd.swapOrder.paperWidth || 0).toLocaleString() + 'mm · ' + Number(cd.swapOrder.orderQtyR || 0).toFixed(2) + 'R</div>'
+    : ''
+  var warn = cd.overSurplus ? '<span style="font-size:10px;padding:1px 6px;border-radius:8px;background:#3b1d1d;color:#f87171;border:1px solid #f8717155;">잉여율 상한 초과</span>' : ''
+  var a = cd.thisAfter || {}
+  return '<div style="padding:10px 12px;border-radius:8px;border:1.5px solid var(--border);margin-top:6px;">' +
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+    '<span style="font-size:11px;font-weight:800;padding:1px 8px;border-radius:8px;border:1px solid ' + typeCol + '66;color:' + typeCol + ';">' + typeLbl + '</span>' +
+    '<b style="color:#fbbf24;">→ ' + _escHtml(cd.targetComboKey) + '</b>' + warn +
+    '<span style="font-size:11px;color:var(--text-faint);">전체 부족 ' + cd.shortCntBefore + '건/' + Number(cd.totalShortBefore).toFixed(2) + 'R → <b style="color:' +
+    (cd.shortCntAfter > 0 ? '#f87171' : '#34d399') + ';">' + cd.shortCntAfter + '건/' + Number(cd.totalShortAfter).toFixed(2) + 'R</b></span>' +
+    '<div style="flex:1;"></div>' +
+    '<button onclick="pqsExecRecombine(' + itIdx + ',' + cIdx + ')" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:6px;border:none;background:#fbbf24;color:#000;cursor:pointer;">' +
+    '<i class="fas fa-random"></i> ' + typeLbl + ' 실행</button></div>' +
+    swapTxt +
+    '<div style="font-size:11px;margin:4px 0;color:var(--text-muted);">이 오더 이동 후: 예상 <b>' + Number(a.expectedQty || 0).toFixed(2) + 'R</b> / 과부족 <b style="color:' +
+    ((a.shortageQty || 0) < -0.001 ? '#f87171' : '#34d399') + ';">' + (a.shortageQty > 0 ? '+' : '') + Number(a.shortageQty || 0).toFixed(2) + 'R</b></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + _pqsRcbSide('원 조합', cd.source) + _pqsRcbSide('대상 조합', cd.target) + '</div></div>'
+}
 async function pqsOpenRecombine() {
   const modal = document.getElementById('pqs-recombine-modal')
   if (modal) modal.style.display='flex'
-  _pqsSelectedCandidate = null
+  _pqsRcbData = null
   const candDiv = document.getElementById('pqs-recombine-candidates')
   const infoEl  = document.getElementById('pqs-recombine-info')
-  if (candDiv) candDiv.innerHTML='<div class="empty-state" style="padding:40px;">로딩 중...</div>'
+  if (candDiv) candDiv.innerHTML='<div class="empty-state" style="padding:40px;">조회 중...</div>'
   try {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/recombine-candidates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' })
     const data = await res.json()
-    if (!data.success) { if(candDiv) candDiv.innerHTML='<div class="empty-state">조회 실패: '+data.message+'</div>'; return }
-    if (infoEl) infoEl.textContent = '총 부족량: ' + (data.totalShortage||0).toFixed(2) + ' R'
-    if (!data.candidates?.length) {
-      if (candDiv) candDiv.innerHTML='<div class="empty-state" style="padding:40px;"><i class="fas fa-info-circle"></i> 미배치 오더 후보가 없습니다.</div>'
+    if (!data.success) { if(candDiv) candDiv.innerHTML='<div class="empty-state">조회 실패: '+_escHtml(data.message||'')+'</div>'; return }
+    _pqsRcbData = data
+    const items = data.items || []
+    if (infoEl) infoEl.textContent = '부족 오더 ' + items.length + '건'
+    if (!items.length) {
+      if (candDiv) candDiv.innerHTML='<div class="empty-state" style="padding:40px;"><i class="fas fa-check-circle" style="color:#34d399;"></i> 부족 오더가 없습니다.</div>'
       return
     }
-    if (candDiv) candDiv.innerHTML = data.candidates.map((c, i) => `
-      <div onclick="pqsSelectCandidate(${i})" id="pqs-cand-${i}"
-        style="padding:12px 14px;border-radius:8px;border:1.5px solid var(--border);cursor:pointer;transition:border-color .15s;"
-        onmouseenter="this.style.borderColor='#fbbf24'" onmouseleave="if(_pqsSelectedCandidate!==${i})this.style.borderColor='var(--border)'">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
-          <b style="color:#fbbf24;">후보 ${i+1}</b>
-          <span style="font-size:11px;padding:1px 8px;border-radius:8px;background:#292100;color:#fbbf24;border:1px solid #d9770655;">충족률 ${c.fulfillRate.toFixed(1)}%</span>
-          <span style="font-size:11px;padding:1px 8px;border-radius:8px;background:#1e3a5f;color:#60a5fa;border:1px solid #3b82f655;">Loss ${c.newLossRate.toFixed(2)}%</span>
-        </div>
-        <div style="display:flex;gap:14px;font-size:11px;color:var(--text-faint);flex-wrap:wrap;">
-          <span>오더: <b style="color:var(--text);">${c.sapOrderNo||''} ${c.sapItemNo||''}</b></span>
-          <span>납품처: <b style="color:var(--text);">${c.customerName||''}</b></span>
-          <span>지폭: <b style="color:var(--text);">${(c.paperWidth||0).toLocaleString()}mm</b></span>
-          <span>오더수량: <b style="color:var(--text);">${(c.orderQtyR||0).toFixed(2)}R</b></span>
-          <span>예상수량: <b style="color:#38bdf8;">${(c.expectedQty||0).toFixed(2)}R</b></span>
-        </div>
-      </div>
-    `).join('')
-  } catch(e) { if(candDiv) candDiv.innerHTML='<div class="empty-state">오류: '+e.message+'</div>' }
-}
-function pqsSelectCandidate(idx) {
-  _pqsSelectedCandidate = idx
-  document.querySelectorAll('[id^="pqs-cand-"]').forEach((el, i) => {
-    el.style.borderColor = i === idx ? '#fbbf24' : 'var(--border)'
-  })
-  const execBtn = document.getElementById('pqs-recombine-exec-btn')
-  const selInfo = document.getElementById('pqs-recombine-sel-info')
-  if (execBtn) { execBtn.disabled=false; execBtn.style.background='#fbbf24'; execBtn.style.color='#000'; execBtn.style.cursor='pointer' }
-  if (selInfo) selInfo.textContent = '후보 ' + (idx+1) + ' 선택됨'
+    var html = items.map(function(it, i) {
+      var head = '<div style="padding:10px 12px;border-radius:8px;background:#1a1405;border:1px solid #f59e0b44;">' +
+        '<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;align-items:center;">' +
+        '<b style="color:#fbbf24;">' + _escHtml(it.sapOrderNo || '') + '-' + _escHtml(it.sapItemNo || '') + '</b>' +
+        '<span style="color:var(--text-faint);">' + _escHtml(it.comboKey || '') + '</span>' +
+        '<span>' + _escHtml(it.customerName || '') + '</span>' +
+        '<span>지폭 <b>' + Number(it.paperWidth || 0).toLocaleString() + 'mm</b>' + (it.pokCount > 1 ? ' ×' + it.pokCount + '폭' : '') + '</span>' +
+        '<span>오더 <b>' + Number(it.orderQtyR || 0).toFixed(2) + 'R</b></span>' +
+        '<span>예상 <b style="color:#38bdf8;">' + Number(it.expectedQty || 0).toFixed(2) + 'R</b></span>' +
+        '<span style="color:#f87171;font-weight:700;">부족 ' + Math.abs(it.shortageQty || 0).toFixed(2) + 'R</span></div>'
+      if (it.candidates && it.candidates.length) {
+        head += it.candidates.map(function(cd, j) { return _pqsRcbCandHtml(i, j, cd) }).join('')
+      } else {
+        head += '<div style="margin-top:8px;padding:8px 10px;border-radius:6px;background:#2a1111;border:1px solid #f8717144;font-size:11px;color:#fca5a5;">' +
+          '<b>재조합 후보 없음</b> — 같은 호기·평량·조합유형의 다른 조합으로 옮겨도 부족이 줄지 않거나 기계 제약을 만족하지 못합니다. 아래 \'추가 필요 오더\'를 SAP에서 작성하세요.' +
+          ((it.rejected && it.rejected.length) ? '<div style="margin-top:4px;color:var(--text-faint);">제약으로 제외된 사유: ' + it.rejected.map(_escHtml).join(' / ') + '</div>' : '') +
+          '</div>'
+      }
+      return head + '</div>'
+    }).join('')
+    if (data.additional && data.additional.items && data.additional.items.length) {
+      html += '<div style="border-radius:8px;overflow:hidden;border:1px solid #f8717144;">' + _pqsAdditionalHtml(data.additional) + '</div>'
+    }
+    if (candDiv) candDiv.innerHTML = html
+  } catch(e) { if(candDiv) candDiv.innerHTML='<div class="empty-state">오류: '+_escHtml(e.message)+'</div>' }
 }
 function pqsCloseRecombine() {
   const modal = document.getElementById('pqs-recombine-modal')
   if (modal) modal.style.display='none'
-  _pqsSelectedCandidate = null
+  _pqsRcbData = null
 }
-async function pqsExecRecombine() {
-  if (_pqsSelectedCandidate === null) { toast('후보를 선택하세요', 'err'); return }
+async function pqsExecRecombine(itIdx, cIdx) {
+  const it = _pqsRcbData && _pqsRcbData.items && _pqsRcbData.items[itIdx]
+  const cd = it && it.candidates && it.candidates[cIdx]
+  if (!it || !cd) { toast('후보 데이터 없음', 'err'); return }
+  const msg = (cd.type === 'swap' ? '교환' : '이동') + ': ' + (it.sapOrderNo || '') + '-' + (it.sapItemNo || '') +
+    ' [' + it.comboKey + ' → ' + cd.targetComboKey + ']' +
+    (cd.swapOrder ? '\n맞교환 오더: ' + (cd.swapOrder.sapOrderNo || '') + '-' + (cd.swapOrder.sapItemNo || '') : '') +
+    '\n\n실행하시겠습니까? (대상 조합의 미터수×롤수로 다시 계산됩니다)'
+  if (!confirm(msg)) return
   try {
-    const res2  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/recombine-candidates', { method: 'POST', headers: {'Content-Type':'application/json'}, body: '{}' })
-    const data2 = await res2.json()
-    const selected = data2.candidates?.[_pqsSelectedCandidate]
-    if (!selected) { toast('후보 데이터 없음', 'err'); return }
-    const res3 = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/recombine', {
+    const res = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/recombine', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ addedOrders: [{ ...selected }] })
+      body: JSON.stringify({ type: cd.type, detailId: it.detailId, targetComboId: cd.targetComboId, swapDetailId: cd.swapDetailId })
     })
-    const data3 = await res3.json()
-    if (!data3.success) { toast('재조합 실패: ' + data3.message, 'err'); return }
-    toast('[' + data3.newPqsCode + '] 재조합 생성 완료!', 'ok')
-    pqsCloseRecombine()
-    await pqsLoadSims()
-    pqsOpenEdit(data3.newPqsCode)
+    const data = await res.json()
+    if (!data.success) { toast('재조합 실패: ' + data.message, 'err'); return }
+    _pqsCurrentData = { ...(_pqsCurrentData || {}), header: data.header, combos: data.combos, details: data.details }
+    pqsPopulateEditPanel(_pqsCurrentData)
+    toast(data.message || '재조합 완료', 'ok')
+    await pqsRefreshEditPanel()
+    await pqsOpenRecombine()
   } catch(e) { toast('오류: ' + e.message, 'err') }
 }
 
