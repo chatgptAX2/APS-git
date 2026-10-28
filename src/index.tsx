@@ -6534,12 +6534,9 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
               // 1순위: 부족 건수 최소 → 2순위: 부족량 최소 → 3순위: 잉여량 최소
               score = shortCnt * 1e9 + shortageSum * 1000 + surplusSum
             } else {
-              // min_loss:
-              //   1순위: 부족 건수 최소 (shortCnt × 1e9)
-              //   2순위: 가중치 기반 부족/잉여 Loss 최소 (총 오더수량 정규화)
-              //   - shortageW 는 부족 페널티 (기본 2.0), surplusW 는 잉여 페널티 (기본 1.0)
-              const lossScore = (shortageSum / normBase) * shortageW + (surplusSum / normBase) * surplusW
-              score = shortCnt * 1e9 + lossScore
+              // min_loss: 순수 가중 Loss 최소 (부족 건수 우선순위 없음)
+              //   Loss = (부족합 × shortageW + 잉여합 × surplusW) / 총 오더수량
+              score = (shortageSum * shortageW + surplusSum * surplusW) / normBase
             }
 
             if (score < bestScore) {
@@ -6556,44 +6553,34 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       }
 
       // ── 상위 후보 5개 수집 (LLM 설명용) ─────────────────────
-      const topCandidates: any[] = []
-      let top5Score = Infinity
-      for (const mV of meterSteps.slice(0, 20)) {
-        for (const rC of rollCounts) {
-          const pokCombo = bestResult.pokCombo
-          let shortageSum = 0, surplusSum = 0
-          for (let i = 0; i < nAct; i++) {
-            const d   = activeDetails[i]
-            const ph  = Number(d.paper_height)
-            const pk  = pokCombo[i]
-            const oqr = Number(d.order_qty_r || 0)
-            const m   = d.meter_val  != null ? Number(d.meter_val)  : mV
-            const r   = d.roll_count != null ? Number(d.roll_count) : rC
-            if (!ph) continue
-            const eq = (m * mmPerM / ph / rpu) * pk * r
-            const sq = eq - oqr
-            if (sq < -0.001) shortageSum += Math.abs(sq)
-            else if (sq > 0.001) surplusSum += sq
-          }
-          // top5용 부족 건수(정확히 계산)
-          let shortCntTop = 0
-          for (let i = 0; i < nAct; i++) {
-            const d = activeDetails[i]; const ph = Number(d.paper_height); const pk = pokCombo[i]
-            const oqr = Number(d.order_qty_r || 0)
-            const m = d.meter_val != null ? Number(d.meter_val) : mV
-            const r = d.roll_count != null ? Number(d.roll_count) : rC
-            if (!ph) continue
-            const eq = (m * mmPerM / ph / rpu) * pk * r
-            if (eq - oqr < -0.001) shortCntTop++
-          }
-          const s = mode === 'no_shortage'
-            ? (shortCntTop * 1e9 + shortageSum * 1000 + surplusSum)
-            : (shortCntTop * 1e9 + (shortageSum / normBase) * shortageW + (surplusSum / normBase) * surplusW)
-          if (topCandidates.length < 5) {
-            topCandidates.push({ meterVal: mV, rollCount: rC, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*100)/100 })
+      // 최적 pokCombo 기준, 전체 미터수 × 롤수에서 실제 score 상위 5개
+      const _allCands: any[] = []
+      {
+        const pokCombo = bestResult.pokCombo
+        for (const mV of meterSteps) {
+          for (const rC of rollCounts) {
+            let shortageSum = 0, surplusSum = 0, shortCntTop = 0
+            for (let i = 0; i < nAct; i++) {
+              const d   = activeDetails[i]
+              const ph  = Number(d.paper_height)
+              const pk  = pokCombo[i]
+              const oqr = Number(d.order_qty_r || 0)
+              const m   = d.meter_val  != null ? Number(d.meter_val)  : mV
+              const r   = d.roll_count != null ? Number(d.roll_count) : rC
+              if (!ph) continue
+              const sq = (m * mmPerM / ph / rpu) * pk * r - oqr
+              if (sq < -0.001) { shortageSum += Math.abs(sq); shortCntTop++ }
+              else if (sq > 0.001) surplusSum += sq
+            }
+            const s = mode === 'no_shortage'
+              ? (shortCntTop * 1e9 + shortageSum * 1000 + surplusSum)
+              : ((shortageSum * shortageW + surplusSum * surplusW) / normBase)
+            _allCands.push({ meterVal: mV, rollCount: rC, shortageCount: shortCntTop, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*10000)/10000 })
           }
         }
       }
+      _allCands.sort((a: any, b: any) => a.score - b.score)
+      const topCandidates: any[] = _allCands.slice(0, 5)
 
       results.push({
         comboId,
@@ -6645,10 +6632,13 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
           '최적화 결과:',
           ...summaryLines,
           '',
+          '가중치: 부족 x' + shortageW + ', 잉여 x' + surplusW + ' (Loss = 부족합*부족가중치 + 잉여합*잉여가중치)',
+          '',
           '다음 항목을 포함해 3~5문장으로 설명하세요:',
-          '1. 선택된 미터수/롤수/폭수가 왜 최적인지',
-          '2. 부족 또는 잉여가 남는다면 그 이유',
+          '1. 선택된 미터수/롤수/폭수의 부족·잉여 수치 요약',
+          '2. 부족/잉여가 남는 이유 (아래 제공된 수치와 지장/수량 관계만으로 설명)',
           '3. 추가 개선 여지가 있다면 한 줄 제안',
+          '주의: 제공되지 않은 사유(올림 처리, 재단 여유 등)를 추측해서 쓰지 말 것. 수치로 확인되지 않으면 쓰지 말 것.',
           '답변은 한국어로, 간결하고 실용적으로.'
         ]
         const promptText = promptLines.join(NL)
