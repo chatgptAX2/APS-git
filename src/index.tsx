@@ -3490,10 +3490,7 @@ app.delete('/klean-aps-api/sim-sessions/:code', async (c) => {
     })
 
     // ② 연결된 PQS 시뮬레이션(DRAFT/SAVED) 목록 조회 (확정 전 단계만 삭제)
-    const pqsRows = await db.prepare(
-      "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED')"
-    ).bind(code).all()
-    const pqsCodes: string[] = (pqsRows.results || []).map((r: any) => r.pqs_code)
+    const pqsCodes: string[] = await _pqsCodesBySim(db, code)
 
     // ③ 레코드 삭제 (PQS cascade → aps_sim 디테일 → 헤더 순서로 batch)
     const deleteStmts: any[] = []
@@ -3565,10 +3562,7 @@ app.delete('/klean-aps-api/sim-sessions/:code/details/:id', async (c) => {
 
     // 남은 조합이 없으면 세션 헤더도 삭제 + 연결 PQS cascade 삭제
     if (remainingCount === 0) {
-      const pqsRows2 = await db.prepare(
-        "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED')"
-      ).bind(code).all()
-      const pqsCodes2: string[] = (pqsRows2.results || []).map((r: any) => r.pqs_code)
+      const pqsCodes2: string[] = await _pqsCodesBySim(db, code)
       const finalStmts: any[] = []
       for (const pc of pqsCodes2) {
         finalStmts.push(db.prepare('DELETE FROM pqs_var_history WHERE pqs_code=?').bind(pc))
@@ -5075,6 +5069,19 @@ function _pqsFormulaRow(r: any) {
   }
 }
 
+// 지폭조합 세션(sim_code)을 참조하는 진행중(DRAFT/SAVED) PQS 코드 목록
+// (병합 PQS: 조합 sim_code / 헤더 sim_code·sim_codes 모두 확인)
+async function _pqsCodesBySim(db: D1Database, simCode: string): Promise<string[]> {
+  const rs = await db.prepare(
+    `SELECT h.pqs_code FROM pqs_sim_header h
+      WHERE h.status IN ('DRAFT','SAVED')
+        AND ( h.sim_code = ?1
+              OR (',' || h.sim_codes || ',') LIKE '%,' || ?1 || ',%'
+              OR EXISTS (SELECT 1 FROM pqs_sim_combo c WHERE c.pqs_code = h.pqs_code AND c.sim_code = ?1) )`
+  ).bind(simCode).all()
+  return (rs.results || []).map((r: any) => r.pqs_code)
+}
+
 // 헤더 행 → 응답 객체 (확정 건 단위 — 변수 없음)
 function _pqsHeaderRow(r: any) {
   if (!r) return null
@@ -5082,6 +5089,7 @@ function _pqsHeaderRow(r: any) {
     id             : r.id,
     pqsCode        : r.pqs_code,
     simCode        : r.sim_code,
+    simCodes       : (r.sim_codes ? String(r.sim_codes).split(',').filter(Boolean) : (r.sim_code ? [r.sim_code] : [])),
     comboType      : r.combo_type,
     status         : r.status,
     isRecombo      : !!r.is_recombo,
@@ -5109,6 +5117,7 @@ function _pqsComboRow(r: any) {
     id              : r.id,
     pqsCode         : r.pqs_code,
     comboKey        : r.combo_key,
+    simCode         : r.sim_code || (r.combo_key ? String(r.combo_key).split('#')[0] : ''),
     detailCode      : r.detail_code,
     comboSeq        : r.combo_seq,
     comboType       : r.combo_type,
@@ -5450,6 +5459,7 @@ app.get('/klean-aps-api/pqs/sims', async (c) => {
       WHERE (
         h.status = 'CONFIRMED'
         OR EXISTS (SELECT 1 FROM aps_sim_sessions s WHERE s.sim_code = h.sim_code)
+        OR EXISTS (SELECT 1 FROM pqs_sim_combo cc JOIN aps_sim_sessions s2 ON s2.sim_code = cc.sim_code WHERE cc.pqs_code = h.pqs_code)
       )`
     const binds: any[] = []
     if (ct)     { sql += ' AND h.combo_type=?'; binds.push(ct) }
@@ -5556,76 +5566,87 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body     = await c.req.json()
-    const simCode  = body.simCode as string
+    // ★ 다중 세션 지원: simCodes[] 우선, 하위호환 simCode 단건
+    let simCodes: string[] = Array.isArray(body.simCodes) ? body.simCodes : (body.simCode ? [body.simCode] : [])
+    simCodes = [...new Set(simCodes.map((x: any) => String(x || '').trim()).filter(Boolean))]
     const detailId = body.detailId ? Number(body.detailId) : null
 
-    if (!simCode) return c.json({ success: false, message: 'simCode 필수' }, 400)
+    if (!simCodes.length) return c.json({ success: false, message: 'simCode 필수' }, 400)
+    if (simCodes.length > 20) return c.json({ success: false, message: '한 번에 선택 가능한 세션은 최대 20건입니다' }, 400)
+    if (detailId && simCodes.length > 1) return c.json({ success: false, message: 'detailId 는 단일 세션에서만 사용 가능' }, 400)
 
-    // ★ 중복 생성 방지: 동일 simCode로 이미 DRAFT/SAVED 상태 존재하면 기존 반환
-    const existH: any = await db.prepare(
-      "SELECT pqs_code FROM pqs_sim_header WHERE sim_code=? AND status IN ('DRAFT','SAVED') ORDER BY created_at DESC LIMIT 1"
-    ).bind(simCode).first()
-    if (existH) {
-      const exH  = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(existH.pqs_code).first()
-      const exC  = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(existH.pqs_code).all()
-      const exD  = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(existH.pqs_code).all()
+    // ★ 중복 사용 방지: 진행중(DRAFT/SAVED) PQS 에서 이미 사용 중인 세션은 선택 불가
+    const used: { simCode: string, pqsCodes: string[] }[] = []
+    for (const sc of simCodes) {
+      const pcs = await _pqsCodesBySim(db, sc)
+      if (pcs.length) used.push({ simCode: sc, pqsCodes: pcs })
+    }
+    if (used.length) {
       return c.json({
-        success : true,
-        pqsCode : existH.pqs_code,
+        success : false,
         existed : true,
-        message : '이미 생성된 시뮬레이션이 있습니다.',
-        header  : _pqsHeaderRow(exH),
-        combos  : (exC.results||[]).map(_pqsComboRow),
-        details : (exD.results||[]).map(_pqsDetailRow),
-      })
+        used,
+        pqsCode : used[0].pqsCodes[0],
+        message : '이미 진행 중인 생산수량 시뮬레이션에 사용된 세션입니다: ' +
+                  used.map(u => u.simCode + ' → ' + u.pqsCodes.join(', ')).join(' / '),
+      }, 409)
     }
 
-    // 지폭조합 헤더 조회
-    const hRow: any = await db.prepare(
-      'SELECT * FROM aps_sim_sessions WHERE sim_code=?'
-    ).bind(simCode).first()
-    if (!hRow) return c.json({ success: false, message: '지폭조합 세션 없음' }, 404)
-    if (hRow.status !== 'CONFIRMED') return c.json({ success: false, message: '확정된 세션만 가능' }, 400)
-
-    // 디테일 목록 (각 행 = 1개 조합 #N)
-    let dRows: any[]
-    if (detailId) {
-      const r: any = await db.prepare(
-        'SELECT * FROM aps_sim_session_details WHERE id=? AND sim_code=?'
-      ).bind(detailId, simCode).first()
-      dRows = r ? [r] : []
-    } else {
-      const rs = await db.prepare(
-        'SELECT * FROM aps_sim_session_details WHERE sim_code=? ORDER BY seq_no'
-      ).bind(simCode).all()
-      dRows = rs.results || []
+    // 세션별 헤더/디테일 조회 + 검증
+    const sessions: { simCode: string, hRow: any, dRows: any[] }[] = []
+    for (const sc of simCodes) {
+      const hRow: any = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code=?').bind(sc).first()
+      if (!hRow) return c.json({ success: false, message: '지폭조합 세션 없음: ' + sc }, 404)
+      if (hRow.status !== 'CONFIRMED') return c.json({ success: false, message: '확정된 세션만 가능: ' + sc }, 400)
+      let dRows: any[]
+      if (detailId) {
+        const r: any = await db.prepare(
+          'SELECT * FROM aps_sim_session_details WHERE id=? AND sim_code=?'
+        ).bind(detailId, sc).first()
+        dRows = r ? [r] : []
+      } else {
+        const rs = await db.prepare(
+          'SELECT * FROM aps_sim_session_details WHERE sim_code=? ORDER BY seq_no'
+        ).bind(sc).all()
+        dRows = rs.results || []
+      }
+      if (!dRows.length) return c.json({ success: false, message: '디테일 없음: ' + sc }, 404)
+      sessions.push({ simCode: sc, hRow, dRows })
     }
-    if (!dRows.length) return c.json({ success: false, message: '디테일 없음' }, 404)
 
-    const comboType = (hRow.combo_type || 'sheet') as string
+    // 조합유형 동일 검증 (계산식이 조합유형별이므로 혼합 불가)
+    const typeSet = [...new Set(sessions.map(x => (x.hRow.combo_type || 'sheet') as string))]
+    if (typeSet.length > 1) {
+      return c.json({ success: false, message: '조합유형이 같은 세션만 함께 선택할 수 있습니다 (' + typeSet.join(', ') + ')' }, 400)
+    }
+    const comboType = typeSet[0]
+    const simCode   = simCodes[0]   // 대표 세션(헤더 sim_code)
 
-    // ★ orderId → paper_length 맵 구축
-    // 모든 조합의 orderId 수집 → sales_order JOIN mst_material 일괄 조회
+    // ★ orderId → paper_length 맵 구축 (전체 세션 일괄)
     const allOrderIds: number[] = []
-    for (const d of dRows) {
-      const odList: any[] = (() => { try { return JSON.parse(d.order_details || '[]') } catch { return [] } })()
-      for (const od of odList) {
-        if (od.orderId != null) allOrderIds.push(Number(od.orderId))
+    for (const sess of sessions) {
+      for (const d of sess.dRows) {
+        const odList: any[] = (() => { try { return JSON.parse(d.order_details || '[]') } catch { return [] } })()
+        for (const od of odList) {
+          if (od.orderId != null) allOrderIds.push(Number(od.orderId))
+        }
       }
     }
-    // orderId → paper_length 매핑 맵
     const paperLengthMap: Map<number, number> = new Map()
     if (allOrderIds.length > 0) {
       const uniqueIds = [...new Set(allOrderIds)]
-      const placeholders = uniqueIds.map(() => '?').join(',')
-      const matRows = await db.prepare(
-        `SELECT so.order_id, m.paper_length
-           FROM sales_order so
-           JOIN mst_material m ON m.material_code = so.mat_code
-          WHERE so.order_id IN (${placeholders})`
-      ).bind(...uniqueIds).all()
-      for (const mr of (matRows.results || [])) {
-        paperLengthMap.set(Number((mr as any).order_id), Number((mr as any).paper_length || 0))
+      for (let i = 0; i < uniqueIds.length; i += 80) {
+        const chunk = uniqueIds.slice(i, i + 80)
+        const placeholders = chunk.map(() => '?').join(',')
+        const matRows = await db.prepare(
+          `SELECT so.order_id, m.paper_length
+             FROM sales_order so
+             JOIN mst_material m ON m.material_code = so.mat_code
+            WHERE so.order_id IN (${placeholders})`
+        ).bind(...chunk).all()
+        for (const mr of (matRows.results || [])) {
+          paperLengthMap.set(Number((mr as any).order_id), Number((mr as any).paper_length || 0))
+        }
       }
     }
 
@@ -5643,32 +5664,41 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
 
     // PQS 코드 채번 (PQS-YYYYMMDD-NNNN)
     const dateStr = now.substring(0,10).replace(/-/g,'')
-    const cntRow: any = await db.prepare(
-      'SELECT COUNT(*) as cnt FROM pqs_sim_header WHERE pqs_code LIKE ?'
+    // ★ 채번: COUNT 가 아닌 MAX(일련번호)+1 — 같은 날 중간 번호 삭제 후에도 UNIQUE 충돌 방지
+    const maxRow: any = await db.prepare(
+      "SELECT MAX(CAST(substr(pqs_code, -4) AS INTEGER)) as mx FROM pqs_sim_header WHERE pqs_code LIKE ?"
     ).bind(`PQS-${dateStr}-%`).first()
-    const seq     = String(((cntRow?.cnt as number)||0) + 1).padStart(4,'0')
+    const seq     = String(((maxRow?.mx as number)||0) + 1).padStart(4,'0')
     const pqsCode = `PQS-${dateStr}-${seq}`
 
     // ── 헤더 INSERT (확정 건 단위 — 변수 없음) ──────────────
     await db.prepare(`
       INSERT INTO pqs_sim_header
-        (pqs_code, sim_code, combo_type, status, is_recombo, parent_pqs_code,
+        (pqs_code, sim_code, sim_codes, combo_type, status, is_recombo, parent_pqs_code,
          combo_count, order_count, total_expected_qty, total_order_qty, total_shortage,
          shortage_count, surplus_count, exact_count, note,
          created_by, created_at, confirmed_at, updated_at)
-      VALUES (?,?,?,?,?,?,  0,0,0,0,0, 0,0,0,'', ?,?,NULL,?)
+      VALUES (?,?,?,?,?,?,?,  0,0,0,0,0, 0,0,0,'', ?,?,NULL,?)
     `).bind(
-      pqsCode, simCode, comboType, 'DRAFT', 0, null,
+      pqsCode, simCode, simCodes.join(','), comboType, 'DRAFT', 0, null,
       '사용자', now, now
     ).run()
 
     // ── 조합(#N) + 디테일 INSERT ────────────────────────────
     let globalSeq = 0
+    let comboCounter = 0
+    for (const sess of sessions) {
+    const simCode = sess.simCode
+    const hRow    = sess.hRow
+    const dRows   = sess.dRows
     for (let ci = 0; ci < dRows.length; ci++) {
       const d         = dRows[ci]
-      const comboSeq  = d.seq_no || (ci + 1)           // 조합 순번 (1, 2, ...)
-      const detailCode= `#${comboSeq}`                  // #1, #2, ...
-      const comboKey  = `${simCode}${detailCode}`       // S-2026-10-20-0001#1
+      comboCounter++
+      // 단일 세션: 기존 방식(원본 seq_no) / 다중 세션: 전체 통합 순번으로 재채번
+      const srcSeq    = d.seq_no || (ci + 1)
+      const comboSeq  = sessions.length === 1 ? srcSeq : comboCounter   // PQS 내 조합 순번
+      const detailCode= `#${srcSeq}`                    // 원본 지폭조합 디테일 코드 (#1, #2, ...)
+      const comboKey  = `${simCode}${detailCode}`       // S-2026-10-20-0001#1 (세션별 고유)
 
       // 조합의 order_details 파싱 (오더 라인 목록)
       const odList: any[] = (() => {
@@ -5717,7 +5747,7 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
       // 조합 INSERT
       const comboRes = await db.prepare(`
         INSERT INTO pqs_sim_combo
-          (pqs_code, combo_key, detail_code, combo_seq, combo_type,
+          (pqs_code, combo_key, sim_code, detail_code, combo_seq, combo_type,
            machine_no, basis_weight, paper_type_code, jumbo_width, loss_rate, pok_count,
            order_count, meter_val, roll_count, meter_auto, roll_count_auto,
            is_manual_meter, is_manual_roll,
@@ -5725,9 +5755,9 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
            total_expected_qty, total_order_qty, total_shortage,
            shortage_count, surplus_count, exact_count, note,
            created_at, updated_at)
-        VALUES (?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, 0,0, ?,?,?, 0,0,0, 0,0,0,'', ?,?)
+        VALUES (?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, 0,0, ?,?,?, 0,0,0, 0,0,0,'', ?,?)
       `).bind(
-        pqsCode, comboKey, detailCode, comboSeq, comboType,
+        pqsCode, comboKey, simCode, detailCode, comboSeq, comboType,
         machineNo, basisWeight, paperTypeCode, jumboWidth, lossRate, pokCount,
         odList.length, autoMeter, autoRoll, autoMeter, autoRoll,
         formulaId, formulaVer, formulaConstStr,
@@ -5793,6 +5823,7 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
       // 조합 집계 업데이트
       await _pqsUpdateComboStats(db, comboId, autoMeter, autoRoll, formulaConst)
     }
+    }  // end sessions loop
 
     // 헤더 집계 업데이트
     await _pqsUpdateHeaderStats(db, pqsCode, 0, 0, {})
@@ -6043,8 +6074,16 @@ app.patch('/klean-aps-api/pqs/sims/:pqsCode/save', async (c) => {
     const hRow: any = await db.prepare('SELECT * FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
     if (!hRow) return c.json({ success: false, message: '없음' }, 404)
 
-    const simRow = await db.prepare('SELECT * FROM aps_sim_sessions WHERE sim_code=?').bind(hRow.sim_code).first()
-    if (!simRow) return c.json({ success: false, message: '참조 지폭조합 세션 없음' }, 400)
+    // 참조 세션 전부 존재해야 함 (병합 PQS: 조합별 sim_code 기준, 없으면 헤더 sim_code)
+    const refRs = await db.prepare(
+      "SELECT DISTINCT sim_code FROM pqs_sim_combo WHERE pqs_code=? AND sim_code<>''"
+    ).bind(pqsCode).all()
+    const refCodes: string[] = (refRs.results || []).map((r: any) => r.sim_code)
+    if (!refCodes.length && hRow.sim_code) refCodes.push(hRow.sim_code)
+    for (const rc of refCodes) {
+      const simRow = await db.prepare('SELECT sim_code FROM aps_sim_sessions WHERE sim_code=?').bind(rc).first()
+      if (!simRow) return c.json({ success: false, message: '참조 지폭조합 세션 없음: ' + rc }, 400)
+    }
 
     // 정합성 검증: 조합이 1개 이상 존재하는지
     const cCnt: any = await db.prepare('SELECT COUNT(*) as cnt FROM pqs_sim_combo WHERE pqs_code=?').bind(pqsCode).first()
@@ -6475,6 +6514,7 @@ app.get('/klean-aps-api/pqs/source-sessions', async (c) => {
         detailCount : Number(r.detail_count || 0),
         confirmedAt : r.confirmed_at,
         createdAt   : r.created_at,
+        usedByPqs   : await _pqsCodesBySim(db, r.sim_code),   // 진행중 PQS 에서 사용 중이면 선택 불가
       }
     }))
     return c.json({ success: true, sessions: result })
@@ -12054,7 +12094,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:760px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
     <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
       <i class="fas fa-layer-group" style="color:#10b981;"></i>
-      <b style="color:var(--text);">지폭조합 선택 — 생산수량 시뮬레이션 생성</b>
+      <b style="color:var(--text);">지폭조합 선택 (복수 선택 가능) — 생산수량 시뮬레이션 생성</b>
       <div style="flex:1;"></div>
       <button onclick="pqsCloseSourceModal()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
     </div>
@@ -12067,7 +12107,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <option value="mixed">Roll+Sheet 조합</option>
         <option value="exc">예외조합</option>
       </select>
-      <span style="font-size:11px;color:var(--text-faint);margin-left:8px;">이미 생성된 PQS 코드는 (PQS) 표시됩니다</span>
+      <span style="font-size:11px;color:var(--text-faint);margin-left:8px;">같은 조합유형의 세션을 여러 건 선택하면 하나의 PQS로 병합됩니다 · 진행 중 PQS에서 사용 중인 세션은 선택 불가</span>
     </div>
     <div style="flex:1;overflow-y:auto;">
       <table class="data-table" style="min-width:600px;">

@@ -29,6 +29,16 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
   후보 정렬에서 과잉 후보는 뒤로 밀립니다. 추후 필요 시 차단으로 전환할 수 있습니다
   (`_pqsRcbCandidates`의 `overSurplus` 판정 지점).
 
+- **다중 지폭조합 세션 병합 (생산수량 시뮬레이션 생성)**
+  - 생성 모달에서 확정된 지폭조합 세션(sim_code)을 **여러 건 선택**하면 하나의 PQS로 병합됩니다.
+  - 조건: 조합유형(sheet/roll/mixed/exc)이 같아야 합니다 (UI에서 다른 유형은 선택 불가, 서버에서도 400).
+  - 진행 중(DRAFT/SAVED) PQS에서 이미 사용 중인 세션은 선택할 수 없습니다 (UI '사용중' 표시, 서버 409).
+  - 병합 시 조합은 PQS 내에서 1..N으로 재채번하고, 조합 키(`combo_key`)는 `세션코드#원본번호`로 세션별 고유합니다.
+  - 재조합은 병합된 세션 간 조합에도 적용됩니다 (같은 호기·평량·조합유형 조건).
+  - 지폭조합 확정 취소 시 해당 세션을 참조하는 진행 중 PQS(병합 PQS 포함)가 함께 삭제됩니다.
+  - 헤더 `sim_code`는 대표(첫 번째) 세션, `sim_codes`는 전체 목록(쉼표 구분), 조합 `sim_code`는 소속 세션입니다.
+  - 요청: `POST /klean-aps-api/pqs/sims/from-sim-session` `{ "simCodes": ["S-...", "S-..."] }` (단건 `simCode`도 호환)
+
 ## API (재조합 관련)
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine-candidates`
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine`
@@ -46,8 +56,10 @@ node --check dist/_worker.js && node --check public/static/pqs-ui.js
 ```
 - 배포: `gsk hosted deploy` → 승인(`gsk hosted action_approve`) → `gsk hosted action_wait`
 - hosted deploy는 D1/R2 바인딩만 지원합니다 (KV, cron `triggers` 불가).
-- 마이그레이션: 빈 DB에서 `npx wrangler d1 migrations apply webapp-production --local`로 0002~0031 전체가 통과합니다.
+- 마이그레이션: 빈 DB에서 `npx wrangler d1 migrations apply webapp-production --local`로 0002~0032 전체가 통과합니다.
   (0008을 원본 버전으로 복원해 0009 `ALTER`의 `duplicate column plant` 오류를 해소했습니다. 운영 DB 구조와 동일합니다.)
+- 0032(`pqs_multi_session`): `pqs_sim_combo.sim_code`(combo_key로 백필), `pqs_sim_header.sim_codes`(sim_code로 백필) 추가 — ADD COLUMN/백필만 수행하며 데이터 삭제 없음.
+- PQS 코드 채번은 `MAX(일련번호)+1`입니다 (같은 날 중간 번호 삭제 후 UNIQUE 충돌 방지).
 - 운영 DB의 `d1_migrations`에는 0031이 수동으로 기록돼 있고(컬럼은 사전 존재), `idx_sales_order_type_code` 인덱스를 추가했습니다.
 
 ## 미구현 / 다음 단계

@@ -301,7 +301,7 @@ function pqsRenderCardView() {
         ${_pqsComboTypeBadge(h.comboType)} ${_pqsStatusBadge(h.status)}
         ${shortBadge}${recomboBadge}
       </div>
-      <div style="font-size:11px;color:var(--text-faint);margin-bottom:4px;">${h.simCode||''}</div>
+      <div style="font-size:11px;color:var(--text-faint);margin-bottom:4px;" title="${(h.simCodes||[h.simCode]).join(', ')}">${(h.simCodes||[]).length>1 ? (h.simCodes[0]+' 외 '+(h.simCodes.length-1)+'건 병합') : (h.simCode||'')}</div>
       <div style="font-size:11px;color:var(--text-muted);">조합 <b style="color:#a78bfa;">${h.comboCount||0}개</b> | 오더 <b>${h.orderCount||0}건</b></div>
       <div style="font-size:11px;color:var(--text-faint);margin-top:4px;">${(h.createdAt||'').substring(0,16)}</div>
     </div>`
@@ -322,7 +322,7 @@ function pqsRenderHdList() {
         <b style="color:#10b981;font-size:12px;">${h.pqsCode}</b>
         ${_pqsComboTypeBadge(h.comboType)} ${_pqsStatusBadge(h.status)}
       </div>
-      <div style="font-size:10px;color:var(--text-faint);">${h.simCode||''} | 조합 ${h.comboCount||0}개</div>
+      <div style="font-size:10px;color:var(--text-faint);">${(h.simCodes||[]).length>1 ? (h.simCodes[0]+' 외 '+(h.simCodes.length-1)+'건') : (h.simCode||'')} | 조합 ${h.comboCount||0}개</div>
     </div>
   `).join('')
 }
@@ -371,10 +371,17 @@ function pqsPopulateEditPanel(data) {
 
   _setTxt('pqs-edit-code', h.pqsCode)
   _setTxt('pqs-edit-title', '생산수량 시뮬레이션 — ' + h.pqsCode)
-  _setTxt('pqs-edit-subtitle', '참조: ' + (h.simCode||'') + ' | 조합 ' + (h.comboCount||0) + '개 | 오더 ' + (h.orderCount||0) + '건')
+  _setTxt('pqs-edit-subtitle', '참조: ' + ((h.simCodes||[]).length>1 ? (h.simCodes.length + '건 병합 (' + h.simCodes.join(', ') + ')') : (h.simCode||'')) + ' | 조합 ' + (h.comboCount||0) + '개 | 오더 ' + (h.orderCount||0) + '건')
 
   const simLink = document.getElementById('pqs-edit-simlink')
-  if (simLink) { simLink.textContent = h.simCode||''; simLink.dataset.simCode = h.simCode||'' }
+  if (simLink) {
+    // 다중 세션: 링크를 세션 수만큼 렌더링 (각각 지폭조합 조회로 이동)
+    var _codes = (h.simCodes && h.simCodes.length) ? h.simCodes : (h.simCode ? [h.simCode] : [])
+    simLink.innerHTML = _codes.map(function(cd) {
+      return '<span class="pqs-simlink-item" data-sim-code="' + _escHtml(cd) + '" style="cursor:pointer;text-decoration:underline;margin-right:8px;display:inline-block;">' + _escHtml(cd) + '</span>'
+    }).join('')
+    simLink.dataset.simCode = _codes[0] || ''
+  }
 
   const sBadge = document.getElementById('pqs-edit-status-badge')
   if (sBadge) sBadge.outerHTML = _pqsStatusBadge(h.status).replace('span','span id="pqs-edit-status-badge"')
@@ -909,17 +916,20 @@ function pqsCloseHistory() {
   if (modal) modal.style.display='none'
 }
 
-// ── 지폭조합 선택 모달 ─────────────────────────────────────
-var _pqsSelectedSimCode = ''
+// ── 지폭조합 선택 모달 (다중 선택: 같은 조합유형끼리 병합) ─────────────
+var _pqsSelectedSimCodes = []   // 선택된 simCode 목록 (선택 순서 유지, 첫 번째 = 대표)
+var _pqsSrcSessions = {}        // simCode → session
 async function pqsOpenSourceModal() {
   const modal = document.getElementById('pqs-source-modal')
   if (modal) modal.style.display='flex'
+  _pqsSelectedSimCodes = []
+  _pqsUpdateSourceSelInfo()
   await pqsLoadSourceSessions()
 }
 function pqsCloseSourceModal() {
   const modal = document.getElementById('pqs-source-modal')
   if (modal) modal.style.display='none'
-  _pqsSelectedSimCode = ''
+  _pqsSelectedSimCodes = []
 }
 async function pqsLoadSourceSessions() {
   const ct = (document.getElementById('pqs-src-combo-type'))?.value || ''
@@ -933,28 +943,80 @@ async function pqsLoadSourceSessions() {
       return
     }
     if (!tbody) return
-    tbody.innerHTML = data.sessions.map((s) => `
-      <tr onclick="pqsSelectSourceSession('${s.simCode}')" style="cursor:pointer;" onmouseenter="this.style.background='#0a2e1c'" onmouseleave="this.style.background=''">
-        <td class="center"><input type="radio" name="pqs-src-radio" value="${s.simCode}" onchange="pqsSelectSourceSession('${s.simCode}')"></td>
-        <td><b style="color:#a78bfa;">${s.simCode}</b></td>
-        <td class="center">${_pqsComboTypeBadge(s.comboType)}</td>
-        <td class="center">${s.machineNo||''}</td>
-        <td class="num">${s.basisWeight||0}g</td>
-        <td class="num">${s.detailCount||0}</td>
-        <td style="font-size:11px;">${s.confirmedAt||s.createdAt||''}</td>
-      </tr>
-    `).join('')
+    _pqsSrcSessions = {}
+    data.sessions.forEach(function(s) { _pqsSrcSessions[s.simCode] = s })
+    // 필터 변경 시 목록에 없는 선택은 해제
+    _pqsSelectedSimCodes = _pqsSelectedSimCodes.filter(function(c) { return !!_pqsSrcSessions[c] })
+    tbody.innerHTML = data.sessions.map(function(s) {
+      var used = (s.usedByPqs || [])
+      var usedHtml = used.length
+        ? ' <span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b2a0f;color:#fcd34d;border:1px solid #f59e0b55;">사용중 ' + _escHtml(used.join(', ')) + '</span>'
+        : ''
+      return '<tr id="pqs-src-row-' + _escHtml(s.simCode) + '" data-sim="' + _escHtml(s.simCode) + '" onclick="pqsToggleSourceSession(\'' + s.simCode + '\')" style="cursor:' + (used.length?'not-allowed':'pointer') + ';' + (used.length?'opacity:.55;':'') + '">' +
+        '<td class="center"><input type="checkbox" name="pqs-src-chk" value="' + _escHtml(s.simCode) + '"' + (used.length?' disabled':'') + ' onclick="event.stopPropagation()" onchange="pqsToggleSourceSession(\'' + s.simCode + '\', this.checked)"></td>' +
+        '<td><b style="color:#a78bfa;">' + _escHtml(s.simCode) + '</b>' + usedHtml + '</td>' +
+        '<td class="center">' + _pqsComboTypeBadge(s.comboType) + '</td>' +
+        '<td class="center">' + (s.machineNo||'') + '</td>' +
+        '<td class="num">' + (s.basisWeight||0) + 'g</td>' +
+        '<td class="num">' + (s.detailCount||0) + '</td>' +
+        '<td style="font-size:11px;">' + (s.confirmedAt||s.createdAt||'') + '</td>' +
+      '</tr>'
+    }).join('')
+    _pqsRefreshSourceChecks()
   } catch(e) { if(tbody) tbody.innerHTML='<tr><td colspan="7" class="empty-state">오류: '+e.message+'</td></tr>' }
 }
-function pqsSelectSourceSession(code) {
-  _pqsSelectedSimCode = code
-  const info = document.getElementById('pqs-src-sel-info')
-  if (info) info.textContent = '선택: ' + code
-  const radios = document.querySelectorAll('input[name="pqs-src-radio"]')
-  radios.forEach((r) => { r.checked = r.value === code })
+// 행 클릭/체크박스 토글 (forceChecked: 체크박스 직접 조작 시 값 전달)
+function pqsToggleSourceSession(code, forceChecked) {
+  var s = _pqsSrcSessions[code]
+  if (!s) return
+  if ((s.usedByPqs || []).length) { toast('이미 진행 중인 PQS(' + s.usedByPqs.join(', ') + ')에서 사용 중인 세션입니다', 'err'); _pqsRefreshSourceChecks(); return }
+  var idx = _pqsSelectedSimCodes.indexOf(code)
+  var want = (typeof forceChecked === 'boolean') ? forceChecked : (idx < 0)
+  if (want && idx < 0) {
+    // 조합유형 동일 검증 (이미 선택된 세션과 다르면 거부)
+    if (_pqsSelectedSimCodes.length) {
+      var base = _pqsSrcSessions[_pqsSelectedSimCodes[0]]
+      if (base && base.comboType !== s.comboType) {
+        toast('조합유형이 같은 세션만 함께 선택할 수 있습니다 (' + base.comboType + ' ≠ ' + s.comboType + ')', 'err')
+        _pqsRefreshSourceChecks()
+        return
+      }
+    }
+    _pqsSelectedSimCodes.push(code)
+  } else if (!want && idx >= 0) {
+    _pqsSelectedSimCodes.splice(idx, 1)
+  }
+  _pqsRefreshSourceChecks()
+}
+function _pqsRefreshSourceChecks() {
+  var baseType = _pqsSelectedSimCodes.length ? (_pqsSrcSessions[_pqsSelectedSimCodes[0]] || {}).comboType : ''
+  document.querySelectorAll('input[name="pqs-src-chk"]').forEach(function(chk) {
+    var sel = _pqsSelectedSimCodes.indexOf(chk.value) >= 0
+    chk.checked = sel
+    var s = _pqsSrcSessions[chk.value] || {}
+    var used = (s.usedByPqs || []).length > 0
+    var mismatch = !!baseType && s.comboType !== baseType
+    chk.disabled = used || (mismatch && !sel)
+    var row = chk.closest('tr')
+    if (row) {
+      row.style.background = sel ? '#0a2e1c' : ''
+      row.style.opacity = (used || (mismatch && !sel)) ? '.5' : ''
+      row.style.cursor = (used || (mismatch && !sel)) ? 'not-allowed' : 'pointer'
+    }
+  })
+  _pqsUpdateSourceSelInfo()
+}
+function _pqsUpdateSourceSelInfo() {
+  var info = document.getElementById('pqs-src-sel-info')
+  if (!info) return
+  var n = _pqsSelectedSimCodes.length
+  if (!n) { info.textContent = '선택 없음'; return }
+  var tot = 0
+  _pqsSelectedSimCodes.forEach(function(c) { tot += Number((_pqsSrcSessions[c] || {}).detailCount || 0) })
+  info.textContent = '선택: ' + n + '건 (' + _pqsSelectedSimCodes.join(', ') + ') · 조합 합계 ' + tot + '개'
 }
 async function pqsCreateFromSelected() {
-  if (!_pqsSelectedSimCode) { toast('세션을 선택하세요', 'err'); return }
+  if (!_pqsSelectedSimCodes.length) { toast('세션을 1건 이상 선택하세요', 'err'); return }
   // ★ 로딩 표시: 버튼 비활성화 + 스피너
   const createBtn = document.getElementById('pqs-src-create-btn')
   const origBtnHtml = createBtn ? createBtn.innerHTML : ''
@@ -968,11 +1030,11 @@ async function pqsCreateFromSelected() {
     const res  = await fetch(API + '/klean-aps-api/pqs/sims/from-sim-session', {
       method : 'POST',
       headers: {'Content-Type':'application/json'},
-      body   : JSON.stringify({ simCode: _pqsSelectedSimCode }),
+      body   : JSON.stringify({ simCodes: _pqsSelectedSimCodes.slice() }),
     })
     const data = await res.json()
-    if (!data.success) { toast('생성 실패: ' + data.message, 'err'); return }
-    toast('[' + data.pqsCode + '] 생산수량 시뮬레이션 생성 완료!', 'ok')
+    if (!data.success) { toast('생성 실패: ' + data.message, 'err'); if (data.used) pqsLoadSourceSessions(); return }
+    toast('[' + data.pqsCode + '] 생산수량 시뮬레이션 생성 완료!' + (_pqsSelectedSimCodes.length > 1 ? ' (세션 ' + _pqsSelectedSimCodes.length + '건 병합)' : ''), 'ok')
     pqsCloseSourceModal()
     await pqsLoadSims()
     pqsOpenEdit(data.pqsCode)
@@ -1099,7 +1161,8 @@ async function pqsExecRecombine(itIdx, cIdx) {
 // ── 지폭조합 조회로 이동 ──────────────────────────────────
 function pqsGoToSimHistory( e) {
   e.preventDefault()
-  const code = (e.target).dataset.simCode
+  const t = e.target
+  const code = (t && t.dataset && t.dataset.simCode) || ''
   pqsClosePanelAndRefresh()
   goPage('sim-history')
   setTimeout(() => {
@@ -1170,7 +1233,7 @@ function pqsBuildDetailHtml(data, editable) {
       ${h.shortageCount>0?'<span style="padding:2px 6px;border-radius:8px;font-size:10px;background:#3b0f0f;color:#f87171;border:1px solid #ef444455;">부족 '+h.shortageCount+'건</span>':''}
     </div>
     <div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;">
-      참조: <b style="color:#a78bfa;">${h.simCode||''}</b> | 조합 <b>${h.comboCount||0}개</b> | 오더 <b>${h.orderCount||0}건</b>
+      참조: <b style="color:#a78bfa;">${(h.simCodes||[]).length>1 ? h.simCodes.join(', ') : (h.simCode||'')}</b> | 조합 <b>${h.comboCount||0}개</b> | 오더 <b>${h.orderCount||0}건</b>
     </div>
     ${comboBlocks}
     <div style="margin-top:8px;text-align:right;">
