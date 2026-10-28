@@ -5177,6 +5177,87 @@ function _pqsDetailRow(r: any) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// 추가 필요 오더 (표시 전용 — 어떤 계산/저장에도 반영하지 않음)
+//   부족 오더와 동일한 자재코드/평량/지폭/지장 기준으로 SAP 판매오더 추가 작성에 필요한 수량 산출
+// ─────────────────────────────────────────────────────────────
+async function _pqsLoadMatInfo(db: D1Database, details: any[]): Promise<Map<string, any>> {
+  const map = new Map<string, any>()
+  const nos = [...new Set(details.map((d: any) => String(d.sap_order_no || '')).filter(Boolean))]
+  for (let i = 0; i < nos.length; i += 50) {
+    const chunk = nos.slice(i, i + 50)
+    const ph = chunk.map(() => '?').join(',')
+    try {
+      const rs = await db.prepare(
+        `SELECT so.sap_order_no, so.sap_item_no, so.mat_code, so.description,
+                so.basis_weight AS so_bw, m.basis_weight AS m_bw, m.paper_length AS m_len,
+                m.material_name AS m_name
+           FROM sales_order so
+           LEFT JOIN mst_material m ON m.material_code = so.mat_code
+          WHERE so.sap_order_no IN (${ph})`
+      ).bind(...chunk).all()
+      for (const r of (rs.results || []) as any[]) {
+        map.set(`${r.sap_order_no}|${r.sap_item_no}`, {
+          matCode    : r.mat_code || '',
+          description: r.description || r.m_name || '',
+          basisWeight: Number(r.m_bw || r.so_bw || 0),
+          paperLength: Number(r.m_len || 0),
+        })
+      }
+    } catch { /* 조회 실패 시 자재정보 없이 진행 */ }
+  }
+  return map
+}
+
+// rows: { detail(원본 detail row), expectedQty, comboKey?, basisWeightFallback? }
+function _pqsBuildAdditional(rows: any[], matMap: Map<string, any>, basisWeightFallback: number) {
+  const items: any[] = []
+  for (const x of rows) {
+    const d = x.detail
+    const oqr = Number(d.order_qty_r || 0)
+    const eq  = Number(x.expectedQty || 0)
+    const need = oqr - eq
+    if (!(need > 0.001)) continue
+    const mi = matMap.get(`${d.sap_order_no}|${d.sap_item_no}`) || {}
+    items.push({
+      comboKey    : x.comboKey || '',
+      sapOrderNo  : d.sap_order_no || '',
+      sapItemNo   : d.sap_item_no || '',
+      customerName: d.customer_name || '',
+      matCode     : mi.matCode || '',
+      description : mi.description || '',
+      basisWeight : mi.basisWeight || Number(basisWeightFallback || 0),
+      paperWidth  : Number(d.paper_width || 0),
+      paperLength : Number(d.paper_height || mi.paperLength || 0),
+      pokCount    : Number(x.pokCount || d.pok_count || 1),
+      orderQtyR   : Math.round(oqr * 100) / 100,
+      expectedQty : Math.round(eq * 100) / 100,
+      needQtyR    : Math.round(need * 100) / 100,
+      needQtyCeil : Math.ceil(need - 1e-9),
+    })
+  }
+  // 자재코드(없으면 평량|지폭|지장) 기준 합산
+  const gMap = new Map<string, any>()
+  for (const it of items) {
+    const key = it.matCode || `${it.basisWeight}|${it.paperWidth}|${it.paperLength}`
+    let g = gMap.get(key)
+    if (!g) {
+      g = { matCode: it.matCode, description: it.description, basisWeight: it.basisWeight,
+            paperWidth: it.paperWidth, paperLength: it.paperLength, needQtyR: 0, orderCount: 0 }
+      gMap.set(key, g)
+    }
+    g.needQtyR += it.needQtyR
+    g.orderCount += 1
+  }
+  const groups = [...gMap.values()].map((g: any) => ({
+    ...g,
+    needQtyR   : Math.round(g.needQtyR * 100) / 100,
+    needQtyCeil: Math.ceil(g.needQtyR - 1e-9),
+  }))
+  const totalNeedR = items.reduce((s: number, it: any) => s + it.needQtyR, 0)
+  return { items, groups, totalNeedR: Math.round(totalNeedR * 100) / 100, totalNeedCeil: groups.reduce((s: number, g: any) => s + g.needQtyCeil, 0) }
+}
+
 // Sheet 조합 예상수량 계산
 function _calcExpectedQty(
   meterVal: number,
@@ -6369,6 +6450,37 @@ app.patch('/klean-aps-api/pqs/sims/:pqsCode/details/:detailId/height', async (c)
 //       no_shortage = 부족=0 우선, 그 중 잉여합 최소
 //       min_loss    = |잉여| + |부족| × W 합 최소 (가중치 설정 가능)
 // ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// 추가 필요 오더 조회 (현재 저장된 미터수/롤수 기준, 표시 전용)
+//   GET /klean-aps-api/pqs/sims/:pqsCode/additional-orders
+//   - 어떤 데이터도 변경/저장하지 않음. SAP 판매오더 추가 작성 참고용
+// ─────────────────────────────────────────────────────────────
+app.get('/klean-aps-api/pqs/sims/:pqsCode/additional-orders', async (c) => {
+  const db = (c.env as any)?.DB as D1Database
+  if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
+  const pqsCode = c.req.param('pqsCode')
+  try {
+    const hRow: any = await db.prepare('SELECT pqs_code FROM pqs_sim_header WHERE pqs_code=?').bind(pqsCode).first()
+    if (!hRow) return c.json({ success: false, message: '없음' }, 404)
+    const cRes = await db.prepare('SELECT * FROM pqs_sim_combo WHERE pqs_code=? ORDER BY combo_seq').bind(pqsCode).all()
+    const dRes = await db.prepare('SELECT * FROM pqs_sim_detail WHERE pqs_code=? ORDER BY combo_id, seq_no').bind(pqsCode).all()
+    const combos: any[] = cRes.results || []
+    const allDetails: any[] = dRes.results || []
+    const matMap = await _pqsLoadMatInfo(db, allDetails)
+    const rows: any[] = []
+    for (const cb of combos) {
+      for (const d of allDetails.filter((x: any) => x.combo_id === cb.id)) {
+        rows.push({ detail: d, expectedQty: Number(d.expected_qty || 0), pokCount: Number(d.pok_count || 1), comboKey: cb.combo_key,
+                    _bw: Number(cb.basis_weight || 0) })
+      }
+    }
+    // 지장이 없어 예상수량을 알 수 없는 라인은 제외 (judgment 미산정)
+    const valid = rows.filter((r: any) => Number(r.detail.paper_height) > 0)
+    const additional = _pqsBuildAdditional(valid, matMap, valid[0]?._bw || 0)
+    return c.json({ success: true, pqsCode, additional, excludedNoHeight: rows.length - valid.length })
+  } catch (e: any) { return c.json({ success: false, message: e.message }, 500) }
+})
+
 app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
@@ -6664,11 +6776,17 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       const surplusRatePct = Math.round(bestResult.surplusSum / normBase * 100000) / 1000
       const warnings: string[] = []
       if (bestResult.shortCnt > 0) {
-        warnings.push('부족 ' + bestResult.shortCnt + '건, 부족합 ' + (Math.round(bestResult.shortageSum * 100) / 100) + 'R → 추가 오더 또는 다른 지폭조합 필요')
+        warnings.push('부족 ' + bestResult.shortCnt + '건, 부족합 ' + (Math.round(bestResult.shortageSum * 100) / 100) + 'R → 재조합 또는 SAP 추가 판매오더 필요 (아래 "추가 필요 오더" 참고)')
       }
       if (mode === 'max_surplus_rate' && lengthSpread > 1 + maxSurplusRate / 100 * 2) {
         warnings.push('오더별 필요 미터수×롤수 편차 ' + (Math.round(lengthSpread * 100) / 100) + '배: 이 지폭조합은 공통 미터수/롤수로 한 번에 맞추기 어렵습니다')
       }
+
+      // ── 추가 필요 오더 (표시 전용: 계산에 반영하지 않음) ──
+      const _matMap = await _pqsLoadMatInfo(db, activeDetails)
+      const additional = _pqsBuildAdditional(
+        activeDetails.map((d: any, i: number) => ({ detail: d, expectedQty: _orderRows[i].eq, pokCount: bestResult.pokCombo[i], comboKey: cRow.combo_key })),
+        _matMap, basisWeight)
 
       results.push({
         comboId,
@@ -6676,6 +6794,7 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         basisWeight,
         comboType      : cRow.combo_type,
         machineNo      : cRow.machine_no,
+        additional,
         status         : 'ok',
         minLen, maxLen,
         meterStepCount : meterSteps.length,
@@ -11989,6 +12108,9 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <button id="pqs-btn-recombine" onclick="pqsOpenRecombine()" style="display:none;padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #f59e0b;background:#292100;color:#fbbf24;cursor:pointer;">
         <i class="fas fa-random"></i> 재조합
       </button>
+      <button id="pqs-btn-additional" onclick="pqsOpenAdditional()" style="display:none;padding:7px 16px;font-size:12px;font-weight:700;border-radius:6px;border:1.5px solid #f87171;background:#2a0f0f;color:#f87171;cursor:pointer;" title="부족 오더를 채우기 위해 SAP에서 추가 작성해야 할 판매오더(자재코드/평량/길이/수량) 조회 - 계산에 반영되지 않음">
+        <i class="fas fa-plus-circle"></i> 추가 필요 오더
+      </button>
       <button id="pqs-btn-history" onclick="pqsOpenHistory()" style="padding:7px 14px;font-size:12px;font-weight:600;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">
         <i class="fas fa-history"></i> 수정이력
       </button>
@@ -12138,6 +12260,21 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
 </div>
 
 <!-- ══════════════ PQS 재조합 후보 모달 ══════════════ -->
+<div id="pqs-additional-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1300;align-items:center;justify-content:center;">
+  <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:860px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
+    <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      <i class="fas fa-plus-circle" style="color:#f87171;"></i>
+      <b style="color:var(--text);">추가 필요 오더 (SAP 판매오더 작성 참고용)</b>
+      <div style="flex:1;"></div>
+      <button onclick="pqsCloseAdditional()" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:16px;"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="pqs-additional-body" style="flex:1;overflow-y:auto;"></div>
+    <div style="padding:10px 14px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;">
+      <button onclick="pqsCloseAdditional()" style="padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--text-muted);cursor:pointer;">닫기</button>
+    </div>
+  </div>
+</div>
+
 <div id="pqs-recombine-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1300;align-items:center;justify-content:center;">
   <div style="background:var(--bg-card);border-radius:12px;border:1px solid var(--border);width:820px;max-width:95vw;max-height:85vh;display:flex;flex-direction:column;">
     <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">

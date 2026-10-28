@@ -413,6 +413,8 @@ function pqsPopulateEditPanel(data) {
   // 재조합 버튼
   const recBtn = document.getElementById('pqs-btn-recombine')
   if (recBtn) recBtn.style.display = h.shortageCount > 0 ? 'inline-flex' : 'none'
+  const addBtn = document.getElementById('pqs-btn-additional')
+  if (addBtn) addBtn.style.display = h.shortageCount > 0 ? 'inline-flex' : 'none'
 
   // 전체 합계 바
   pqsRenderGlobalSummary(h)
@@ -1356,6 +1358,7 @@ function _pqsAiBuildResultHtml(data) {
           r.warnings.map(function(w) { return '<div><i class="fas fa-exclamation-triangle" style="margin-right:4px;font-size:10px;"></i>' + _escHtml(w) + '</div>' }).join('') +
           '</div>'
         : '') +
+      _pqsAdditionalHtml(r.additional) +
       // 오더 상세 (접힘)
       '<details style="background:#060e1a;padding:0;">' +
       '<summary style="padding:7px 14px;font-size:11px;color:var(--text-faint);cursor:pointer;list-style:none;">' +
@@ -1388,6 +1391,74 @@ function _pqsAiBuildResultHtml(data) {
       '</tbody></table></div></details>' +
       '</div>'
   }).join('')
+}
+
+// ── 추가 필요 오더 (표시 전용 · 계산 미반영) ───────────────
+function _pqsAdditionalHtml(add) {
+  if (!add || !add.items || !add.items.length) return ''
+  const th = 'padding:4px 6px;text-align:'
+  const groupRows = (add.groups || []).map(function(g) {
+    return '<tr style="border-bottom:1px solid #ffffff11;">' +
+      '<td style="padding:3px 6px;font-weight:700;color:#fbbf24;">' + _escHtml(g.matCode || '(자재코드 미확인)') + '</td>' +
+      '<td style="padding:3px 6px;color:var(--text-muted);">' + _escHtml(g.description || '') + '</td>' +
+      '<td style="padding:3px 6px;text-align:right;">' + (g.basisWeight || 0) + 'g</td>' +
+      '<td style="padding:3px 6px;text-align:right;">' + (g.paperWidth || 0).toLocaleString() + 'mm</td>' +
+      '<td style="padding:3px 6px;text-align:right;">' + (g.paperLength ? g.paperLength.toLocaleString() + 'mm' : '-') + '</td>' +
+      '<td style="padding:3px 6px;text-align:right;font-weight:800;color:#f87171;">' + Number(g.needQtyR).toFixed(2) + 'R</td>' +
+      '<td style="padding:3px 6px;text-align:right;font-weight:800;color:#f87171;">' + g.needQtyCeil.toLocaleString() + 'R</td>' +
+      '</tr>'
+  }).join('')
+  const itemRows = add.items.map(function(it) {
+    return '<tr style="border-bottom:1px solid #ffffff11;">' +
+      '<td style="padding:3px 6px;color:var(--text-faint);">' + _escHtml(it.comboKey || '') + '</td>' +
+      '<td style="padding:3px 6px;">' + _escHtml(it.sapOrderNo || '') + (it.sapItemNo ? '-' + _escHtml(it.sapItemNo) : '') + '</td>' +
+      '<td style="padding:3px 6px;">' + _escHtml(it.matCode || '') + '</td>' +
+      '<td style="padding:3px 6px;text-align:right;">' + (it.orderQtyR || 0).toFixed(2) + 'R</td>' +
+      '<td style="padding:3px 6px;text-align:right;">' + (it.expectedQty || 0).toFixed(2) + 'R</td>' +
+      '<td style="padding:3px 6px;text-align:right;font-weight:700;color:#f87171;">' + Number(it.needQtyR).toFixed(2) + 'R</td>' +
+      '</tr>'
+  }).join('')
+  return '<div style="background:#1a0f0f;padding:10px 14px;border-top:1px solid #f8717144;">' +
+    '<div style="font-size:12px;font-weight:700;color:#f87171;margin-bottom:4px;"><i class="fas fa-plus-circle" style="margin-right:5px;"></i>' +
+    '추가 필요 오더 <span style="font-weight:400;color:var(--text-faint);font-size:11px;">(합계 ' + Number(add.totalNeedR).toFixed(2) + 'R · 참고용, 계산에 반영되지 않음)</span></div>' +
+    '<div style="font-size:10px;color:var(--text-faint);margin-bottom:6px;">SAP에서 아래 자재로 판매오더를 추가 작성한 뒤 \'판매오더 불러오기\'로 가져오세요. 실제 오더가 불러와지기 전까지는 시뮬레이션에 포함되지 않습니다.</div>' +
+    '<div style="overflow-x:auto;"><table style="font-size:10px;border-collapse:collapse;min-width:480px;width:100%;margin-bottom:8px;">' +
+    '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+    '<th style="' + th + 'left;">자재코드</th><th style="' + th + 'left;">자재내역</th><th style="' + th + 'right;">평량</th>' +
+    '<th style="' + th + 'right;">지폭</th><th style="' + th + 'right;">길이(지장)</th><th style="' + th + 'right;">필요수량</th><th style="' + th + 'right;">필요수량(올림)</th>' +
+    '</tr></thead><tbody>' + groupRows + '</tbody></table></div>' +
+    '<details><summary style="font-size:10px;color:var(--text-faint);cursor:pointer;">부족 오더별 내역 (' + add.items.length + '건)</summary>' +
+    '<div style="overflow-x:auto;margin-top:4px;"><table style="font-size:10px;border-collapse:collapse;min-width:480px;width:100%;">' +
+    '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+    '<th style="' + th + 'left;">조합</th><th style="' + th + 'left;">부족 오더</th><th style="' + th + 'left;">자재코드</th>' +
+    '<th style="' + th + 'right;">오더수량</th><th style="' + th + 'right;">예상수량</th><th style="' + th + 'right;">부족수량</th>' +
+    '</tr></thead><tbody>' + itemRows + '</tbody></table></div></details>' +
+    '</div>'
+}
+
+// 현재 저장된 값 기준 추가 필요 오더 모달 (AI 실행 없이 조회)
+async function pqsOpenAdditional() {
+  if (!_pqsCurrentCode) { toast('PQS 코드 없음', 'err'); return }
+  const modal = document.getElementById('pqs-additional-modal')
+  const body  = document.getElementById('pqs-additional-body')
+  if (modal) modal.style.display = 'flex'
+  if (body) body.innerHTML = '<div class="empty-state" style="padding:40px;">조회 중...</div>'
+  try {
+    const res  = await fetch(API + '/klean-aps-api/pqs/sims/' + _pqsCurrentCode + '/additional-orders')
+    const data = await res.json()
+    if (!data.success) { if (body) body.innerHTML = '<div class="empty-state">조회 실패: ' + _escHtml(data.message || '') + '</div>'; return }
+    const add = data.additional
+    if (!add || !add.items || !add.items.length) {
+      if (body) body.innerHTML = '<div class="empty-state" style="padding:40px;"><i class="fas fa-check-circle" style="color:#34d399;"></i> 현재 미터수/롤수 기준으로 부족한 오더가 없습니다.</div>'
+      return
+    }
+    if (body) body.innerHTML = _pqsAdditionalHtml(add) +
+      (data.excludedNoHeight ? '<div style="padding:8px 14px;font-size:11px;color:#fbbf24;">지장 정보가 없는 ' + data.excludedNoHeight + '건은 산출에서 제외되었습니다.</div>' : '')
+  } catch (e) { if (body) body.innerHTML = '<div class="empty-state">오류: ' + _escHtml(e.message) + '</div>' }
+}
+function pqsCloseAdditional() {
+  const modal = document.getElementById('pqs-additional-modal')
+  if (modal) modal.style.display = 'none'
 }
 
 // ── AI 최적화 결과 일괄 적용 ──────────────────────────────
