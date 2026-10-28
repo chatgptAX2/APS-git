@@ -594,8 +594,8 @@ function pqsRenderComboBlocks(combos, details, header) {
         <div id="pqs-combo-var-err-${c.id}" style="display:none;color:#f87171;font-size:10px;"></div>
         ${showAutoBtn}
       </div>` : `
-      <div style="background:#0d1a30;padding:6px 14px;display:flex;align-items:center;gap:14px;font-size:11px;color:var(--text-muted);border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
-        <span><i class="fas fa-lock" style="font-size:9px;color:#6b7280;margin-right:4px;"></i>확정됨</span>
+      <div style="background:#0d1a30;padding:6px 14px;display:flex;align-items:center;gap:14px;font-size:12px;color:#e2e8f0;border-top:1px solid #7c3aed33;border-bottom:1px solid #7c3aed33;">
+        <span><i class="fas fa-lock" style="font-size:10px;color:#94a3b8;margin-right:4px;"></i><b style="color:#f1f5f9;">확정됨</b></span>
         <span>미터수(I): <b style="color:#38bdf8;">${mV.toLocaleString()}m</b> ${manualM}</span>
         <span>반영롤수(J): <b style="color:#38bdf8;">${rC}롤</b> ${manualR}</span>
         ${limHintHtml}
@@ -1394,12 +1394,12 @@ function _pqsAiBuildResultHtml(data) {
         : '') +
       _pqsAdditionalHtml(r.additional) +
       // 오더 상세 (접힘)
-      '<details style="background:#060e1a;padding:0;">' +
-      '<summary style="padding:7px 14px;font-size:11px;color:var(--text-faint);cursor:pointer;list-style:none;">' +
+      '<details style="background:#060e1a;padding:0;color:#f1f5f9;">' +
+      '<summary style="padding:8px 14px;font-size:12px;color:#cbd5e1;cursor:pointer;list-style:none;">' +
       '<i class="fas fa-chevron-right" style="margin-right:4px;font-size:9px;"></i>오더 상세 (' + (r.orderCount || 0) + '건)</summary>' +
       '<div style="padding:0 14px 10px;overflow-x:auto;">' +
-      '<table style="font-size:10px;border-collapse:collapse;min-width:400px;width:100%;">' +
-      '<thead><tr style="color:var(--text-faint);border-bottom:1px solid #ffffff22;">' +
+      '<table style="font-size:11px;border-collapse:collapse;min-width:400px;width:100%;color:#f1f5f9;">' +
+      '<thead><tr style="color:#cbd5e1;border-bottom:1px solid #ffffff33;">' +
       '<th style="padding:4px 6px;text-align:left;">#</th>' +
       '<th style="padding:4px 6px;text-align:left;">오더번호</th>' +
       '<th style="padding:4px 6px;text-align:right;">지폭</th>' +
@@ -1412,7 +1412,7 @@ function _pqsAiBuildResultHtml(data) {
       '<tbody>' +
       (r.orderSummary || []).map(function(o) {
         return '<tr style="border-bottom:1px solid #ffffff11;">' +
-          '<td style="padding:3px 6px;color:var(--text-faint);">' + o.seq + '</td>' +
+          '<td style="padding:3px 6px;color:#cbd5e1;">' + o.seq + '</td>' +
           '<td style="padding:3px 6px;">' + (o.sapOrderNo || '') + '</td>' +
           '<td style="padding:3px 6px;text-align:right;">' + (o.paperWidth || 0).toLocaleString() + 'mm</td>' +
           '<td style="padding:3px 6px;text-align:right;color:#fbbf24;">' + (o.paperHeight ? o.paperHeight.toLocaleString() + 'mm' : '-') + '</td>' +
