@@ -39,6 +39,14 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
   - 헤더 `sim_code`는 대표(첫 번째) 세션, `sim_codes`는 전체 목록(쉼표 구분), 조합 `sim_code`는 소속 세션입니다.
   - 요청: `POST /klean-aps-api/pqs/sims/from-sim-session` `{ "simCodes": ["S-...", "S-..."] }` (단건 `simCode`도 호환)
 
+## AI 도우미 - 생산변수 최적화 (미터수 1m 단위)
+- 미터수 탐색/입력/적용 단위는 모두 **1m**입니다 (기존 100m 단위 → 변경).
+- 탐색은 (롤수, 폭수조합)별로 각 오더 수량이 딱 맞는 미터수(경계점)의 ±1m와 범위 양끝만 평가합니다.
+  부족/잉여 합이 미터수에 대해 구간별 선형이므로 1m 전수탐색과 같은 최적해이며(무작위 600건 비교 일치), 연산량은 줄었습니다.
+- `max_surplus_rate`(잉여율 상한) 모드는 원래부터 1m 이진탐색입니다.
+- `ai-apply`는 최적화 결과의 `meterVal`을 반올림 없이 그대로 `pqs_sim_combo.meter_val`에 저장합니다.
+- 수동 입력 칸(`step`)도 1m 단위입니다.
+
 ## API (재조합 관련)
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine-candidates`
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine`

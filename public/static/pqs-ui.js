@@ -583,7 +583,7 @@ function pqsRenderComboBlocks(combos, details, header) {
         <span style="font-size:11px;color:#a78bfa;font-weight:700;"><i class="fas fa-sliders-h" style="margin-right:4px;"></i>공통 변수 설정</span>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">
           미터수(I):
-          <input type="number" id="pqs-inp-meter-${c.id}" value="${mV}" min="1" step="100"
+          <input type="number" id="pqs-inp-meter-${c.id}" value="${mV}" min="1" step="1"
             style="width:80px;padding:3px 6px;border-radius:5px;border:1px solid ${meterOutOfRange?'#ef4444':'#7c3aed'};background:#12082a;color:${meterOutOfRange?'#f87171':'#a78bfa'};font-size:12px;font-weight:700;text-align:right;"
             oninput="pqsOnComboVarInput(${c.id})" title="미터수(I)">
           ${manualM}

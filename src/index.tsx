@@ -6665,8 +6665,8 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       return best
     }
 
-    // 롤 타입은 길이 제한 없이 1,000~8,000m (100m 단위)
-    const ROLL_MIN = 1000, ROLL_MAX = 8000, ROLL_STEP = 100
+    // 롤 타입은 길이 제한 없이 1,000~8,000m (1m 단위)
+    const ROLL_MIN = 1000, ROLL_MAX = 8000, ROLL_STEP = 1
 
     // ── 조합별 탐색 결과 ────────────────────────────────────────
     const results: any[] = []
@@ -6702,10 +6702,8 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         const sl = _getSheetLimitSrv(basisWeight)
         if (sl) { minLen = sl.minLen; maxLen = sl.maxLen }
       }
-      // 100m 단위 스텝 배열
-      const meterSteps: number[] = []
-      for (let m = minLen; m <= maxLen; m += ROLL_STEP) meterSteps.push(m)
-      if (!meterSteps.length) meterSteps.push(minLen)
+      // 1m 단위 스텝 배열 (상위 후보 수집용 — 메인 탐색은 경계점 후보만 평가)
+      const meterStepTotal = Math.max(1, Math.floor((maxLen - minLen) / ROLL_STEP) + 1)
 
       // ── 각 오더별 배폭 가능 여부 (pokCount 1 or 2) ────────
       // pok_count > 1 이면 이미 배폭 설정된 오더 → 그대로 유지
@@ -6798,9 +6796,31 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         }
       }
 
-      for (const mV of (mode === 'max_surplus_rate' ? [] : meterSteps)) {
-        for (const rC of rollCounts) {
-          for (const pokCombo of pokCombinations) {
+      // ── 1m 단위 최적 탐색 (경계점 후보 방식) ───────────────────
+      //   (롤수, 폭수조합)이 정해지면 부족합/잉여합은 미터수에 대해 구간별 선형 →
+      //   최적 미터수는 '각 오더 수량이 딱 맞는 미터수(경계점)'의 정수 이웃 또는 범위 끝에 존재.
+      //   (±0.001 판정 오차도 1m 미만이므로 경계점 ±1 이내에서 포함됨) → 1m 전수탐색과 동일한 최적해
+      const _meterCandsFor = (rC: number, pokCombo: number[]): number[] => {
+        const set = new Set<number>()
+        set.add(minLen); set.add(maxLen)
+        for (let i = 0; i < nAct; i++) {
+          const d  = activeDetails[i]
+          if (d.meter_val != null) continue           // 개별 미터수 고정 라인은 공통 미터수와 무관
+          const ph = Number(d.paper_height)
+          const r  = d.roll_count != null ? Number(d.roll_count) : rC
+          const denom = mmPerM * pokCombo[i] * r
+          if (!ph || !rpu || denom <= 0) continue
+          const b = Number(d.order_qty_r || 0) * ph * rpu / denom
+          const f = Math.floor(b)
+          for (let t = f - 1; t <= f + 1; t++) { if (t >= minLen && t <= maxLen) set.add(t) }
+        }
+        return Array.from(set).sort((a, b) => a - b)
+      }
+      let bestPokIdx = Infinity
+      for (const rC of (mode === 'max_surplus_rate' ? [] : rollCounts)) {
+        for (let pIdx = 0; pIdx < pokCombinations.length; pIdx++) {
+          const pokCombo = pokCombinations[pIdx]
+          for (const mV of _meterCandsFor(rC, pokCombo)) {
             // 이 조합으로 모든 라인의 예상수량 계산
             let shortageSum = 0, surplusSum = 0
             let shortCnt = 0
@@ -6831,8 +6851,13 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
               score = (shortageSum * shortageW + surplusSum * surplusW) / normBase
             }
 
-            if (score < bestScore) {
+            // 동점이면 (미터수 → 롤수 → 폭수조합 순서) 작은 쪽 우선 (기존 탐색 순서와 동일)
+            const _tie = bestResult && score === bestScore && (
+              mV < bestResult.meterVal ||
+              (mV === bestResult.meterVal && (rC < bestResult.rollCount || (rC === bestResult.rollCount && pIdx < bestPokIdx))))
+            if (score < bestScore || _tie) {
               bestScore = score
+              bestPokIdx = pIdx
               bestResult = { meterVal: mV, rollCount: rC, pokCombo: pokCombo.slice(), shortageSum, surplusSum, shortCnt }
             }
           }
@@ -6848,12 +6873,13 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
       }
 
       // ── 상위 후보 5개 수집 (LLM 설명용) ─────────────────────
-      // 최적 pokCombo 기준, 전체 미터수 × 롤수에서 실제 score 상위 5개
+      // 최적 pokCombo 기준, 롤수별로 경계점 후보(1m 단위) 중 최선 1건씩 → 서로 다른 롤수 후보 상위 5개
       const _allCands: any[] = []
       {
         const pokCombo = bestResult.pokCombo
-        for (const mV of meterSteps) {
-          for (const rC of rollCounts) {
+        for (const rC of rollCounts) {
+          let bestForRoll: any = null
+          for (const mV of _meterCandsFor(rC, pokCombo)) {
             let shortageSum = 0, surplusSum = 0, shortCntTop = 0
             for (let i = 0; i < nAct; i++) {
               const d   = activeDetails[i]
@@ -6870,8 +6896,11 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
             const s = mode === 'no_shortage'
               ? (shortCntTop * 1e9 + shortageSum * 1000 + surplusSum)
               : ((shortageSum * shortageW + surplusSum * surplusW) / normBase)
-            _allCands.push({ meterVal: mV, rollCount: rC, shortageCount: shortCntTop, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*10000)/10000 })
+            if (!bestForRoll || s < bestForRoll._raw) {
+              bestForRoll = { meterVal: mV, rollCount: rC, shortageCount: shortCntTop, shortageSum: Math.round(shortageSum*100)/100, surplusSum: Math.round(surplusSum*100)/100, score: Math.round(s*10000)/10000, _raw: s }
+            }
           }
+          if (bestForRoll) { delete bestForRoll._raw; _allCands.push(bestForRoll) }
         }
       }
       _allCands.sort((a: any, b: any) => a.score - b.score)
@@ -6923,7 +6952,7 @@ app.post('/klean-aps-api/pqs/sims/:pqsCode/ai-optimize', async (c) => {
         additional,
         status         : 'ok',
         minLen, maxLen,
-        meterStepCount : meterSteps.length,
+        meterStepCount : meterStepTotal,
         mode,
         bestMeterVal   : bestResult.meterVal,
         bestRollCount  : bestResult.rollCount,
@@ -12174,7 +12203,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
             <div style="display:flex;align-items:center;gap:6px;">
               <label style="font-size:11px;color:var(--text-faint);min-width:60px;">미터수(I)</label>
-              <input id="pqs-inp-meter" type="number" min="1" step="100"
+              <input id="pqs-inp-meter" type="number" min="1" step="1"
                 style="width:90px;padding:5px 8px;border-radius:5px;border:1px solid var(--border);background:var(--bg-input);color:var(--text);font-size:12px;font-weight:700;text-align:right;"
                 onchange="pqsOnVarChange()" oninput="pqsOnVarInput()">
               <span style="font-size:10px;color:var(--text-faint);">m</span>
@@ -12274,7 +12303,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
     <div style="padding:14px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:#0a0a1a;">
       <!-- 탐색 공간 안내 -->
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-        <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#172554;color:#93c5fd;border:1px solid #3b82f655;"><i class="fas fa-ruler-vertical" style="margin-right:3px;"></i>미터수: 평량별 minLen~maxLen (100m 단위)</span>
+        <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#172554;color:#93c5fd;border:1px solid #3b82f655;"><i class="fas fa-ruler-vertical" style="margin-right:3px;"></i>미터수: 평량별 minLen~maxLen (1m 단위)</span>
         <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#172554;color:#93c5fd;border:1px solid #3b82f655;"><i class="fas fa-layer-group" style="margin-right:3px;"></i>반영롤수: 1~7롤</span>
         <span style="font-size:10px;padding:2px 8px;border-radius:6px;background:#2d1657;color:#a78bfa;border:1px solid #7c3aed55;"><i class="fas fa-expand-arrows-alt" style="margin-right:3px;"></i>폭수: 1폭 or 2폭 (협폭 625mm이하)</span>
       </div>
