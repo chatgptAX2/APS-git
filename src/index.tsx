@@ -11773,8 +11773,14 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               </div>
             </div>
             <div style="padding:12px 16px;border-bottom:1px solid var(--border);">
+              <!-- 엑셀 붙여넣기 안내 -->
+              <div id="mc-paste-hint" style="margin-bottom:8px;padding:7px 10px;border-radius:6px;background:rgba(96,165,250,0.10);border:1px solid #60a5fa55;font-size:11px;line-height:1.6;color:var(--text-muted);">
+                <i class="fas fa-paste" style="color:#60a5fa;margin-right:4px;"></i>
+                <b style="color:#60a5fa;">엑셀 붙여넣기</b> : 엑셀에서 <b>판매오더번호 | 항목번호</b> 두 열(최대 4행)을 복사(Ctrl+C)한 뒤 아래 입력칸을 클릭하고 붙여넣기(Ctrl+V) 하면 자동으로 입력·조회됩니다.
+                <span style="color:var(--text-faint);">(한 번에 1개 조합만, 최대 4항목 / 제목행 포함 복사 가능)</span>
+              </div>
               <!-- 4행 일괄 입력 테이블 -->
-              <table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px;">
+              <table id="mc-batch-table" onpaste="mcBatchPaste(event)" style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px;">
                 <thead>
                   <tr style="background:var(--bg-input);">
                     <th style="padding:5px 8px;text-align:center;border:1px solid var(--border);width:28px;">#</th>
@@ -15235,6 +15241,107 @@ function mcBatchRemoveRow(btn) {
     const numCell = r.querySelector('td:first-child')
     if (numCell) numCell.textContent = String(i + 1)
   })
+}
+
+// ── 엑셀 붙여넣기 일괄 등록 ────────────────────────────
+// 엑셀에서 복사한 [판매오더번호 | 항목번호] (최대 4행)를 입력 표에 채우고 자동 조회·추가
+// 주의: 백슬래시/백틱 이스케이프 충돌 방지를 위해 String.fromCharCode 사용
+function _mcHasDigit(str) {
+  for (var i = 0; i < str.length; i++) {
+    var cc = str.charCodeAt(i)
+    if (cc >= 48 && cc <= 57) return true
+  }
+  return false
+}
+
+function _mcParseExcelPaste(raw) {
+  var TAB = String.fromCharCode(9)
+  var CR  = String.fromCharCode(13)
+  var LF  = String.fromCharCode(10)
+  var text = String(raw || '').split(CR).join('')
+  var lines = text.split(LF)
+  var rows = []
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i]
+    if (!line.trim()) continue                       // 빈 줄 무시
+    var cells = line.split(TAB).map(function(x) {
+      var v = x.trim()
+      // 엑셀이 셀 값을 따옴표로 감싼 경우 제거
+      if (v.length >= 2 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') v = v.slice(1, -1).trim()
+      return v
+    })
+    rows.push(cells)
+  }
+  // 제목행 자동 제외: 첫 행의 첫 셀에 숫자가 하나도 없으면 제목으로 간주
+  var headerSkipped = false
+  if (rows.length && !_mcHasDigit(rows[0][0] || '')) { rows.shift(); headerSkipped = true }
+  return { rows: rows, headerSkipped: headerSkipped }
+}
+
+function mcBatchPaste(e) {
+  var t = e.target
+  if (!t || !t.classList) return
+  // 판매오더번호 / 항목번호 입력칸에서의 붙여넣기만 처리 (비고·배폭은 기본 동작)
+  if (!t.classList.contains('mc-batch-orderno') && !t.classList.contains('mc-batch-itemno')) return
+  var cd = e.clipboardData || window.clipboardData
+  if (!cd) return
+  var raw = cd.getData('text')
+  if (!raw) return
+
+  var TAB = String.fromCharCode(9)
+  var LF  = String.fromCharCode(10)
+  var CR  = String.fromCharCode(13)
+  var trimmed = raw.split(CR).join('').trim()
+
+  // 단일 값(탭/줄바꿈 없음): 기존 키인과 동일하게 해당 칸에만 입력
+  if (trimmed.indexOf(TAB) < 0 && trimmed.indexOf(LF) < 0) {
+    e.preventDefault()
+    t.value = trimmed
+    return
+  }
+
+  e.preventDefault()
+  var parsed = _mcParseExcelPaste(raw)
+  var rows = parsed.rows
+
+  if (!rows.length) { toast('붙여넣을 데이터가 없습니다.', 'warn'); return }
+  if (rows.length > 4) {
+    toast('한 번에 하나의 조합(최대 4항목)만 붙여넣을 수 있습니다. 현재 ' + rows.length + '행이 복사되었습니다.', 'warn')
+    var st0 = document.getElementById('mc-batch-status')
+    if (st0) st0.innerHTML = '<span style="color:#f87171;">' + rows.length + '행 복사됨 — 최대 4항목까지만 가능합니다.</span>'
+    return
+  }
+
+  // 컬럼 검증: 오더번호는 숫자 포함, 항목번호는 있으면 숫자
+  var bad = []
+  for (var i = 0; i < rows.length; i++) {
+    var on = rows[i][0] || ''
+    var it = rows[i][1] || ''
+    if (!on || !_mcHasDigit(on)) bad.push((i + 1) + '행: 판매오더번호 확인 필요')
+    else if (it && !_mcHasDigit(it)) bad.push((i + 1) + '행: 항목번호 확인 필요')
+  }
+  if (bad.length) { toast('붙여넣기 형식 오류 — ' + bad.join(', '), 'warn'); return }
+
+  // 입력 표 재구성: 필요한 행 수만큼 맞추고 값 채우기
+  var tbody = document.getElementById('mc-batch-input-tbody')
+  if (!tbody) return
+  var trs = tbody.querySelectorAll('tr')
+  for (var r = trs.length - 1; r >= 1; r--) trs[r].remove()   // 첫 행만 남김
+  while (tbody.querySelectorAll('tr').length < rows.length) mcBatchAddRow()
+  var trList = tbody.querySelectorAll('tr')
+  for (var k = 0; k < rows.length; k++) {
+    var onEl = trList[k].querySelector('.mc-batch-orderno')
+    var inEl = trList[k].querySelector('.mc-batch-itemno')
+    var dwEl = trList[k].querySelector('.mc-batch-dw')
+    if (onEl) onEl.value = rows[k][0] || ''
+    if (inEl) inEl.value = rows[k][1] || ''
+    if (dwEl) dwEl.value = '1'
+  }
+
+  var st = document.getElementById('mc-batch-status')
+  if (st) st.innerHTML = '<i class="fas fa-paste"></i> 엑셀 ' + rows.length + '행 붙여넣기' + (parsed.headerSkipped ? ' (제목행 제외)' : '') + ' — 조회 중...'
+  // 자동 조회 & 추가 (저장은 [저장] 버튼으로 별도 진행)
+  mcBatchSearch()
 }
 
 // ── 일괄 조회 & 추가 ──────────────────────────────────

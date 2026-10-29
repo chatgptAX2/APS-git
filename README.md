@@ -47,6 +47,15 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
 - `ai-apply`는 최적화 결과의 `meterVal`을 반올림 없이 그대로 `pqs_sim_combo.meter_val`에 저장합니다.
 - 수동 입력 칸(`step`)도 1m 단위입니다.
 
+## 지폭조합 수기등록 - 엑셀 붙여넣기 일괄 등록
+- 위치: 지폭조합 수기등록 > 새 추가+ > 오더 검색 및 추가 (4행 입력 표)
+- 사용법: 엑셀에서 `판매오더번호 | 항목번호` 2열(최대 4행)을 복사 후 입력표의 판매오더번호/항목번호 칸에 Ctrl+V
+  - 입력표가 자동으로 채워지고(행 수 자동 조정, 배폭 x1) 바로 일괄 조회 & 추가가 실행됨 (저장은 [저장] 버튼으로 별도)
+  - 제목행(첫 셀에 숫자가 없는 행)은 자동 제외, 빈 줄 무시, 따옴표/CRLF 처리
+  - 한 번에 1개 조합, 최대 4항목: 데이터가 5행 이상이면 거부(토스트 안내), 오더번호/항목번호 형식 오류도 거부
+  - 단일 값 붙여넣기·비고/배폭 칸 붙여넣기는 기존 동작 유지
+- 구현: `mcBatchPaste` / `_mcParseExcelPaste` (src/index.tsx, 줄바꿈은 String.fromCharCode 사용)
+
 ## API (재조합 관련)
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine-candidates`
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine`
