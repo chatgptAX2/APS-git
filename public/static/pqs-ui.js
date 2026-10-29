@@ -950,11 +950,11 @@ async function pqsLoadSourceSessions() {
     tbody.innerHTML = data.sessions.map(function(s) {
       var used = (s.usedByPqs || [])
       var usedHtml = used.length
-        ? ' <span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#3b2a0f;color:#fcd34d;border:1px solid #f59e0b55;">사용중 ' + _escHtml(used.join(', ')) + '</span>'
+        ? ' <span style="padding:1px 6px;border-radius:8px;font-size:10px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;">사용중 ' + _escHtml(used.join(', ')) + '</span>'
         : ''
       return '<tr id="pqs-src-row-' + _escHtml(s.simCode) + '" data-sim="' + _escHtml(s.simCode) + '" onclick="pqsToggleSourceSession(\'' + s.simCode + '\')" style="cursor:' + (used.length?'not-allowed':'pointer') + ';' + (used.length?'opacity:.55;':'') + '">' +
         '<td class="center"><input type="checkbox" name="pqs-src-chk" value="' + _escHtml(s.simCode) + '"' + (used.length?' disabled':'') + ' onclick="event.stopPropagation()" onchange="pqsToggleSourceSession(\'' + s.simCode + '\', this.checked)"></td>' +
-        '<td><b style="color:#a78bfa;">' + _escHtml(s.simCode) + '</b>' + usedHtml + '</td>' +
+        '<td><b style="color:#6d28d9;">' + _escHtml(s.simCode) + '</b>' + usedHtml + '</td>' +
         '<td class="center">' + _pqsComboTypeBadge(s.comboType) + '</td>' +
         '<td class="center">' + (s.machineNo||'') + '</td>' +
         '<td class="num">' + (s.basisWeight||0) + 'g</td>' +
@@ -999,7 +999,10 @@ function _pqsRefreshSourceChecks() {
     chk.disabled = used || (mismatch && !sel)
     var row = chk.closest('tr')
     if (row) {
-      row.style.background = sel ? '#0a2e1c' : ''
+      row.style.background = sel ? '#dcfce7' : ''
+      row.style.color = sel ? '#14532d' : ''
+      row.querySelectorAll('td').forEach(function(td){ td.style.color = sel ? '#14532d' : '' })
+      var cb = row.querySelector('b'); if (cb) cb.style.color = sel ? '#5b21b6' : '#6d28d9'
       row.style.opacity = (used || (mismatch && !sel)) ? '.5' : ''
       row.style.cursor = (used || (mismatch && !sel)) ? 'not-allowed' : 'pointer'
     }
