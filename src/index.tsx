@@ -10300,15 +10300,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       </div>
     </div>
 
-  </div>
-
-  <!-- ══ 생산수량 계산식 마스터 섹션 ══ -->
-  <div style="padding:0 20px 20px;">
-    <div class="section-card" style="margin-top:0;border:1px solid #10b98155;border-radius:10px;padding:16px 20px;">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
-        <i class="fas fa-calculator" style="color:#10b981;font-size:16px;"></i>
-        <b style="color:var(--text);font-size:14px;">생산수량 계산식 마스터</b>
-        <span style="font-size:11px;color:var(--text-faint);">조합유형별 계산식 등록·수정·버전관리</span>
+    <!-- ══ 생산수량 계산식 마스터 섹션 (page-scroll 내부: 다른 항목과 동일하게 스크롤) ══ -->
+    <div class="section-card" id="pqs-formula-section" style="margin-top:14px;">
+      <div class="section-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <i class="fas fa-calculator" style="color:#10b981;"></i>생산수량 계산식 마스터
+        <span style="margin-left:8px;padding:2px 10px;border-radius:4px;font-size:11px;font-weight:700;background:var(--bg-base);color:#10b981;border:1px solid var(--border);">조합유형별 계산식 등록·수정·버전관리</span>
         <div style="flex:1;"></div>
         <button onclick="pqsOpenFormulaEdit()" style="padding:5px 12px;font-size:11px;font-weight:700;border-radius:6px;border:1.5px solid #10b981;background:#052e1c;color:#10b981;cursor:pointer;">
           <i class="fas fa-plus"></i> 새 계산식 등록
@@ -10317,6 +10313,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <i class="fas fa-sync-alt"></i>
         </button>
       </div>
+      <div class="section-body">
 
       <!-- 조합유형별 등록 현황 배지 -->
       <div id="pqs-formula-coverage" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
@@ -10347,8 +10344,10 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
       <div style="margin-top:8px;font-size:10px;color:var(--text-faint);">
         <i class="fas fa-info-circle"></i> 계산식 변경 시 새 버전이 추가되고 기존 버전은 비활성화됩니다. 기존 산출 결과는 산출 시점의 버전이 그대로 유지됩니다.
       </div>
-    </div>
-  </div>
+      </div><!-- /section-body -->
+    </div><!-- /pqs-formula-section -->
+
+  </div><!-- /page-scroll -->
 
 </div><!-- /page-constraint -->
 
