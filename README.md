@@ -73,6 +73,14 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
 - D1 테이블: `pqs_sim_header`, `pqs_sim_combo`, `pqs_sim_detail`, `pqs_var_history`, `mst_machine` 등
 - 호기 제약은 `mst_machine` 행을 우선하고, 없으면 서버 기본값을 사용합니다.
 
+## 판매오더(sales_order) SAP 컬럼 확장 (32 → 53 컬럼)
+- 기존 32컬럼은 그대로 두고 SAP RFC(ZSDAPS_001) 필드명(소문자) 기준으로 21컬럼을 추가했습니다 (`migrations/0034_sales_order_sap_columns.sql`).
+  `bmeng, kursk, lgort, lifsk, kmein, vstel, vtweg, netwr, netwr_ap, spart, lfsta, lfsta_bez, vkbur, vkorg, vrkme, wadat, awahr, vbtyp, erdat, erzet, zzremark`
+- 기존 182건은 `8월 판매오더_내수.xlsx` 값으로 (sap_order_no + sap_item_no) 기준 백필합니다 (`0035_sales_order_sap_backfill.sql`, UPDATE만 수행 / 멱등 / 삭제 없음).
+- 엑셀의 `영업처주소`는 RFC에 없는 필드이며 사용하지 않으므로 저장하지 않습니다.
+- 엑셀 `정가` 2개 = NETWR(오더 합계) / NETWR_AP(품목별), `상태` 2개 = LFSTA / LFSTA_BEZ. 날짜는 YYYY-MM-DD, 시간은 HH:MM:SS로 정규화.
+- 기존 API(`/klean-aps-api/sales-orders`)와 시뮬레이션 코드는 변경하지 않았습니다 (`SELECT *` 호환 확인).
+
 ## 개발 / 배포
 ```txt
 npm install
@@ -81,7 +89,7 @@ node --check dist/_worker.js && node --check public/static/pqs-ui.js
 ```
 - 배포: `gsk hosted deploy` → 승인(`gsk hosted action_approve`) → `gsk hosted action_wait`
 - hosted deploy는 D1/R2 바인딩만 지원합니다 (KV, cron `triggers` 불가).
-- 마이그레이션: 빈 DB에서 `npx wrangler d1 migrations apply webapp-production --local`로 0002~0032 전체가 통과합니다.
+- 마이그레이션: 빈 DB에서 `npx wrangler d1 migrations apply webapp-production --local`로 0002~0035 전체가 통과합니다.
   (0008을 원본 버전으로 복원해 0009 `ALTER`의 `duplicate column plant` 오류를 해소했습니다. 운영 DB 구조와 동일합니다.)
 - 0032(`pqs_multi_session`): `pqs_sim_combo.sim_code`(combo_key로 백필), `pqs_sim_header.sim_codes`(sim_code로 백필) 추가 — ADD COLUMN/백필만 수행하며 데이터 삭제 없음.
 - PQS 코드 채번은 `MAX(일련번호)+1`입니다 (같은 날 중간 번호 삭제 후 UNIQUE 충돌 방지).
