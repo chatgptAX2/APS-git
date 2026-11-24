@@ -56,6 +56,14 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
   - 단일 값 붙여넣기·비고/배폭 칸 붙여넣기는 기존 동작 유지
 - 구현: `mcBatchPaste` / `_mcParseExcelPaste` (src/index.tsx, 줄바꿈은 String.fromCharCode 사용)
 
+## 오더유형 관리 - 분류 1 / 분류 2 구분
+
+- **분류 1** (`mst_order_type.category1`): 내수 / 수출 구분. 신규 컬럼, 기본값 `내수`, 허용값 `내수`·`수출` (그 외 값은 API 400).
+- **분류 2** (`mst_order_type.category`): 기존 분류값 유지 (밀롤창고적치 / 제지납기확정 / 수출).
+- 마이그레이션 `0033_order_type_category1.sql`: 컬럼 추가 후 기존 데이터 백필 (ZEOM·ZEOR 및 `combo_group='export'`·`category='수출'` → `수출`, 나머지 `내수`).
+- 화면: 오더유형 관리 목록에 `분류 1` / `분류 2` 컬럼 분리, 추가·수정 모달에 분류 1(내수/수출) 선택 추가.
+- API: `GET/POST/PUT /klean-aps-api/master/order-types` 응답·요청에 `category1` 포함 (POST/PUT 미지정 시 `내수`).
+
 ## API (재조합 관련)
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine-candidates`
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine`

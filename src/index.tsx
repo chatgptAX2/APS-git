@@ -3907,13 +3907,20 @@ app.get('/klean-aps-api/master/customers', async (c) => {
 // 오더유형 마스터 API — mst_order_type (D1)
 // ============================================================
 
+// 분류 1 (내수 / 수출) 검증 — 미지정 시 '내수', 허용값 외에는 null(오류)
+function _normCategory1(v: any): string | null {
+  const t = String(v ?? '').trim()
+  if (!t) return '내수'
+  return (t === '내수' || t === '수출') ? t : null
+}
+
 // GET /klean-aps-api/master/order-types — 전체 목록
 app.get('/klean-aps-api/master/order-types', async (c) => {
   const db = (c.env as any)?.DB as D1Database
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const rows = await db.prepare(
-      `SELECT order_type, name_ko, category, combo_group, remark, use_yn, sort_order
+      `SELECT order_type, name_ko, category1, category, combo_group, remark, use_yn, sort_order
        FROM mst_order_type WHERE use_yn='Y' ORDER BY sort_order, order_type`
     ).all()
     return c.json({ success: true, data: rows.results })
@@ -3932,15 +3939,18 @@ app.post('/klean-aps-api/master/order-types', async (c) => {
   if (!db) return c.json({ success: false, message: 'DB 없음' }, 500)
   try {
     const body = await c.req.json()
-    const { order_type, name_ko, category, combo_group, remark, use_yn, sort_order } = body
+    const { order_type, name_ko, category1, category, combo_group, remark, use_yn, sort_order } = body
+    const cat1 = _normCategory1(category1)
+    if (!cat1) return c.json({ success: false, message: '분류 1은 내수 또는 수출만 선택할 수 있습니다.' }, 400)
     if (!order_type?.trim() || !name_ko?.trim())
       return c.json({ success: false, message: '오더유형 코드와 명칭은 필수입니다.' }, 400)
     await db.prepare(
-      `INSERT INTO mst_order_type (order_type, name_ko, category, combo_group, remark, use_yn, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO mst_order_type (order_type, name_ko, category1, category, combo_group, remark, use_yn, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       order_type.trim().toUpperCase(),
       name_ko.trim(),
+      cat1,
       category?.trim() || null,
       combo_group?.trim() || 'normal',
       remark?.trim() || null,
@@ -3961,14 +3971,17 @@ app.put('/klean-aps-api/master/order-types/:order_type', async (c) => {
   try {
     const code = c.req.param('order_type')
     const body = await c.req.json()
-    const { name_ko, category, combo_group, remark, use_yn, sort_order } = body
+    const { name_ko, category1, category, combo_group, remark, use_yn, sort_order } = body
+    const cat1 = _normCategory1(category1)
+    if (!cat1) return c.json({ success: false, message: '분류 1은 내수 또는 수출만 선택할 수 있습니다.' }, 400)
     if (!name_ko?.trim()) return c.json({ success: false, message: '명칭은 필수입니다.' }, 400)
     const result = await db.prepare(
       `UPDATE mst_order_type
-       SET name_ko=?, category=?, combo_group=?, remark=?, use_yn=?, sort_order=?
+       SET name_ko=?, category1=?, category=?, combo_group=?, remark=?, use_yn=?, sort_order=?
        WHERE order_type=?`
     ).bind(
       name_ko.trim(),
+      cat1,
       category?.trim() || null,
       combo_group?.trim() || 'normal',
       remark?.trim() || null,
@@ -12553,14 +12566,15 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
   </div>
   <!-- 테이블 -->
   <div style="flex:1;overflow:auto;padding:12px 16px;">
-    <div style="max-width:760px;">
+    <div style="max-width:860px;">
       <table style="width:100%;border-collapse:collapse;font-size:13px;">
         <thead>
           <tr style="background:var(--bg-sidebar);position:sticky;top:0;z-index:1;">
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:40px;">No</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">코드</th>
             <th style="padding:9px 12px;text-align:left;border-bottom:2px solid var(--border);">명칭</th>
-            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:110px;">분류</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:80px;">분류 1</th>
+            <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:110px;">분류 2</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">조합그룹</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:90px;">비고</th>
             <th style="padding:9px 12px;text-align:center;border-bottom:2px solid var(--border);width:54px;">순서</th>
@@ -12569,7 +12583,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           </tr>
         </thead>
         <tbody id="ot-tbody">
-          <tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
+          <tr><td colspan="10" style="text-align:center;padding:40px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>
         </tbody>
       </table>
     </div>
@@ -12780,7 +12794,15 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);box-sizing:border-box;">
       </div>
       <div>
-        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">분류</label>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">분류 1 <span style="font-size:11px;color:#9ca3af;margin-left:4px;">내수 / 수출 구분</span></label>
+        <select id="ot-modal-category1"
+                style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
+          <option value="내수">내수</option>
+          <option value="수출">수출</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:12px;color:#6b7280;display:block;margin-bottom:4px;">분류 2</label>
         <select id="ot-modal-category"
                 style="width:100%;border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:var(--bg-input);color:var(--text);">
           <option value="">선택 없음</option>
@@ -18226,7 +18248,7 @@ async function saveCountry() {
 async function loadOrderType() {
   var tbody = document.getElementById('ot-tbody')
   var badge = document.getElementById('ot-total-badge')
-  if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
+  if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#9ca3af;"><i class="fas fa-spinner fa-spin"></i> 로딩 중...</td></tr>'
   var timer = _showDataLoading('오더유형 데이터를 불러오는 중...')
   try {
     var res  = await fetch('/klean-aps-api/master/order-types')
@@ -18235,7 +18257,7 @@ async function loadOrderType() {
     var rows = json.data || []
     if (badge) badge.textContent = rows.length + '건'
     if (!rows.length) {
-      if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:#9ca3af;">등록된 오더유형이 없습니다.</td></tr>'
+      if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px;color:#9ca3af;">등록된 오더유형이 없습니다.</td></tr>'
       _hideDataLoading(timer)
       return
     }
@@ -18258,6 +18280,9 @@ async function loadOrderType() {
         '<td style="padding:7px 12px;text-align:center;color:#9ca3af;">' + (i+1) + '</td>' +
         '<td style="padding:7px 12px;text-align:center;font-family:monospace;font-weight:700;color:#4338ca;font-size:13px;">' + r.order_type + '</td>' +
         '<td style="padding:7px 12px;color:var(--text);">' + (r.name_ko || '') + '</td>' +
+        '<td style="padding:7px 12px;text-align:center;">' + (r.category1 === '수출'
+          ? '<span style="background:#fef9c3;color:#854d0e;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">수출</span>'
+          : '<span style="background:#e0f2fe;color:#075985;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;">내수</span>') + '</td>' +
         '<td style="padding:7px 12px;text-align:center;">' +
           (r.category ? '<span style="background:' + cc[0] + ';color:' + cc[1] + ';padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;">' + r.category + '</span>' : '<span style="color:#9ca3af;">-</span>') +
         '</td>' +
@@ -18289,7 +18314,7 @@ async function loadOrderType() {
       }
     }
   } catch(e) {
-    if (tbody) tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
+    if (tbody) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:30px;color:#ef4444;">오류: ' + e.message + '</td></tr>'
   } finally {
     _hideDataLoading(timer)
   }
@@ -18305,6 +18330,7 @@ async function openOrderTypeModal(code) {
   var titleEl      = document.getElementById('ot-modal-title')
   var codeEl       = document.getElementById('ot-modal-code')
   var nameEl       = document.getElementById('ot-modal-name')
+  var cat1El       = document.getElementById('ot-modal-category1')
   var catEl        = document.getElementById('ot-modal-category')
   var comboGrpEl   = document.getElementById('ot-modal-combo-group')
   var remarkEl     = document.getElementById('ot-modal-remark')
@@ -18324,6 +18350,7 @@ async function openOrderTypeModal(code) {
       _otAllRows = json.data || []
       var row = _otAllRows.find(function(r) { return r.order_type === code }) || {}
       if (nameEl)     nameEl.value     = row.name_ko     || ''
+      if (cat1El)     cat1El.value     = row.category1   || '내수'
       if (catEl)      catEl.value      = row.category    || ''
       if (comboGrpEl) comboGrpEl.value = row.combo_group || 'normal'
       if (remarkEl)   remarkEl.value   = row.remark      || ''
@@ -18331,6 +18358,7 @@ async function openOrderTypeModal(code) {
       if (useEl)      useEl.value      = row.use_yn      || 'Y'
     } catch(e) {
       if (nameEl)     nameEl.value     = ''
+      if (cat1El)     cat1El.value     = '내수'
       if (catEl)      catEl.value      = ''
       if (comboGrpEl) comboGrpEl.value = 'normal'
       if (remarkEl)   remarkEl.value   = ''
@@ -18342,6 +18370,7 @@ async function openOrderTypeModal(code) {
     titleEl.innerHTML = '<i class="fas fa-plus" style="color:#f59e0b;margin-right:6px;"></i>오더유형 추가'
     if (codeEl)     { codeEl.value = ''; codeEl.disabled = false }
     if (nameEl)     nameEl.value     = ''
+    if (cat1El)     cat1El.value     = '내수'
     if (catEl)      catEl.value      = ''
     if (comboGrpEl) comboGrpEl.value = 'normal'
     if (remarkEl)   remarkEl.value   = ''
@@ -18363,6 +18392,7 @@ function closeOrderTypeModal() {
 async function saveOrderType() {
   var codeEl      = document.getElementById('ot-modal-code')
   var nameEl      = document.getElementById('ot-modal-name')
+  var cat1El      = document.getElementById('ot-modal-category1')
   var catEl       = document.getElementById('ot-modal-category')
   var comboGrpEl  = document.getElementById('ot-modal-combo-group')
   var remarkEl    = document.getElementById('ot-modal-remark')
@@ -18373,6 +18403,7 @@ async function saveOrderType() {
 
   var code      = (codeEl?.value || '').trim().toUpperCase()
   var nameko    = (nameEl?.value || '').trim()
+  var cat1      = (cat1El?.value || '내수').trim()
   var cat       = (catEl?.value || '').trim()
   var comboGrp  = (comboGrpEl?.value || 'normal').trim()
   var remark    = (remarkEl?.value || '').trim()
@@ -18388,7 +18419,7 @@ async function saveOrderType() {
   try {
     var url    = _otEditCode ? '/klean-aps-api/master/order-types/' + _otEditCode : '/klean-aps-api/master/order-types'
     var method = _otEditCode ? 'PUT' : 'POST'
-    var body   = { order_type: code, name_ko: nameko, category: cat || null, combo_group: comboGrp, remark: remark || null, use_yn: useyn, sort_order: sort }
+    var body   = { order_type: code, name_ko: nameko, category1: cat1, category: cat || null, combo_group: comboGrp, remark: remark || null, use_yn: useyn, sort_order: sort }
     var res    = await fetch(url, { method: method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     var json   = await res.json()
     if (!json.success) throw new Error(json.message)
