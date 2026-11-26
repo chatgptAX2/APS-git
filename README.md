@@ -79,7 +79,8 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
 - 기존 182건은 `8월 판매오더_내수.xlsx` 값으로 (sap_order_no + sap_item_no) 기준 백필합니다 (`0035_sales_order_sap_backfill.sql`, UPDATE만 수행 / 멱등 / 삭제 없음).
 - 엑셀의 `영업처주소`는 RFC에 없는 필드이며 사용하지 않으므로 저장하지 않습니다.
 - 엑셀 `정가` 2개 = NETWR(오더 합계) / NETWR_AP(품목별), `상태` 2개 = LFSTA / LFSTA_BEZ. 날짜는 YYYY-MM-DD, 시간은 HH:MM:SS로 정규화.
-- 기존 API(`/klean-aps-api/sales-orders`)와 시뮬레이션 코드는 변경하지 않았습니다 (`SELECT *` 호환 확인).
+- API: `GET /klean-aps-api/sales-orders` 응답에 21개 필드를 camelCase로 추가했습니다 (`bmeng, kursk, lgort, lifsk, kmein, vstel, vtweg, netwr, netwrAp, spart, lfsta, lfstaBez, vkbur, vkorg, vrkme, wadat, awahr, vbtyp, erdat, erzet, zzremark`). 값이 없으면 `null`. 기존 필드/시뮬레이션 코드는 그대로입니다.
+- 화면: `판매오더 조회` 테이블 오른쪽에 SAP 컬럼 21개를 추가했습니다. 기본은 숨김이고, 카드 헤더의 `SAP 컬럼 보기` 버튼으로 표시/숨김합니다. CSV 내보내기에도 21컬럼이 포함됩니다.
 
 ## 개발 / 배포
 ```txt

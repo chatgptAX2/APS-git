@@ -2817,6 +2817,28 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         syncedAt:     o.synced_at,
         createdAt:    o.created_at,
         updatedAt:    o.updated_at,
+        // SAP RFC(ZSDAPS_001) 추가 컬럼 (0034/0035) — 없으면 null
+        bmeng:        o.bmeng    ?? null,   // 확정 수량
+        kursk:        o.kursk    ?? null,   // 환율
+        lgort:        o.lgort    ?? null,   // 저장 위치
+        lifsk:        o.lifsk    ?? null,   // 납품보류
+        kmein:        o.kmein    ?? null,   // 조건단위
+        vstel:        o.vstel    ?? null,   // 출하 지점
+        vtweg:        o.vtweg    ?? null,   // 유통 경로
+        netwr:        o.netwr    ?? null,   // 판매오더정가
+        netwrAp:      o.netwr_ap ?? null,   // 오더품목정가
+        spart:        o.spart    ?? null,   // 제품군
+        lfsta:        o.lfsta    ?? null,   // 납품상태
+        lfstaBez:     o.lfsta_bez ?? null,  // 납품상태 내역
+        vkbur:        o.vkbur    ?? null,   // 사업장
+        vkorg:        o.vkorg    ?? null,   // 판매 조직
+        vrkme:        o.vrkme    ?? null,   // 판매 단위
+        wadat:        o.wadat    ?? null,   // GI일자
+        awahr:        o.awahr    ?? null,   // 판매확률
+        vbtyp:        o.vbtyp    ?? null,   // SD 문서범주
+        erdat:        o.erdat    ?? null,   // SAP 생성일
+        erzet:        o.erzet    ?? null,   // SAP 입력 시간
+        zzremark:     o.zzremark ?? null,   // Remark
         paperTypeCode: cv?.paperTypeCode || '',
         paperTypeName: cv?.paperTypeName || '',
         paperLength:   cv?.paperLength   || 0,   // ★ mst_material.paper_length — Sheet 예상R 계산용
@@ -9156,9 +9178,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <option value="100" selected>100건</option>
             <option value="150">150건</option>
           </select>
+          <button class="btn btn-ghost btn-sm" id="list-sap-toggle" onclick="toggleSoSapCols()" title="SAP RFC 추가 컬럼 21개 표시/숨김"><i class="fas fa-columns"></i> SAP 컬럼 보기</button>
           <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
         </div>
       </div>
+      <style>#list-table .so-sap-col{display:none}#list-table.show-sap .so-sap-col{display:table-cell}#list-table .so-sap-col{background:rgba(59,130,246,.06)}</style>
       <div style="overflow-x:auto;max-height:calc(100vh - 460px);overflow-y:auto;">
         <table class="data-table" id="list-table">
           <thead>
@@ -9181,10 +9205,11 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <th onclick="listSortBy('orderDate')" style="cursor:pointer;user-select:none;white-space:nowrap;">생성일 <span id="sort-icon-orderDate">⇅</span><i id="tfi-orderDate" class="fas fa-search-plus th-filter-btn" onclick="event.stopPropagation();openColFilter('orderDate','생성일',this)" title="필터"></i></th>
               <th style="white-space:nowrap;">상태 <i id="tfi-status" class="fas fa-search-plus th-filter-btn" onclick="openColFilter('status','상태',this)" title="필터"></i></th>
               <th>예외</th><th class="center">액션</th>
+              <th class="so-sap-col num" style="white-space:nowrap;">확정수량</th><th class="so-sap-col num" style="white-space:nowrap;">환율</th><th class="so-sap-col center" style="white-space:nowrap;">저장위치</th><th class="so-sap-col center" style="white-space:nowrap;">납품보류</th><th class="so-sap-col center" style="white-space:nowrap;">조건단위</th><th class="so-sap-col center" style="white-space:nowrap;">출하지점</th><th class="so-sap-col center" style="white-space:nowrap;">유통경로</th><th class="so-sap-col num" style="white-space:nowrap;">판매오더정가</th><th class="so-sap-col num" style="white-space:nowrap;">오더품목정가</th><th class="so-sap-col center" style="white-space:nowrap;">제품군</th><th class="so-sap-col center" style="white-space:nowrap;">납품상태</th><th class="so-sap-col center" style="white-space:nowrap;">납품상태내역</th><th class="so-sap-col center" style="white-space:nowrap;">사업장</th><th class="so-sap-col center" style="white-space:nowrap;">판매조직</th><th class="so-sap-col center" style="white-space:nowrap;">판매단위</th><th class="so-sap-col center" style="white-space:nowrap;">GI일자</th><th class="so-sap-col center" style="white-space:nowrap;">판매확률</th><th class="so-sap-col center" style="white-space:nowrap;">SD문서범주</th><th class="so-sap-col center" style="white-space:nowrap;">SAP생성일</th><th class="so-sap-col center" style="white-space:nowrap;">SAP입력시간</th><th class="so-sap-col center" style="white-space:nowrap;">Remark</th>
             </tr>
           </thead>
           <tbody id="list-tbody">
-            <tr><td colspan="15" class="empty-state">조회 중...</td></tr>
+            <tr><td colspan="39" class="empty-state">조회 중...</td></tr>
           </tbody>
         </table>
       </div>
@@ -17368,7 +17393,7 @@ function renderListPage() {
   if (btnLast)  btnLast.disabled  = listPage >= listTotalPages
 
   if (!_listFiltered.length) {
-    tbody.innerHTML = '<tr><td colspan="17" class="empty-state">조회된 오더가 없습니다.</td></tr>'
+    tbody.innerHTML = '<tr><td colspan="39" class="empty-state">조회된 오더가 없습니다.</td></tr>'
     return
   }
 
@@ -17399,8 +17424,39 @@ function renderListPage() {
         ?'<button class="btn btn-ghost btn-xs" onclick="doInclude('+o.orderId+')"><i class="fas fa-check"></i> 해제</button>'
         :'<button class="btn btn-danger btn-xs" onclick="openExclude('+o.orderId+')"><i class="fas fa-ban"></i></button>'
       )+'</td>'+
+      _soSapCells(o)+
       '</tr>'
   }).join('')
+}
+
+// SAP RFC 추가 컬럼 (표시/숨김은 #list-table.show-sap 클래스로 제어)
+var _SO_SAP_COLS = [
+  ['bmeng','num'],['kursk','num'],['lgort','c'],['lifsk','c'],['kmein','c'],['vstel','c'],['vtweg','c'],
+  ['netwr','num'],['netwrAp','num'],['spart','c'],['lfsta','c'],['lfstaBez','c'],['vkbur','c'],['vkorg','c'],
+  ['vrkme','c'],['wadat','c'],['awahr','c'],['vbtyp','c'],['erdat','c'],['erzet','c'],['zzremark','c']
+]
+var _SO_SAP_LABELS = {
+  bmeng:'확정수량', kursk:'환율', lgort:'저장위치', lifsk:'납품보류', kmein:'조건단위', vstel:'출하지점', vtweg:'유통경로',
+  netwr:'판매오더정가', netwrAp:'오더품목정가', spart:'제품군', lfsta:'납품상태', lfstaBez:'납품상태내역', vkbur:'사업장',
+  vkorg:'판매조직', vrkme:'판매단위', wadat:'GI일자', awahr:'판매확률', vbtyp:'SD문서범주', erdat:'SAP생성일',
+  erzet:'SAP입력시간', zzremark:'Remark'
+}
+function _soSapCells(o) {
+  var h = ''
+  for (var i = 0; i < _SO_SAP_COLS.length; i++) {
+    var k = _SO_SAP_COLS[i][0], t = _SO_SAP_COLS[i][1], v = o[k]
+    var txt = (v === null || v === undefined || v === '') ? '-' : ((t === 'num' && typeof v === 'number') ? v.toLocaleString() : String(v))
+    txt = txt.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    h += '<td class="so-sap-col ' + (t === 'num' ? 'num' : 'center') + '" style="font-size:12px;white-space:nowrap;">' + txt + '</td>'
+  }
+  return h
+}
+function toggleSoSapCols() {
+  var tb = document.getElementById('list-table')
+  var bt = document.getElementById('list-sap-toggle')
+  if (!tb) return
+  var on = tb.classList.toggle('show-sap')
+  if (bt) bt.innerHTML = '<i class="fas fa-columns"></i> ' + (on ? 'SAP 컬럼 숨기기' : 'SAP 컬럼 보기')
 }
 
 // 예외처리
@@ -17430,12 +17486,12 @@ async function doInclude(id) {
 
 // CSV 내보내기
 function exportCsv() {
-  const rows = [['오더번호','항목','오더유형','납품처','호기','평량','지폭','수량TON','수량R','수량SOK','납기일','상태']]
+  const rows = [['오더번호','항목','오더유형','납품처','호기','평량','지폭','수량TON','수량R','수량SOK','납기일','상태'].concat(_SO_SAP_COLS.map(function(c){ return _SO_SAP_LABELS[c[0]] }))]
   allOrders.forEach(o => rows.push([
     o.sapOrderNo, o.sapItemNo, o.orderType, o.customerName, o.machineNo+'호기',
     o.basisWeight, o.paperWidth, o.orderQtyTon||'', o.orderQtyR||'', o.orderQtySok||'',
     o.dueDate, o.status
-  ]))
+  ].concat(_SO_SAP_COLS.map(function(c){ var v = o[c[0]]; return (v === null || v === undefined) ? '' : String(v).replace(/,/g, ' ') }))))
   const csv = rows.map(r => r.join(',')).join('\\n')
   const a   = document.createElement('a')
   a.href     = 'data:text/csv;charset=utf-8,\\uFEFF'+encodeURIComponent(csv)
