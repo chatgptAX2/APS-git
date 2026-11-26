@@ -9182,7 +9182,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
           <button class="btn btn-ghost btn-sm" onclick="exportCsv()"><i class="fas fa-file-csv"></i> CSV</button>
         </div>
       </div>
-      <style>#list-table .so-sap-col{display:none}#list-table.show-sap .so-sap-col{display:table-cell}#list-table .so-sap-col{background:rgba(59,130,246,.06)}</style>
+      <style>#list-table .so-sap-col{display:none}#list-table.show-sap .so-sap-col{display:table-cell}#list-table .so-sap-col{background:rgba(59,130,246,.06)}#list-table th.so-sap-col{font-family:'Netmarble','Malgun Gothic',sans-serif}#list-table td.so-sap-col{font-family:inherit;font-variant-numeric:tabular-nums}</style>
       <div style="overflow-x:auto;max-height:calc(100vh - 460px);overflow-y:auto;">
         <table class="data-table" id="list-table">
           <thead>
