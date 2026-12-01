@@ -82,6 +82,11 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
 - API: `GET /klean-aps-api/sales-orders` 응답에 21개 필드를 camelCase로 추가했습니다 (`bmeng, kursk, lgort, lifsk, kmein, vstel, vtweg, netwr, netwrAp, spart, lfsta, lfstaBez, vkbur, vkorg, vrkme, wadat, awahr, vbtyp, erdat, erzet, zzremark`). 값이 없으면 `null`. 기존 필드/시뮬레이션 코드는 그대로입니다.
 - 화면: `판매오더 조회` 테이블 오른쪽에 SAP 컬럼 21개를 추가했습니다. 기본은 숨김이고, 카드 헤더의 `SAP 컬럼 보기` 버튼으로 표시/숨김합니다. CSV 내보내기에도 21컬럼이 포함됩니다.
 
+## 지폭조합 조회 - 오더생성 버튼 제거
+- 지폭조합 조회 상단의 `오더생성` 버튼을 제거했습니다. SAP API/RFC 미개발 상태에서 누르면 "SAP전송" 표시만 붙고 되돌릴 수 없었기 때문입니다.
+- 지금은 `확정취소` 버튼만 남아 있습니다. (SAP 전송 표시가 있는 세션은 기존 규칙대로 확정취소 불가)
+- `shSendOrder()` 함수와 `PATCH /klean-aps-api/sim-sessions/:code/send`, `POST /klean-aps-api/jumbo-orders` API는 코드에 남아 있습니다 (화면에서 호출하지 않음). SAP 연동 개발 시 버튼을 다시 연결합니다.
+
 ## 개발 / 배포
 ```txt
 npm install

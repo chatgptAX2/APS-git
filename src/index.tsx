@@ -10980,7 +10980,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
                   </tr>
                 </thead>
                 <tbody id="sim-jumbo-tbody">
-                  <tr><td colspan="12" class="empty-state">지폭조합 조회에서 오더생성 버튼을 눌러 점보롤 생산오더를 생성하세요.</td></tr>
+                  <tr><td colspan="12" class="empty-state">생성된 점보롤 생산오더가 없습니다.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -11285,10 +11285,6 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
         <span id="sh-sim-btns" style="display:flex;align-items:center;gap:6px;">
           <button class="sim-action-btn sab-unconfirm" id="sh-btn-unconfirm" onclick="shUnconfirm()" disabled title="선택된 세션의 확정을 취소합니다">
             <i class="fas fa-undo-alt"></i> 확정취소
-          </button>
-          <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
-          <button class="sim-action-btn sab-order" id="sh-btn-order" onclick="shSendOrder()" disabled title="선택된 세션의 조합으로 점보롤 생산오더를 생성합니다">
-            <i class="fas fa-paper-plane"></i> 오더생성
           </button>
           <div style="width:1px;height:24px;background:var(--border);margin:0 2px;"></div>
         </span>
@@ -29368,7 +29364,7 @@ async function simConfirm() {
   if (csetSel) csetSel.disabled = true
   var excCbs = document.querySelectorAll('#sim-exc-groups-wrap input[type="checkbox"]')
   for (var i = 0; i < excCbs.length; i++) excCbs[i].disabled = true
-  toast('선택된 ' + selectedIds.length + '개 조합이 확정되었습니다. (세션코드: '+(currentSimCode||'-')+') 오더생성 버튼으로 SAP에 전달하세요.','ok')
+  toast('선택된 ' + selectedIds.length + '개 조합이 확정되었습니다. (세션코드: '+(currentSimCode||'-')+') 지폭조합 조회에서 확인할 수 있습니다.','ok')
 
   // ── 패턴 등록 버튼 활성화
   const patBtn = document.getElementById('btn-register-pattern')
