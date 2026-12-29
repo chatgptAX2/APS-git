@@ -4254,7 +4254,7 @@ app.patch('/klean-aps-api/master/batch-schedules/:id/toggle', async (c) => {
 const CONSTRAINT_DEFAULTS_SERVER: Record<string, any> = {
   'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
   'm3-max':3420,'m3-min':3300,'m3-maxpok':4,'m3-exc-max':3410,'m3-exc-bw':'300,500,550',
-  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-thresh':889,
+  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':890,'889-double-thresh':889,
   'moq':3,'moq-same':1.5,'wj-ratio':60,'dpok-ratio':30,'wj-separate':'yes',
   'exc-japan':true,'exc-special':true,'exc-flagged':true,'exc-phil':false,'exc-customers':'',
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
@@ -10157,7 +10157,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
               <div class="cst-stat-lbl">배폭필수 오더처리 기준</div>
             </div>
             <div class="cst-stat-card">
-              <div class="cst-stat-val" style="color:#34d399;" id="cst-889thresh-disp">899 mm</div>
+              <div class="cst-stat-val" style="color:#34d399;" id="cst-889thresh-disp">890 mm</div>
               <div class="cst-stat-lbl">N배폭 생산 불가 기준</div>
             </div>
             <div class="cst-stat-card">
@@ -10188,7 +10188,7 @@ body:has(#sidebar-wrap.collapsed) #sim-ai-panel { --ai-panel-left: 14px; }
             <div class="form-group">
               <label class="form-label"><i class="fas fa-chevron-up" style="color:#34d399;font-size:9px;margin-right:3px;"></i>N배폭 생산 불가 기준</label>
               <div style="display:flex;align-items:center;gap:6px;">
-                <input type="number" class="form-input" id="c-889-thresh" value="899" min="0" max="9999" style="max-width:110px;">
+                <input type="number" class="form-input" id="c-889-thresh" value="890" min="0" max="9999" style="max-width:110px;">
                 <span style="font-size:12px;font-weight:600;color:var(--text-faint);">mm</span>
               </div>
               <span class="form-hint">이 지폭 이상은 N배폭 생산 불가</span>
@@ -20005,7 +20005,7 @@ async function confirmDeleteMachine() {
 const CONSTRAINT_DEFAULTS = {
   'm2-max':2520,'m2-min':2400,'m2-maxpok':4,'m2-4pok-min':630,
   'm3-max':3420,'m3-min':3300,'m3-maxpok':4,'m3-exc-max':3410,'m3-exc-bw':'300,500,550',
-  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':899,'889-double-thresh':889,
+  'mimi':30,'noprod-limit':625,'545-thresh':545,'889-thresh':890,'889-double-thresh':889,
   'moq':3,'moq-same':1.5,'wj-ratio':60,'dpok-ratio':30,'wj-separate':'yes',
   'exc-japan':true,'exc-special':true,'exc-flagged':true,'exc-phil':false,'exc-customers':'',
   'stock-millroll':true,'stock-sheet':true,'stock-new':true
@@ -20431,7 +20431,7 @@ function saveConstraints() {
   const thresh889dDisp  = document.getElementById('cst-889double-disp')
   if (mimiDisp)       mimiDisp.textContent       = (data['mimi']              || 30)  + ' mm'
   if (thresh545Disp)  thresh545Disp.textContent  = (data['545-thresh']        || 545) + ' mm'
-  if (thresh889Disp)  thresh889Disp.textContent  = (data['889-thresh']        || 899) + ' mm'
+  if (thresh889Disp)  thresh889Disp.textContent  = (data['889-thresh']        || 890) + ' mm'
   if (thresh889dDisp) thresh889dDisp.textContent = (data['889-double-thresh'] || 889) + ' mm'
   constraintSetReadonly(true)
   const banner = document.getElementById('constraint-save-banner')
@@ -21779,7 +21779,7 @@ function getConstraints() {
     m3MaxPok:Number(g('m3-maxpok')), m3ExcMax:Number(g('m3-exc-max')),
     m3ExcBw:(g('m3-exc-bw')+'').split(',').map(v=>Number(v.trim())),
     mimi:Number(g('mimi')), noprodLimit:Number(g('noprod-limit')),
-    thresh545:Number(g('545-thresh')) || 545, thresh889:Number(g('889-thresh')) || 899,
+    thresh545:Number(g('545-thresh')) || 545, thresh889:Number(g('889-thresh')) || 890,
     thresh889Double:Number(g('889-double-thresh')) || 889,
     moq:Number(g('moq')), moqSame:Number(g('moq-same')),
     wjRatio:Number(g('wj-ratio')), dpokRatio:Number(g('dpok-ratio')),
@@ -22928,7 +22928,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     var fourPokMin = machineNo === '2' ? (c.m2FourPokMin || 0) : 0
     var noProdLim     = c.noprodLimit || 625
     var thresh545     = c.thresh545 != null ? c.thresh545 : 545        // 배폭필수 기준 지폭 (미만)
-    var thresh889     = c.thresh889 != null ? c.thresh889 : 899        // N배폭 불가 기준 지폭 (이상)
+    var thresh889     = c.thresh889 != null ? c.thresh889 : 890        // N배폭 불가 기준 지폭 (이상)
     var thresh889d    = c.thresh889Double != null ? c.thresh889Double : 889  // 2폭 배폭 가능 기준 지폭 (미만)
     var mimi = c.mimi
 
@@ -23135,7 +23135,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
         var evalPw = (mustDouble || tryDouble) ? (pw * dwidthN + mimi * (dwidthN - 1)) : pw
 
         // ── [규칙1] 배폭 불가 판정 ────────────────────────────────────────────
-        // ■ 일반폭 (evalPw=pw): pw ≥ thresh889(899) → N배폭하면 maxW 초과 → BFD fallback
+        // ■ 일반폭 (evalPw=pw): pw ≥ thresh889(890) → N배폭하면 maxW 초과 → BFD fallback
         // ■ mustDouble/tryDouble (evalPw=pw*2+mimi): 점보롤 폭 기준으로 maxW 초과 여부 체크
         //   - 단순히 evalPw >= thresh889 로 막으면 안 됨!
         //     예) 525mm → evalPw=1080mm → 1080 >= 899 → 배폭 불가 판정하면 오류!
@@ -24494,7 +24494,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
       var _pbMaxPok     = pb.maxPok
       var _pbMimi       = c.mimi != null ? c.mimi : 30
       var _pbThresh545  = c.thresh545 != null ? c.thresh545 : 545
-      var _pbThresh889  = c.thresh889 != null ? c.thresh889 : 899
+      var _pbThresh889  = c.thresh889 != null ? c.thresh889 : 890
 
       // 원본 합산 폭으로 minW 달성 가능 여부 체크
       // ── [수정 G-R6] maxPok 이내 상위 오더로 minW 달성 가능한지 체크
@@ -24655,7 +24655,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     console.log('[G-R8] v3 START keys='+Object.keys(repackPool).join('|')+' pendingKeys='+Object.keys(pendingBelowMin).join('|')+' poorLen='+poorIdx.length)
     var _grMimi    = c.mimi != null ? c.mimi : 30
     var _grT545    = c.thresh545 != null ? c.thresh545 : 545
-    var _grT889    = c.thresh889 != null ? c.thresh889 : 899
+    var _grT889    = c.thresh889 != null ? c.thresh889 : 890
     Object.keys(repackPool).forEach(function(rpKey) {
       var rpPool = repackPool[rpKey]
       // ── [G-R8 진입 로그] 항상 출력
@@ -25322,7 +25322,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     var _oComboGrp = getOrderTypeComboGroup(o.orderTypeCode)
     var grpKey_ = mn + '_' + ptCode_ + '_' + bw + '_' + _oRollTag + '_' + _oComboGrp
     var grpWidths = (grpWidthMap[grpKey_] || []).filter(function(w){ return w > 0 })
-    var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+    var thresh889_ = c.thresh889 != null ? c.thresh889 : 890
     var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
     if (pw < thresh889_) {
       // 그룹 내 자기 혼자인 경우
@@ -25342,7 +25342,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // ⑤ [Fix4] 그룹 내 최소지폭 달성 불가 판별 (다중 배폭 완전탐색)
     // 단독 오더도 N배폭으로 minW 달성 가능한지 확인
     if (mnW > 0) {
-      var thresh889_ = c.thresh889 != null ? c.thresh889 : 899
+      var thresh889_ = c.thresh889 != null ? c.thresh889 : 890
       // 단독 N배폭으로 달성 가능한 최대폭
       var maxNpok = Math.min(mxPok, Math.floor((mxW + mimi_) / (pw + mimi_)))
       var bestDoubleW = pw < thresh889_ ? pw * maxNpok + mimi_ * (maxNpok - 1) : pw
@@ -26396,9 +26396,9 @@ function validateNWidthGroup(orders, machineObj, constraints) {
   }
 
   // ③ thresh889 이상 지폭이 N≥2 배폭 조합에 포함되면 불가 (N배폭 생산 불가 기준)
-  // thresh889(기본 899mm) 이상 지폭은 어떤 N배폭 조합에도 포함 불가
+  // thresh889(기본 890mm) 이상 지폭은 어떤 N배폭 조합에도 포함 불가
   var thresh889d_ = c.thresh889Double != null ? c.thresh889Double : 889
-  var thresh889_  = c.thresh889 != null ? c.thresh889 : 899
+  var thresh889_  = c.thresh889 != null ? c.thresh889 : 890
   if (n >= 2) {
     var overThresh889 = widths.filter(function(w){ return w >= thresh889_ })
     if (overThresh889.length > 0) {
@@ -28411,7 +28411,7 @@ function openManualComboModal(comboId, preSelected) {
 
   // 기존 조합 수정 시: thresh889 초과 오더의 배폭 설정 강제 정정
   var _cc2 = getConstraints()
-  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 899
+  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 890
   _editComboOrders.forEach(function(o, i) {
     var _pw2 = o._pw || o.paperWidth || 0
     if (_pw2 >= _thresh889_mc && (_mcOrderDwidthMap[i] || 1) >= 2) {
@@ -28620,7 +28620,7 @@ function renderMcSelected() {
           '<span style="padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800;background:#1e1640;color:#a78bfa;border:1px solid #a78bfa55;margin-left:6px;">×'+dn+' → '+jumboW.toLocaleString()+'mm</span>'
       }
       // N배폭 불가 기준(thresh889) 체크: pw >= thresh889 이면 N배폭 버튼 비활성화
-      var thresh889mc = cc.thresh889 != null ? cc.thresh889 : 899
+      var thresh889mc = cc.thresh889 != null ? cc.thresh889 : 890
       var isNwidthBlocked = (pw >= thresh889mc)
       // 이미 N배폭으로 설정되어 있으면 강제로 1로 초기화
       if (isNwidthBlocked && dn >= 2) {
@@ -28843,7 +28843,7 @@ function mcApplyDoubleWidth(n) {
   if (!_editComboOrders.length) { toast('먼저 오더를 1개 이상 선택하세요.', 'warn'); return }
   _mcDoubleWidthN = n
   var _cc2 = getConstraints()
-  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 899
+  var _thresh889_mc = _cc2.thresh889 != null ? _cc2.thresh889 : 890
   var skipped = 0
   // 전체 항목에 일괄 적용 — thresh889 이상 오더는 N≥2 설정 차단
   _editComboOrders.forEach(function(o, idx) {
@@ -28886,7 +28886,7 @@ function mcSetOrderDwidth(idx, n) {
     if (_o) {
       var _pw = _o._pw || _o.paperWidth || 0
       var _cc = getConstraints()
-      var _thresh889 = _cc.thresh889 != null ? _cc.thresh889 : 899
+      var _thresh889 = _cc.thresh889 != null ? _cc.thresh889 : 890
       if (_pw >= _thresh889) {
         toast(_pw.toLocaleString()+'mm는 N배폭 불가 기준('+_thresh889+'mm) 이상으로 배폭 생산 불가합니다.', 'error')
         return
@@ -28924,7 +28924,7 @@ function renderMcPreview() {
 
   var cc = getConstraints()
   var mimi   = cc.mimi || 30
-  var _thresh889_prev = cc.thresh889 != null ? cc.thresh889 : 899
+  var _thresh889_prev = cc.thresh889 != null ? cc.thresh889 : 890
   var orders = _editComboOrders
   var widths = orders.map(function(o) { return o._pw || o.paperWidth || 0 })
 
@@ -29022,7 +29022,7 @@ function saveManualCombo() {
 
   var cc      = getConstraints()
   var mimi    = cc.mimi || 30
-  var _thresh889_save = cc.thresh889 != null ? cc.thresh889 : 899
+  var _thresh889_save = cc.thresh889 != null ? cc.thresh889 : 890
 
   // N배폭 불가 기준(thresh889) 초과 오더의 배폭 설정 강제 정정 (저장 시 최종 방어)
   _editComboOrders.forEach(function(o, i) {
