@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { parseMatCode, resolveOrderMaterial } from './matcode'
 
 type Bindings = { DB: D1Database; GOOGLE_CALENDAR_KEY: string; SPRING_API: string } // SPRING_API: 추후 Spring Boot 서버 구축 시 재활성화
 const app = new Hono<{ Bindings: Bindings }>()
@@ -2763,22 +2764,9 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
 
   try {
     const rows = await db.prepare(sql).bind(...binds).all()
-    // D1 snake_case → camelCase 변환 + 자재마스터 conv_kg 조인
-    const matRows = await db.prepare(
-      'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name, paper_length FROM mst_material'
-    ).all()
-    const convMap: Record<string, any> = {}
-    for (const m of (matRows.results as any[])) {
-      convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '', paperLength: m.paper_length || 0 }
-    }
-
+    // D1 snake_case → camelCase 변환 + 자재 속성은 자재코드 해독값 사용 (mst_material 미참조)
     const orders = (rows.results as any[]).map((o: any) => {
-      const cv = o.mat_code ? convMap[o.mat_code] : null
-      let calcTon = o.order_qty_ton
-      if (cv && (calcTon == null || calcTon === 0) && cv.convKg > 0) {
-        const qR = o.order_qty_r != null ? Number(o.order_qty_r) : 0
-        if (qR > 0) calcTon = cv.convKg * qR / 1000
-      }
+      const mt = resolveOrderMaterial(o)
       return {
         orderId:       o.order_id,
         sapOrderNo:    o.sap_order_no,
@@ -2789,11 +2777,11 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         customerName: o.customer_name,
         matCode:      o.mat_code,
         description:  o.description,
-        machineNo:    o.machine_no,
-        basisWeight:  o.basis_weight,
-        paperWidth:   o.paper_width,
+        machineNo:    mt.machineNo,
+        basisWeight:  mt.basisWeight,
+        paperWidth:   mt.paperWidth,
         orderQtyKg:   o.order_qty_kg,
-        orderQtyTon:  calcTon ?? o.order_qty_ton,
+        orderQtyTon:  mt.orderQtyTon,
         orderQtyR:    o.order_qty_r,
         orderQtySok:  o.order_qty_sok,
         unit:         o.unit,
@@ -2803,13 +2791,8 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         orderDate:    o.order_date,
         createdBy:    o.created_by,
         plant:        o.plant,
-        // prodType: DB값 우선, NULL이면 mat_code 첫글자(H→Roll) / pack_code(A→Ream, B→Bulk)로 파생
-        prodType:     o.prod_type || (
-          (o.mat_code || '').charAt(0).toUpperCase() === 'H' ? 'Roll' :
-          (o.pack_code || '') === 'A' ? 'Ream' :
-          (o.pack_code || '') === 'B' ? 'Bulk' : null
-        ),
-        packCode:     o.pack_code,
+        prodType:     mt.prodType,
+        packCode:     mt.packCode,
         status:       o.status,
         isExcluded:   o.is_excluded === 1,
         excludeReason: o.exclude_reason,
@@ -2839,10 +2822,10 @@ app.get('/klean-aps-api/sales-orders', async (c) => {
         erdat:        o.erdat    ?? null,   // SAP 생성일
         erzet:        o.erzet    ?? null,   // SAP 입력 시간
         zzremark:     o.zzremark ?? null,   // Remark
-        paperTypeCode: cv?.paperTypeCode || '',
-        paperTypeName: cv?.paperTypeName || '',
-        paperLength:   cv?.paperLength   || 0,   // ★ mst_material.paper_length — Sheet 예상R 계산용
-        ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
+        paperTypeCode: mt.paperTypeCode,
+        paperTypeName: '',
+        paperLength:   mt.paperLength,   // 자재코드 MID(14,4) — Sheet 예상R 계산용
+        matCodeError:  mt.matCodeError,
       }
     })
     // orderTypeCode: DB의 order_type_code 컬럼값 (ZPOR/ZPLN/ZPLM 등)
@@ -2869,38 +2852,25 @@ app.post('/klean-aps-api/sales-orders/save', async (c) => {
     `SELECT * FROM sales_order WHERE order_id IN (${placeholders})`
   ).bind(...ids).all()
 
-  const matRows = await db.prepare(
-    'SELECT material_code, conv_kg, conv_r, conv_ton, paper_type_code, paper_type_name, paper_length FROM mst_material'
-  ).all()
-  const convMap: Record<string, any> = {}
-  for (const m of (matRows.results as any[])) {
-    convMap[m.material_code] = { convKg: m.conv_kg, convR: m.conv_r, convTon: m.conv_ton, paperTypeCode: m.paper_type_code || '', paperTypeName: m.paper_type_name || '', paperLength: m.paper_length || 0 }
-  }
-
   const toSave = (rows.results as any[]).map((o: any) => {
-    const cv = o.mat_code ? convMap[o.mat_code] : null
-    let calcTon = o.order_qty_ton
-    if (cv && (calcTon == null || calcTon === 0) && cv.convKg > 0) {
-      const qR = o.order_qty_r != null ? Number(o.order_qty_r) : 0
-      if (qR > 0) calcTon = cv.convKg * qR / 1000
-    }
+    const mt = resolveOrderMaterial(o)
     return {
       orderId: o.order_id, sapOrderNo: o.sap_order_no, sapItemNo: o.sap_item_no,
       orderType: o.order_type, orderTypeCode: o.order_type_code || null,
       customerCode: o.customer_code, customerName: o.customer_name,
-      matCode: o.mat_code, description: o.description, machineNo: o.machine_no,
-      basisWeight: o.basis_weight, paperWidth: o.paper_width,
-      orderQtyKg: o.order_qty_kg, orderQtyTon: calcTon ?? o.order_qty_ton,
+      matCode: o.mat_code, description: o.description, machineNo: mt.machineNo,
+      basisWeight: mt.basisWeight, paperWidth: mt.paperWidth,
+      orderQtyKg: o.order_qty_kg, orderQtyTon: mt.orderQtyTon,
       orderQtyR: o.order_qty_r, orderQtySok: o.order_qty_sok,
       unit: o.unit, unitPrice: o.unit_price, currency: o.currency,
       dueDate: o.due_date, orderDate: o.order_date, createdBy: o.created_by,
-      plant: o.plant, prodType: o.prod_type, packCode: o.pack_code,
+      plant: o.plant, prodType: mt.prodType, packCode: mt.packCode,
       status: o.status, isExcluded: o.is_excluded === 1, excludeReason: o.exclude_reason,
       coreInch: o.core_inch != null ? Number(o.core_inch) : null,
-      paperTypeCode: cv?.paperTypeCode || '',
-      paperTypeName: cv?.paperTypeName || '',
-      paperLength:   cv?.paperLength   || 0,   // ★ mst_material.paper_length — Sheet 예상R 계산용
-      ...(cv ? { _matConvKg: cv.convKg, _matConvR: cv.convR, _matConvTon: cv.convTon } : {})
+      paperTypeCode: mt.paperTypeCode,
+      paperTypeName: '',
+      paperLength:   mt.paperLength,   // 자재코드 MID(14,4) — Sheet 예상R 계산용
+      matCodeError:  mt.matCodeError,
     }
   })
 
@@ -2958,11 +2928,24 @@ app.patch('/klean-aps-api/sales-orders/:id/include', async (c) => {
   }
 })
 
-// ── 자재코드 해독 규칙 (기계마스터 UI 조회 전용 — 로직에서는 미사용) ─────
-// 모든 자재 속성(품목유형·호기·지종코드·평량·지폭·지장·포장방법)은
-// mst_material DB 컬럼(paperTypeCode, basisWeight, paperWidth, paperLength,
-//   packCode, machineNo, prodType 등)에서 직접 읽음 — matCode 파싱 금지
-// ─────────────────────────────────────────────────────────────────
+// ── 자재 속성(품목유형·호기·지종·평량·지폭·지장·포장)은 자재코드 해독값을 사용 ──
+//   해독 규칙과 1연 중량 산식: src/matcode.ts (mst_material 은 자재마스터 조회 화면 전용)
+
+/** order_id → 지장(mm) 맵. 판매오더의 자재코드에서 읽는다 (Roll/해독 불가 = 0) */
+async function _loadPaperLengthMap(db: D1Database, orderIds: number[]): Promise<Map<number, number>> {
+  const map = new Map<number, number>()
+  const ids = [...new Set(orderIds)]
+  for (let i = 0; i < ids.length; i += 80) {
+    const chunk = ids.slice(i, i + 80)
+    const rs = await db.prepare(
+      `SELECT order_id, mat_code FROM sales_order WHERE order_id IN (${chunk.map(() => '?').join(',')})`
+    ).bind(...chunk).all()
+    for (const r of (rs.results || []) as any[]) {
+      map.set(Number(r.order_id), parseMatCode(r.mat_code)?.paperLength || 0)
+    }
+  }
+  return map
+}
 
 // packCode → 표시 라벨 (클라이언트 전용)
 function packCodeLabel(packCode: string): string {
@@ -3653,20 +3636,7 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
         if (o.orderId != null) _allSaveOrderIds.push(Number(o.orderId))
       }
     }
-    const _savePaperLenMap: Map<number, number> = new Map()
-    if (_allSaveOrderIds.length > 0) {
-      const _uniqueSaveIds  = [...new Set(_allSaveOrderIds)]
-      const _savePH = uniqueIds => uniqueIds.map(() => '?').join(',')
-      const _matRows = await db.prepare(
-        `SELECT so.order_id, m.paper_length
-           FROM sales_order so
-           JOIN mst_material m ON m.material_code = so.mat_code
-          WHERE so.order_id IN (${_savePH(_uniqueSaveIds)})`
-      ).bind(..._uniqueSaveIds).all()
-      for (const mr of (_matRows.results || []) as any[]) {
-        _savePaperLenMap.set(Number(mr.order_id), Number(mr.paper_length || 0))
-      }
-    }
+    const _savePaperLenMap = await _loadPaperLengthMap(db, _allSaveOrderIds)
 
     if (combos.length > 0) {
       const stmts = combos.map((combo: any, idx: number) => {
@@ -3683,7 +3653,7 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
         )
         // order_details: 각 오더의 주요 정보 JSON 저장
         // ★ prodLen: combo._prodLen (조합 전체 공통 생산길이 m)
-        // ★ paperHeight: mst_material.paper_length — 지폭조합 카드 예상R 계산용
+        // ★ paperHeight: 자재코드 MID(14,4) — 지폭조합 카드 예상R 계산용
         const _comboProdLen = (combo as any)._prodLen || null
         const orderDetails = JSON.stringify(
           (combo.orders || []).map((o: any) => ({
@@ -3704,7 +3674,7 @@ app.post('/klean-aps-api/sim-sessions', async (c) => {
             orderQtyTon  : o.orderQtyTon  != null ? Number(o.orderQtyTon) : null,
             // 생산길이(m): 조합 레벨 값 — 모든 오더 공통 (Roll/Sheet 구분 없이 저장)
             prodLen      : _comboProdLen,
-            // 지장(mm): mst_material.paper_length — Sheet 오더의 예상R 계산용
+            // 지장(mm): 자재코드 MID(14,4) — Sheet 오더의 예상R 계산용
             paperHeight  : _savePaperLenMap.get(Number(o.orderId || 0)) || 0,
           }))
         )
@@ -5233,19 +5203,17 @@ async function _pqsLoadMatInfo(db: D1Database, details: any[]): Promise<Map<stri
     const ph = chunk.map(() => '?').join(',')
     try {
       const rs = await db.prepare(
-        `SELECT so.sap_order_no, so.sap_item_no, so.mat_code, so.description,
-                so.basis_weight AS so_bw, m.basis_weight AS m_bw, m.paper_length AS m_len,
-                m.material_name AS m_name
-           FROM sales_order so
-           LEFT JOIN mst_material m ON m.material_code = so.mat_code
-          WHERE so.sap_order_no IN (${ph})`
+        `SELECT sap_order_no, sap_item_no, mat_code, description, basis_weight
+           FROM sales_order
+          WHERE sap_order_no IN (${ph})`
       ).bind(...chunk).all()
       for (const r of (rs.results || []) as any[]) {
+        const p = parseMatCode(r.mat_code)
         map.set(`${r.sap_order_no}|${r.sap_item_no}`, {
           matCode    : r.mat_code || '',
-          description: r.description || r.m_name || '',
-          basisWeight: Number(r.m_bw || r.so_bw || 0),
-          paperLength: Number(r.m_len || 0),
+          description: r.description || '',
+          basisWeight: p?.basisWeight || Number(r.basis_weight || 0),
+          paperLength: p?.paperLength || 0,
         })
       }
     } catch { /* 조회 실패 시 자재정보 없이 진행 */ }
@@ -5667,23 +5635,7 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
         }
       }
     }
-    const paperLengthMap: Map<number, number> = new Map()
-    if (allOrderIds.length > 0) {
-      const uniqueIds = [...new Set(allOrderIds)]
-      for (let i = 0; i < uniqueIds.length; i += 80) {
-        const chunk = uniqueIds.slice(i, i + 80)
-        const placeholders = chunk.map(() => '?').join(',')
-        const matRows = await db.prepare(
-          `SELECT so.order_id, m.paper_length
-             FROM sales_order so
-             JOIN mst_material m ON m.material_code = so.mat_code
-            WHERE so.order_id IN (${placeholders})`
-        ).bind(...chunk).all()
-        for (const mr of (matRows.results || [])) {
-          paperLengthMap.set(Number((mr as any).order_id), Number((mr as any).paper_length || 0))
-        }
-      }
-    }
+    const paperLengthMap = await _loadPaperLengthMap(db, allOrderIds)
 
     // 활성 계산식 조회
     const fRow: any = await db.prepare(
@@ -5807,7 +5759,7 @@ app.post('/klean-aps-api/pqs/sims/from-sim-session', async (c) => {
         globalSeq++
         const seonCode    = comboKey   // e.g. S-2026-10-20-0001#1
         const paperWidth  = Number(od.paperWidth  || 0)
-        // ★ 지장: 자재코드의 paper_length (mst_material) — orderId로 매핑
+        // ★ 지장: 자재코드 MID(14,4) — orderId로 매핑
         //   prodLen은 생산길이(mm)이므로 지장으로 사용 불가
         const paperHeight = paperLengthMap.get(Number(od.orderId)) || 0
         // ★ 오더라인 단위 폭수: doubleWidth 기준
@@ -22697,7 +22649,7 @@ function isExcludedOrder(o) {
     if (r.orderType && r.orderType.trim()) {
       if ((o.orderType || '') !== r.orderType.trim()) { match = false; continue }
     }
-    // 지종코드 — 자재마스터 DB 필드(paperTypeCode) 직접 사용
+    // 지종코드 — 자재코드 해독값(paperTypeCode) 사용
     if (r.paperTypeCode && r.paperTypeCode.trim()) {
       var oPTC = (o.paperTypeCode || '').trim().toUpperCase()
       if (oPTC !== r.paperTypeCode.trim().toUpperCase()) { match = false; continue }
@@ -22826,13 +22778,13 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     delete o._machineNoResolved
   })
 
-  // ── 지폭: 자재마스터 DB 필드 사용 ────────────────────────────
+  // ── 지폭: 자재코드 해독값 사용 ────────────────────────────
   function getEffectivePaperWidth(o) {
     if (o.paperWidth && o.paperWidth > 0) return o.paperWidth
     return 0
   }
 
-  // ── 지장(paperLength): 자재마스터 DB 필드 사용 ───────────────
+  // ── 지장(paperLength): 자재코드 해독값 사용 ───────────────
   // Roll 오더는 길이 0(무한) → 길이 그룹 무관하게 합산 가능
   // Sheet 오더는 절단 길이 → 같은 길이끼리만 조합 가능
   function getEffectivePaperLength(o) {
@@ -22840,7 +22792,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     return 0  // 길이 없음 → 0 (길이 제약 없음으로 처리)
   }
 
-  // ── 호기: 자재마스터 DB 필드 사용 ───────────────────────────
+  // ── 호기: 자재코드 해독값 사용 ───────────────────────────
   function getEffectiveMachineNo(o) {
     return o.machineNo && o.machineNo !== '' && o.machineNo !== '0' ? o.machineNo : ''
   }
@@ -22849,7 +22801,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
   // 핵심: 점보롤은 단일 연속 생산이므로 절단 길이(paperLength)가 다른
   // 오더는 같은 점보롤에서 동시 생산 불가 → 길이도 그룹 키에 포함
   //
-  // Roll 오더 (packCode='0' or prodType='Roll' — 자재마스터 DB 필드 기준):
+  // Roll 오더 (packCode='0' or prodType='Roll' — 자재코드 해독값 기준):
   //   paperLength=0 (무한 롤) → 길이 그룹 키를 '0'으로 고정
   //   → 같은 평량/지종 Roll끼리는 길이 관계없이 합산 가능
   //
@@ -22876,7 +22828,7 @@ function runCombinationAlgorithm(orders, mode, patternHints) {
     // 미등록(null/0) 시 12인치 기본값은 getRollLengthLimit에서 폴백 처리
 
     // _pl: 조합 카드 지장 표시 및 생산길이 역산 등에 사용하는 캐시 (그룹 키에는 미사용)
-    // Roll → 0(무한), Sheet → 자재마스터 paper_length (없으면 0)
+    // Roll → 0(무한), Sheet → 자재코드 MID(14,4) (없으면 0)
     var pl = isRoll ? 0 : getEffectivePaperLength(o)
     o._pl = pl  // 유효 지장 캐시 (표시용 — 그룹 키에서는 제외)
 
@@ -25567,6 +25519,12 @@ async function simGenerate() {
       allOrders = allOrders.filter(function(o){ return (o.sapItemNo || '').trim() === simItemNo })
     }
     updateBwDatalist(allOrders)
+    // 자재코드 해독 규칙에 맞지 않는 오더는 판매오더 값으로 계산되므로 사용자에게 알림
+    var _badCodes = allOrders.filter(function(o){ return !!o.matCodeError })
+    if (_badCodes.length) {
+      console.warn('[simGenerate] 자재코드 해독 불가:', _badCodes.map(function(o){ return o.sapOrderNo + '/' + o.sapItemNo + ' ' + (o.matCode || '(없음)') }))
+      toast('자재코드 해독 불가 ' + _badCodes.length + '건 — 판매오더 값으로 계산합니다 (예: ' + (_badCodes[0].matCode || '코드 없음') + ')', 'warn')
+    }
   } catch(e) {
     simSetProgress(null, '')
     if (genBtn) genBtn.disabled = false
@@ -26107,8 +26065,7 @@ function isRollOrder(o) {
 // 우선순위: ① orderQtyTon(SAP) ② _orderQtyTonCalc ③ orderQtyKg/1000 ④ 물성 역산
 // ④ 역산 공식:
 //   KG 단위: orderQtyKg / 1000
-//   R 단위:  convKg(자재마스터) × orderQtyR / 1000
-//            convKg 없으면: basisWeight × paperWidth(m) × paperLength(m) / 1000 × orderQtyR
+//   R 단위:  1연(500매) 중량 × orderQtyR / 1000
 // ── getOrderQtyLabel: unit 기준으로 오더수량 표시 문자열 반환 ──────────────────
 // unit: 'R' → orderQtyR R, 'KG' → orderQtyKg kg, 'TON' → orderQtyTon T,
 //        'SOK' → orderQtySok SOK, 없으면 있는 값 순서대로 폴백
@@ -26150,17 +26107,11 @@ function getOrderTon(o) {
   if (qR > 0) {
     var bw = Number(o.basisWeight) || 0
     var pw = Number(o.paperWidth)  || 0
-    // paperLength: 자재마스터 DB 필드 직접 사용 (matCode 파싱 폴백 제거)
+    // paperLength: 서버가 자재코드에서 해독한 지장(mm)
     var pl = o.paperLength != null ? Number(o.paperLength) : 0
-    // 자재마스터 convKg 우선 사용 (릴 1개 kg)
-    if (o._matConvKg != null && o._matConvKg > 0) {
-      return Number(o._matConvKg) * qR / 1000
-    }
-    // paperLength > 0 (Ream/Bulk 한 장 길이 mm)이면 면적 역산
+    // 1연(500매) 중량(kg) = 평량 × 지폭 × 지장 × 500 ÷ 1,000,000,000 (src/matcode.ts 와 동일)
     if (bw > 0 && pw > 0 && pl > 0) {
-      // 1장(릴) 중량(kg) = bw(g/m²) × (pw/1000)m × (pl/1000)m / 1000
-      var kgPerR = bw * (pw / 1000) * (pl / 1000) / 1000
-      return kgPerR * qR / 1000
+      return bw * pw * pl * 500 / 1000000000 * qR / 1000
     }
   }
   return 0

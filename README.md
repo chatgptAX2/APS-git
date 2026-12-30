@@ -64,6 +64,15 @@ SAP 판매오더 생성 → APS 불러오기 → 판매오더 확정 → 지폭�
 - 화면: 오더유형 관리 목록에 `분류 1` / `분류 2` 컬럼 분리, 추가·수정 모달에 분류 1(내수/수출) 선택 추가.
 - API: `GET/POST/PUT /klean-aps-api/master/order-types` 응답·요청에 `category1` 포함 (POST/PUT 미지정 시 `내수`).
 
+## 자재 속성 = 자재코드 해독 (자재마스터 미참조)
+- 계산에 쓰는 품목유형·호기·지종·평량·지폭·지장·포장은 판매오더의 자재코드에서 읽습니다 (`src/matcode.ts`의 `parseMatCode`).
+  규칙은 기계마스터 화면의 `자재코드 해독 규칙`과 같습니다. 화면의 규칙표는 안내용이며, 규칙이 바뀌면 `src/matcode.ts`를 수정해야 합니다.
+- `mst_material`은 자재마스터 조회 화면에서만 사용합니다. 자재마스터 DB를 바꾸거나 비워도 조합·생산수량 계산 결과는 같습니다.
+- Roll/Sheet 구분은 끝자리(0=Roll, A=속포장, B=벌크)로 합니다. Roll은 지장 0000, Sheet는 지장 > 0이어야 합니다.
+- 시트 R(연) → 중량: `평량 × 지폭 × 지장 × 500 ÷ 1,000,000,000` (kg/연, `calcSheetWeight`). 기존 `conv_kg`(kg 단위 반올림값)는 쓰지 않습니다.
+- 해독할 수 없는 코드는 판매오더 컬럼 값으로 계산하고 응답에 `matCodeError`를 넣으며, 시뮬레이션 실행 시 화면에 경고합니다.
+- 코어 인치는 자재코드에 없으므로 `sales_order.core_inch`를 사용합니다 (없으면 12인치).
+
 ## API (재조합 관련)
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine-candidates`
 - `POST /klean-aps-api/pqs/sims/:pqsCode/recombine`
